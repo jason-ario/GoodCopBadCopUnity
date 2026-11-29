@@ -20,6 +20,9 @@ namespace GoodCopBadCop.EnvironmentSystem
         }
 
         public AmbientLighting ambientLighting;
+
+        [Tooltip("Low-lying ground fog look for this preset (GroundFogVolume). Defaults to matching the volumetric fog color.")]
+        public GroundFogPresetSettings groundFog = new GroundFogPresetSettings();
     }
 
 }

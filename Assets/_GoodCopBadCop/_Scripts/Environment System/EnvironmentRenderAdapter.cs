@@ -50,6 +50,13 @@ namespace GoodCopBadCop.EnvironmentSystem
             RenderSettings.skybox = dayPreset.Skybox;
 
             ApplyVolumetricFog(dayPreset);
+            ApplyGroundFog(dayPreset);
+        }
+
+        private static void ApplyGroundFog(EnvironmentPreset dayPreset)
+        {
+            GroundFogPresetSettings settings = dayPreset.groundFog ?? new GroundFogPresetSettings();
+            GroundFogVolume.SetEnvironmentLook(settings.Resolve(dayPreset));
         }
 
         private void ApplyVolumetricFog(EnvironmentPreset dayPreset)
