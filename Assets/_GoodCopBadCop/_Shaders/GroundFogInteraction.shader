@@ -102,5 +102,94 @@ Shader "GoodCopBadCop/Hidden/GroundFogInteraction"
             }
             ENDHLSL
         }
+
+        // Pass 1: composite one Terrain's heightmap into the world-space ground height map (RHalf).
+        // Drawn once per terrain with BlendOp Max over a cleared "no ground" value.
+        Pass
+        {
+            Name "TerrainHeight"
+            Blend One One
+            BlendOp Max
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            TEXTURE2D(_TerrainHeightmap);
+            SAMPLER(sampler_TerrainHeightmap);
+
+            float4 _TerrainParams;    // xy = terrain pos XZ, zw = terrain size XZ
+            float4 _TerrainParams2;   // x = terrain pos Y, y = height scale (size.y / kMaxHeight), z = heightmap resolution
+            float4 _HeightMapCenter;  // xy = map center XZ, z = map world size
+
+            struct Attributes { uint vertexID : SV_VertexID; };
+            struct Varyings   { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
+
+            Varyings vert(Attributes IN)
+            {
+                Varyings OUT;
+                OUT.positionCS = GetFullScreenTriangleVertexPosition(IN.vertexID);
+                OUT.uv = GetFullScreenTriangleTexCoord(IN.vertexID);
+                return OUT;
+            }
+
+            float4 frag(Varyings IN) : SV_Target
+            {
+                float2 worldXZ = _HeightMapCenter.xy + (IN.uv - 0.5) * _HeightMapCenter.z;
+                float2 local = (worldXZ - _TerrainParams.xy) / _TerrainParams.zw;
+                if (any(local < 0.0) || any(local > 1.0)) discard;
+
+                // Heightmap texels sit on the terrain's vertex grid (res samples span the full size).
+                float res = _TerrainParams2.z;
+                float2 hmUV = local * ((res - 1.0) / res) + 0.5 / res;
+                float h = SAMPLE_TEXTURE2D_LOD(_TerrainHeightmap, sampler_TerrainHeightmap, hmUV, 0).r;
+                return float4(_TerrainParams2.x + h * _TerrainParams2.y, 0, 0, 1);
+            }
+            ENDHLSL
+        }
+
+        // Pass 2: rasterize a GroundFogSurface collider mesh top-down, writing its world Y (BlendOp Max = top surface).
+        Pass
+        {
+            Name "MeshHeight"
+            Blend One One
+            BlendOp Max
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            float4 _HeightMapCenter;  // xy = map center XZ, z = map world size
+
+            struct Attributes { float4 positionOS : POSITION; };
+            struct Varyings   { float4 positionCS : SV_POSITION; float worldY : TEXCOORD0; };
+
+            Varyings vert(Attributes IN)
+            {
+                Varyings OUT;
+                float3 ws = TransformObjectToWorld(IN.positionOS.xyz);
+                // Map world XZ straight to clip space, matching the fullscreen-triangle UV convention of the other passes.
+                float2 uv = (ws.xz - _HeightMapCenter.xy) / _HeightMapCenter.z + 0.5;
+                float2 clip = uv * 2.0 - 1.0;
+                #if UNITY_UV_STARTS_AT_TOP
+                clip.y = -clip.y;
+                #endif
+                OUT.positionCS = float4(clip, 0.5, 1.0);
+                OUT.worldY = ws.y;
+                return OUT;
+            }
+
+            float4 frag(Varyings IN) : SV_Target
+            {
+                return float4(IN.worldY, 0, 0, 1);
+            }
+            ENDHLSL
+        }
     }
 }

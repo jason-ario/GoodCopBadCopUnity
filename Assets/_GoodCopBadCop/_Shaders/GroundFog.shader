@@ -3,9 +3,10 @@ Shader "GoodCopBadCop/GroundFog"
     // Low-lying raymarched ground fog that can be pushed around by GroundFogInteractor objects.
     //
     // Setup:
-    //   - Put this material on a Cube (unrotated on X/Z). The cube bounds are the fog volume;
-    //     the fog sits on the cube's BOTTOM face and rises up to "Fog Height" meters.
-    //   - Make the cube a bit taller than Fog Height + Billow so the tops are not clipped.
+    //   - Put this material on a Cube (unrotated on X/Z). The cube bounds are the fog volume.
+    //   - The fog hugs active Terrains (height map from GroundFogInteractionMap). Where there is no terrain it
+    //     sits on the cube's BOTTOM face. Make the cube span the terrain's height range + Fog Height + Billow.
+    //   - Volumetric Fog 2 FogVoids also clear this fog (shared _VF2_FogVoid* globals).
     //   - Add a GroundFogInteractionMap to the scene and GroundFogInteractor to players/NPCs.
     //   - Requires the URP Depth Texture (soft intersection with geometry).
 
@@ -33,6 +34,9 @@ Shader "GoodCopBadCop/GroundFog"
         _PushAmount("Push Displacement (s)", Range(0, 2)) = 0.6
         _ClearStrength("Carve Strength", Range(0, 1)) = 0.95
         _WakeLift("Wake Lift (m per m/s)", Range(0, 0.3)) = 0.06
+
+        [Header(Volumetric Fog 2 Fog Voids)]
+        _FogVoidStrength("Fog Void Strength", Range(0, 1)) = 1
 
         [Header(Quality)]
         _Steps("Raymarch Steps", Range(8, 64)) = 28
@@ -73,6 +77,8 @@ Shader "GoodCopBadCop/GroundFog"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            // Shares Volumetric Fog 2's FogVoid globals (_VF2_FogVoid*), submitted by its FogVoidManager.
+            #include "Assets/VolumetricFog2/Resources/Shaders/FogVoids.cginc"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _FogColor;
@@ -92,6 +98,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float  _PushAmount;
                 float  _ClearStrength;
                 float  _WakeLift;
+                float  _FogVoidStrength;
                 float  _Steps;
                 float  _MaxMarchDistance;
                 float  _NearFade;
@@ -102,6 +109,10 @@ Shader "GoodCopBadCop/GroundFog"
             TEXTURE2D(_GroundFogInteractionTex);
             SAMPLER(sampler_GroundFogInteractionTex);
             float4 _GroundFogInteractionParams; // xy = center XZ, z = world size, w = enabled
+
+            TEXTURE2D(_GroundFogHeightTex);
+            SAMPLER(sampler_GroundFogHeightTex);
+            float4 _GroundFogHeightParams;      // xy = center XZ, z = world size, w = enabled
 
             struct Attributes
             {
@@ -179,7 +190,17 @@ Shader "GoodCopBadCop/GroundFog"
                 return SAMPLE_TEXTURE2D_LOD(_GroundFogInteractionTex, sampler_GroundFogInteractionTex, uv, 0) * fade;
             }
 
-            float FogDensity(float3 p, float3 pOS, float bottomY, out float heightN)
+            // World ground Y under p: terrain height map where available, otherwise the box bottom.
+            float GroundHeight(float3 p, float bottomY)
+            {
+                if (_GroundFogHeightParams.w < 0.5) return bottomY;
+                float2 uv = (p.xz - _GroundFogHeightParams.xy) / max(_GroundFogHeightParams.z, 0.001) + 0.5;
+                if (any(uv < 0.0) || any(uv > 1.0)) return bottomY;
+                float g = SAMPLE_TEXTURE2D_LOD(_GroundFogHeightTex, sampler_GroundFogHeightTex, uv, 0).r;
+                return max(g, bottomY); // "no ground" texels are -60000, so they fall back to the box bottom
+            }
+
+            float FogDensity(float3 p, float3 pOS, float groundY, out float heightN)
             {
                 float4 inter = SampleInteraction(p);
                 float speed = length(inter.xy);
@@ -193,7 +214,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float n = Fbm(q);
 
                 // Lumpy top surface, lifted in the wake where fog is stirred but not carved.
-                float h = p.y - bottomY;
+                float h = p.y - groundY;
                 h -= (n - 0.5) * _TopBillow * _FogHeight * 2.0;
                 h -= speed * _WakeLift * (1.0 - inter.z);
                 heightN = saturate(h / _FogHeight);
@@ -204,6 +225,7 @@ Shader "GoodCopBadCop/GroundFog"
                 d = lerp(1.0, d, _NoiseStrength) * hm;
 
                 d *= 1.0 - inter.z * _ClearStrength;
+                d *= 1.0 - ApplyFogVoids(p) * _FogVoidStrength;
 
                 float2 edge = saturate((0.5 - abs(pOS.xz)) / _EdgeFade);
                 d *= edge.x * edge.y;
@@ -259,15 +281,29 @@ Shader "GoodCopBadCop/GroundFog"
                 float transmittance = 1.0;
                 float3 color = 0;
 
+                // Highest the fog can reach above the ground (billow + wake lift); above that we skip ahead.
+                float fogTop = _FogHeight * (1.0 + _TopBillow) + _WakeLift * 8.0;
+
                 [loop]
-                for (int i = 0; i < steps; i++)
+                for (int i = 0; i < steps * 2; i++)
                 {
+                    if (dist >= endDist) break;
+
                     float3 p = camWS + dirWS * dist;
                     float tRay = dist / rayLen;
                     float3 pOS = camOS + rayOS * tRay;
 
+                    float groundY = GroundHeight(p, bottomY);
+                    float above = p.y - groundY - fogTop;
+                    if (above > 0.0)
+                    {
+                        // Empty air above the fog layer (tall box over hilly terrain): jump ahead conservatively.
+                        dist += max(stepLen, above * 0.5);
+                        continue;
+                    }
+
                     float heightN;
-                    float d = FogDensity(p, pOS, bottomY, heightN);
+                    float d = FogDensity(p, pOS, groundY, heightN);
                     d *= saturate(dist / max(_NearFade, 0.001));
 
                     if (d > 0.001)
