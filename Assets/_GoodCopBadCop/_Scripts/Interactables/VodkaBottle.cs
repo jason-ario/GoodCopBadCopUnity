@@ -6,7 +6,8 @@ using UnityEngine;
 
 /// <summary>
 /// Glass vodka bottle pickup.
-/// Drinking: LMB takes a sip, reusing the radiation-pill drink animation. Each sip counts toward
+/// Drinking: LMB takes a sip, playing the "Drink Vodka" state (DrinkingVodka bool) on the
+/// Holding With Both Arms layer. Each sip counts toward
 /// the drinker's <see cref="PlayerDrunkState"/>, adds a little radiation and heals them if they are
 /// hurt. After <see cref="MaxSips"/> sips the bottle is empty and can no longer be drunk.
 /// Breaking: a hard enough impact while thrown, or a bullet/melee hit, shatters it on every client
@@ -18,13 +19,13 @@ using UnityEngine;
 public class VodkaBottle : PickableObject, IAmmoProvider
 {
     private const int MaxSips = 6;
-    private const string DrinkAnimBool = "TakingPill";
+    private const string DrinkAnimBool = "DrinkingVodka";
 
     [Header("Drinking")]
     [SerializeField] private AudioClip _drinkSound;
     [SerializeField] private float _drinkSoundVolume = 1f;
 
-    [Tooltip("Length of one sip; matches the radiation-pill drink animation. The sip counts when it finishes.")]
+    [Tooltip("Length of one sip; matches the 2.5 s Drink Vodka animation. The sip counts when it finishes.")]
     [SerializeField] private float _sipDuration = 2.5f;
 
     [Tooltip("Radiation added to the drinker per sip.")]

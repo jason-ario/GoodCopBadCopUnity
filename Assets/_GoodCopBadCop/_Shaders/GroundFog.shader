@@ -1,0 +1,306 @@
+Shader "GoodCopBadCop/GroundFog"
+{
+    // Low-lying raymarched ground fog that can be pushed around by GroundFogInteractor objects.
+    //
+    // Setup:
+    //   - Put this material on a Cube (unrotated on X/Z). The cube bounds are the fog volume;
+    //     the fog sits on the cube's BOTTOM face and rises up to "Fog Height" meters.
+    //   - Make the cube a bit taller than Fog Height + Billow so the tops are not clipped.
+    //   - Add a GroundFogInteractionMap to the scene and GroundFogInteractor to players/NPCs.
+    //   - Requires the URP Depth Texture (soft intersection with geometry).
+
+    Properties
+    {
+        [Header(Look)]
+        _FogColor("Lit Color", Color) = (0.82, 0.86, 0.9, 1)
+        _ShadowColor("Ground Color", Color) = (0.45, 0.5, 0.58, 1)
+        _Density("Density", Range(0, 10)) = 2.2
+        _FogHeight("Fog Height (m)", Range(0.05, 5)) = 0.7
+        _LightInfluence("Main Light Influence", Range(0, 2)) = 0.6
+        _AmbientInfluence("Ambient Influence", Range(0, 2)) = 0.8
+        _SelfLight("Self Illumination", Range(0, 2)) = 0.6
+        _SceneFogTint("Tint Toward Scene Fog Color", Range(0, 1)) = 0.5
+        [Toggle] _ApplySceneFog("Apply Scene Distance Fog", Float) = 1
+
+        [Header(Noise)]
+        _NoiseScale("Noise Scale", Range(0.01, 3)) = 0.45
+        _NoiseStrength("Noise Strength", Range(0, 1)) = 0.85
+        _Coverage("Coverage", Range(0, 1)) = 0.25
+        _TopBillow("Top Surface Billow", Range(0, 1.5)) = 0.6
+        _Wind("Wind XZ (m/s), Rise Speed", Vector) = (0.35, 0.15, 0.08, 0)
+
+        [Header(Interaction)]
+        _PushAmount("Push Displacement (s)", Range(0, 2)) = 0.6
+        _ClearStrength("Carve Strength", Range(0, 1)) = 0.95
+        _WakeLift("Wake Lift (m per m/s)", Range(0, 0.3)) = 0.06
+
+        [Header(Quality)]
+        _Steps("Raymarch Steps", Range(8, 64)) = 28
+        _MaxMarchDistance("Max March Distance (m)", Float) = 60
+        _NearFade("Near Camera Fade (m)", Range(0, 3)) = 0.4
+        _EdgeFade("Volume Edge Fade (0-0.5)", Range(0.001, 0.5)) = 0.12
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType"     = "Transparent"
+            "Queue"          = "Transparent-10"
+            "RenderPipeline" = "UniversalPipeline"
+            "IgnoreProjector"= "True"
+        }
+
+        Pass
+        {
+            Name "GroundFog"
+            Tags { "LightMode" = "UniversalForward" }
+
+            // Back faces + ZTest Always so it still renders while the camera is inside the volume;
+            // geometry occlusion is handled by the scene depth texture.
+            Cull Front
+            ZTest Always
+            ZWrite Off
+            Blend One OneMinusSrcAlpha
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #pragma target 3.5
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _FogColor;
+                float4 _ShadowColor;
+                float  _Density;
+                float  _FogHeight;
+                float  _LightInfluence;
+                float  _AmbientInfluence;
+                float  _SelfLight;
+                float  _SceneFogTint;
+                float  _ApplySceneFog;
+                float  _NoiseScale;
+                float  _NoiseStrength;
+                float  _Coverage;
+                float  _TopBillow;
+                float4 _Wind;
+                float  _PushAmount;
+                float  _ClearStrength;
+                float  _WakeLift;
+                float  _Steps;
+                float  _MaxMarchDistance;
+                float  _NearFade;
+                float  _EdgeFade;
+            CBUFFER_END
+
+            // Written globally by GroundFogInteractionMap.
+            TEXTURE2D(_GroundFogInteractionTex);
+            SAMPLER(sampler_GroundFogInteractionTex);
+            float4 _GroundFogInteractionParams; // xy = center XZ, z = world size, w = enabled
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionOS : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings vert(Attributes IN)
+            {
+                Varyings OUT;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
+                OUT.positionOS = IN.positionOS.xyz;
+                OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
+                return OUT;
+            }
+
+            // ── Noise ──────────────────────────────────────────────────────
+            float Hash13(float3 p)
+            {
+                p = frac(p * 0.1031);
+                p += dot(p, p.zyx + 31.32);
+                return frac((p.x + p.y) * p.z);
+            }
+
+            float ValueNoise(float3 p)
+            {
+                float3 i = floor(p);
+                float3 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                float n000 = Hash13(i);
+                float n100 = Hash13(i + float3(1, 0, 0));
+                float n010 = Hash13(i + float3(0, 1, 0));
+                float n110 = Hash13(i + float3(1, 1, 0));
+                float n001 = Hash13(i + float3(0, 0, 1));
+                float n101 = Hash13(i + float3(1, 0, 1));
+                float n011 = Hash13(i + float3(0, 1, 1));
+                float n111 = Hash13(i + float3(1, 1, 1));
+                float a = lerp(lerp(n000, n100, f.x), lerp(n010, n110, f.x), f.y);
+                float b = lerp(lerp(n001, n101, f.x), lerp(n011, n111, f.x), f.y);
+                return lerp(a, b, f.z);
+            }
+
+            float Fbm(float3 p)
+            {
+                float n = ValueNoise(p) * 0.55;
+                n += ValueNoise(p * 2.03 + float3(17.1, 3.7, 9.2)) * 0.3;
+                n += ValueNoise(p * 4.07 + float3(5.3, 11.9, 2.1)) * 0.15;
+                return n;
+            }
+
+            float ScreenJitter(float2 pixel)
+            {
+                return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+            }
+
+            // ── Fog density ───────────────────────────────────────────────
+            float4 SampleInteraction(float3 p)
+            {
+                float size = max(_GroundFogInteractionParams.z, 0.001);
+                float2 uv = (p.xz - _GroundFogInteractionParams.xy) / size + 0.5;
+                float2 e = saturate(min(uv, 1.0 - uv) * 10.0);
+                float fade = e.x * e.y * _GroundFogInteractionParams.w;
+                return SAMPLE_TEXTURE2D_LOD(_GroundFogInteractionTex, sampler_GroundFogInteractionTex, uv, 0) * fade;
+            }
+
+            float FogDensity(float3 p, float3 pOS, float bottomY, out float heightN)
+            {
+                float4 inter = SampleInteraction(p);
+                float speed = length(inter.xy);
+
+                float3 q = p;
+                q.xz -= _Wind.xy * _Time.y;
+                q.y  -= _Wind.z * _Time.y;
+                q.xz -= inter.xy * _PushAmount;   // fog is dragged along the push field
+                q *= _NoiseScale;
+
+                float n = Fbm(q);
+
+                // Lumpy top surface, lifted in the wake where fog is stirred but not carved.
+                float h = p.y - bottomY;
+                h -= (n - 0.5) * _TopBillow * _FogHeight * 2.0;
+                h -= speed * _WakeLift * (1.0 - inter.z);
+                heightN = saturate(h / _FogHeight);
+                float hm = 1.0 - heightN;
+                hm *= hm;
+
+                float d = saturate((n - _Coverage) / max(1.0 - _Coverage, 0.001));
+                d = lerp(1.0, d, _NoiseStrength) * hm;
+
+                d *= 1.0 - inter.z * _ClearStrength;
+
+                float2 edge = saturate((0.5 - abs(pOS.xz)) / _EdgeFade);
+                d *= edge.x * edge.y;
+                return d;
+            }
+
+            half4 frag(Varyings IN) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
+
+                float3 camWS = _WorldSpaceCameraPos;
+                float3 camOS = TransformWorldToObject(camWS);
+
+                // Ray parameter t: 0 = camera, 1 = this back-face fragment (affine, so valid in OS and WS).
+                float3 rayOS = IN.positionOS - camOS;
+                float3 invRay = 1.0 / (rayOS + (rayOS == 0.0) * 1e-6);
+                float3 t0 = (-0.5 - camOS) * invRay;
+                float3 t1 = ( 0.5 - camOS) * invRay;
+                float3 tmin = min(t0, t1);
+                float3 tmax = max(t0, t1);
+                float tNear = max(max(max(tmin.x, tmin.y), tmin.z), 0.0);
+                float tFar  = min(min(tmax.x, tmax.y), tmax.z);
+
+                float3 rayWS = IN.positionWS - camWS;
+                float rayLen = length(rayWS);
+                float3 dirWS = rayWS / rayLen;
+
+                // Clamp against scene depth.
+                float2 screenUV = IN.positionCS.xy / _ScaledScreenParams.xy;
+                float rawDepth = SampleSceneDepth(screenUV);
+                float eyeDepth = LinearEyeDepth(rawDepth, _ZBufferParams);
+                float3 camFwd = -UNITY_MATRIX_V[2].xyz;
+                float sceneDist = eyeDepth / max(dot(dirWS, camFwd), 1e-4);
+
+                float startDist = tNear * rayLen;
+                float endDist = min(min(tFar * rayLen, sceneDist), startDist + _MaxMarchDistance);
+                if (endDist <= startDist) return 0;
+
+                int steps = (int)_Steps;
+                float stepLen = (endDist - startDist) / steps;
+                float dist = startDist + stepLen * ScreenJitter(IN.positionCS.xy + frac(_Time.y * 7.0) * 61.0);
+
+                float bottomY = TransformObjectToWorld(float3(0, -0.5, 0)).y;
+
+                Light mainLight = GetMainLight();
+                half3 ambient = SampleSH(half3(0, 1, 0)) * _AmbientInfluence;
+                half3 lightCol = mainLight.color * _LightInfluence;
+                half3 baseLit = lerp(_FogColor.rgb, unity_FogColor.rgb, _SceneFogTint);
+                half3 baseGround = lerp(_ShadowColor.rgb, unity_FogColor.rgb, _SceneFogTint);
+                float viewDot = max(dot(dirWS, camFwd), 1e-4);
+
+                float transmittance = 1.0;
+                float3 color = 0;
+
+                [loop]
+                for (int i = 0; i < steps; i++)
+                {
+                    float3 p = camWS + dirWS * dist;
+                    float tRay = dist / rayLen;
+                    float3 pOS = camOS + rayOS * tRay;
+
+                    float heightN;
+                    float d = FogDensity(p, pOS, bottomY, heightN);
+                    d *= saturate(dist / max(_NearFade, 0.001));
+
+                    if (d > 0.001)
+                    {
+                        float sigma = d * _Density;
+                        float stepT = exp(-sigma * stepLen);
+
+                        half3 albedo = lerp(baseGround, baseLit, heightN);
+                        half3 lit = albedo * (_SelfLight + ambient + lightCol * lerp(0.35, 1.0, heightN));
+
+                        // Blend into the scene's distance fog at this sample so far ground fog
+                        // dissolves into the haze instead of painting over it.
+                        #if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
+                        if (_ApplySceneFog > 0.5)
+                        {
+                            float fogIntensity = ComputeFogIntensity(ComputeFogFactorZ0ToFar(dist * viewDot));
+                            lit = lerp(unity_FogColor.rgb, lit, fogIntensity);
+                        }
+                        #endif
+
+                        color += transmittance * (1.0 - stepT) * lit;
+                        transmittance *= stepT;
+                        if (transmittance < 0.01) break;
+                    }
+
+                    dist += stepLen;
+                }
+
+                return half4(color, 1.0 - transmittance);
+            }
+            ENDHLSL
+        }
+    }
+
+    FallBack Off
+}

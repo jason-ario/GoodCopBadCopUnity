@@ -16,6 +16,12 @@ namespace GoodCopBadCop.AnimGen
         public float duration = 1f;
         public int fps = 30;
         public bool loop;
+        /// <summary>
+        /// "smooth" (default): keys are passed through on a velocity-continuous spline (no stop at every key);
+        /// the first/last key and keys eased "in"/"out"/"hold" come to rest. "segment": legacy per-segment easing
+        /// (every key is a full stop, which reads as pose-to-pose and jerky).
+        /// </summary>
+        public string interpolation = "smooth";
         /// <summary>"offset" (default): hand/elbow values are deltas from the base pose. "view": absolute view-space values.</summary>
         public string space = "offset";
         public BasePose basePose;
@@ -93,7 +99,11 @@ namespace GoodCopBadCop.AnimGen
         public float[] scale;
         /// <summary>Scalar channel: blendshape weight (0-100) or bone-track wave gain (0..1+).</summary>
         public float? value;
-        /// <summary>Easing of the segment arriving at this key: linear, in, out, inOut, snap, back, anticipate, step.</summary>
+        /// <summary>
+        /// Easing of the segment arriving at this key. Smooth mode: omitted/"inOut"/"smooth" flow through the key;
+        /// "in" starts the segment from rest, "out" settles into this key, "hold" does both; "linear", "snap",
+        /// "back", "anticipate", "step" are explicit accents evaluated per segment. Segment mode: classic easings.
+        /// </summary>
         public string ease;
     }
 
@@ -139,9 +149,13 @@ namespace GoodCopBadCop.AnimGen
 
     public static class PlanEval
     {
+        /// <summary>Interpolation mode of the plan currently being baked (set by <see cref="Normalize"/>; bakes are sequential on the main thread).</summary>
+        public static bool Smooth = true;
+
         public static void Normalize(AnimPlan plan)
         {
             if (plan.tracks == null) plan.tracks = new PlanTracks();
+            Smooth = !string.Equals(plan.interpolation, "segment", StringComparison.OrdinalIgnoreCase);
             plan.duration = Mathf.Clamp(plan.duration, 0.05f, 30f);
             plan.fps = Mathf.Clamp(plan.fps <= 0 ? 30 : plan.fps, 12, 120);
             foreach (var track in plan.tracks.All())
@@ -209,6 +223,13 @@ namespace GoodCopBadCop.AnimGen
         public static bool TryVec(List<PlanKey> keys, Func<PlanKey, float[]> sel, int dim, float t, out float[] result)
         {
             result = null;
+            if (Smooth)
+            {
+                if (!Collect(keys, sel, dim, out var ks, out var vals)) return false;
+                result = new float[dim];
+                EvalSmooth(ks, vals, dim, t, result);
+                return true;
+            }
             if (!Segment(keys, sel, dim, t, out var a, out var b, out var u)) return false;
             result = new float[dim];
             for (int i = 0; i < dim; i++) result[i] = Mathf.LerpUnclamped(a[i], b[i], u);
@@ -226,9 +247,99 @@ namespace GoodCopBadCop.AnimGen
         public static bool TryRot(List<PlanKey> keys, float t, out Quaternion q)
         {
             q = Quaternion.identity;
+            if (Smooth)
+            {
+                if (!Collect(keys, k => k.rot, 3, out var ks, out var eul)) return false;
+                // Quaternion keys on one hemisphere, then the same spline on the 4 components (normalized).
+                var vals = new List<float[]>(ks.Count);
+                Quaternion prev = Quaternion.identity;
+                for (int i = 0; i < ks.Count; i++)
+                {
+                    var e = eul[i];
+                    var k = Quaternion.Euler(e[0], e[1], e[2]);
+                    if (i > 0 && Quaternion.Dot(prev, k) < 0f) k = new Quaternion(-k.x, -k.y, -k.z, -k.w);
+                    vals.Add(new[] { k.x, k.y, k.z, k.w });
+                    prev = k;
+                }
+                var r = new float[4];
+                EvalSmooth(ks, vals, 4, t, r);
+                q = new Quaternion(r[0], r[1], r[2], r[3]);
+                float m = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+                q = m > 1e-6f ? new Quaternion(q.x / m, q.y / m, q.z / m, q.w / m) : Quaternion.identity;
+                return true;
+            }
             if (!Segment(keys, k => k.rot, 3, t, out var a, out var b, out var u)) return false;
             q = Quaternion.SlerpUnclamped(Quaternion.Euler(a[0], a[1], a[2]), Quaternion.Euler(b[0], b[1], b[2]), u);
             return true;
+        }
+
+        // ---------------------------------------------------------------- smooth (spline) evaluation
+
+        static string E(PlanKey k) => (k?.ease ?? "").ToLowerInvariant();
+
+        /// <summary>Explicit accent eases keep per-segment easing even in smooth mode.</summary>
+        static bool IsAccent(string e) => e == "linear" || e == "snap" || e == "back" || e == "anticipate" || e == "step";
+
+        static bool Collect(List<PlanKey> keys, Func<PlanKey, float[]> sel, int dim, out List<PlanKey> ks, out List<float[]> vals)
+        {
+            ks = null; vals = null;
+            if (keys == null) return false;
+            foreach (var k in keys)
+            {
+                var v = sel(k);
+                if (v == null || v.Length < dim) continue;
+                (ks ??= new List<PlanKey>()).Add(k);
+                (vals ??= new List<float[]>()).Add(v);
+            }
+            return ks != null;
+        }
+
+        /// <summary>A key the motion comes to rest at (zero velocity): track ends, "out"/"hold" arrivals, "in"/"hold" departures, accent neighbours.</summary>
+        static bool IsRest(List<PlanKey> ks, int i)
+        {
+            if (i <= 0 || i >= ks.Count - 1) return true;
+            string arrive = E(ks[i]), leave = E(ks[i + 1]);
+            return arrive == "out" || arrive == "hold" || leave == "in" || leave == "hold" || IsAccent(arrive) || IsAccent(leave);
+        }
+
+        /// <summary>Catmull-Rom tangent (units per second) with monotone clamping so the curve never overshoots a key.</summary>
+        static float Tangent(List<PlanKey> ks, List<float[]> v, int i, int d)
+        {
+            if (IsRest(ks, i)) return 0f;
+            float dl = v[i][d] - v[i - 1][d], dr = v[i + 1][d] - v[i][d];
+            float tl = Mathf.Max(1e-4f, ks[i].t - ks[i - 1].t), tr = Mathf.Max(1e-4f, ks[i + 1].t - ks[i].t);
+            float sl = dl / tl, sr = dr / tr;
+            if (sl * sr <= 0f) return 0f; // local extremum: hold it exactly
+            float m = (v[i + 1][d] - v[i - 1][d]) / (tl + tr);
+            float lim = 3f * Mathf.Min(Mathf.Abs(sl), Mathf.Abs(sr)); // Fritsch-Carlson bound
+            return Mathf.Clamp(m, -lim, lim);
+        }
+
+        static void EvalSmooth(List<PlanKey> ks, List<float[]> v, int dim, float t, float[] res)
+        {
+            int n = ks.Count;
+            if (n == 1 || t <= ks[0].t) { Array.Copy(v[0], res, dim); return; }
+            if (t >= ks[n - 1].t) { Array.Copy(v[n - 1], res, dim); return; }
+            int i = 0;
+            while (i < n - 2 && ks[i + 1].t <= t) i++;
+            var next = ks[i + 1];
+            float span = next.t - ks[i].t;
+            if (span <= 1e-5f) { Array.Copy(v[i + 1], res, dim); return; }
+            float s = Mathf.Clamp01((t - ks[i].t) / span);
+            string ease = E(next);
+            if (IsAccent(ease))
+            {
+                float u = Ease(ease, s);
+                for (int d = 0; d < dim; d++) res[d] = Mathf.LerpUnclamped(v[i][d], v[i + 1][d], u);
+                return;
+            }
+            float s2 = s * s, s3 = s2 * s;
+            float h00 = 2f * s3 - 3f * s2 + 1f, h10 = s3 - 2f * s2 + s, h01 = -2f * s3 + 3f * s2, h11 = s3 - s2;
+            for (int d = 0; d < dim; d++)
+            {
+                float m0 = Tangent(ks, v, i, d), m1 = Tangent(ks, v, i + 1, d);
+                res[d] = h00 * v[i][d] + h10 * span * m0 + h01 * v[i + 1][d] + h11 * span * m1;
+            }
         }
 
         public static bool TrySpread(List<PlanKey> keys, float t, out float s)

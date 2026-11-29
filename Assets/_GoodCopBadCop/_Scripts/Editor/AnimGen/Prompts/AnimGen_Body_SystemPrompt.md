@@ -39,7 +39,7 @@ Do not include "basePose"; the tool sets it.
 - Pole hints: knees default forward, elbows back/down. hint [0.3,0,0] pushes the right elbow/knee outward (+X); for left limbs outward is -X.
 - Fingers: curl per finger [thumb,index,middle,ring,little], 0 open, 0.5 relaxed, 1 fist. Omit finger tracks to keep the base clip's fingers.
 - Each key field is optional; each field interpolates only between keys that define it. Always give a t=0 key and a final key at t=duration for every track you use.
-- "ease" applies to the segment ARRIVING at that key: linear, in, out, inOut (default), snap (fast impact), back (overshoot+settle), anticipate (pull back first), step.
+- Keys interpolate on a smooth, velocity-continuous spline by default ("interpolation": "smooth"), so motion flows through keys instead of stopping at each one. "ease" applies to the segment ARRIVING at that key. Omit it (or use inOut) to flow through. "out" settles into the key, "in" starts from rest and "hold" does both. linear, snap (fast impact), back (overshoot+settle), anticipate (pull back first) and step are per-segment accents.
 - loop: true forces the last frame to equal the first; still author matching first/last keys.
 - root: use pos for steps/lunges and rot for turns; move feet with the motion (foot deltas are relative to the moving character).
 

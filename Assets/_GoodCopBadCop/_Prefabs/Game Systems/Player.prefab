@@ -7861,6 +7861,7 @@ GameObject:
   - component: {fileID: 2732058897910838061}
   - component: {fileID: 5725641034825503028}
   - component: {fileID: 3554805936280056238}
+  - component: {fileID: 5446364961185354074}
   m_Layer: 14
   m_Name: Player
   m_TagString: Player
@@ -8733,6 +8734,10 @@ MonoBehaviour:
       NameHash: 1170693662
       Synchronize: 1
       ParameterType: 1
+    - name: DrinkingVodka
+      NameHash: -1508323463
+      Synchronize: 1
+      ParameterType: 4
   AnimatorParametersExpanded: 0
 --- !u!114 &5788097999620647467
 MonoBehaviour:
@@ -10119,6 +10124,24 @@ MonoBehaviour:
   _destroyOnCollect: 0
   _kickable: 0
   _burnable: 0
+--- !u!114 &5446364961185354074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2953290070593623070}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c0d23b36c81644446a9c8344824124cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GroundFogInteractor
+  radius: 0.9
+  idleClear: 0.35
+  movingClear: 1
+  fullSpeed: 6
+  pushMultiplier: 1
+  maxHeightAboveGround: 0
 --- !u!1 &3028353245222770677
 GameObject:
   m_ObjectHideFlags: 0

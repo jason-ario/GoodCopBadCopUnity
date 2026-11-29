@@ -30,7 +30,7 @@ Do not include "basePose"; the tool sets it.
 - Fingers: curl per finger [thumb,index,middle,ring,little], 0 open, 0.5 relaxed, 1 fist. Omit to keep the base clip's fingers.
 - spine rotates the chest and head the head bone; the camera follows, so keep them <= 5 degrees unless a camera reaction is wanted.
 - Never move a hand beyond ~95% of maxReach from its shoulder.
-- "ease" applies to the segment ARRIVING at that key: linear, in, out, inOut (default), snap, back, anticipate, step.
+- Keys interpolate on a smooth, velocity-continuous spline by default ("interpolation": "smooth"), so motion flows through keys instead of stopping at each one. "ease" applies to the segment ARRIVING at that key. Omit it (or use inOut) to flow through. "out" settles into the key, "in" starts from rest and "hold" does both. linear, snap, back, anticipate and step are per-segment accents. Use few, well-spaced keys, offset the elbow and support hand by 0.05-0.1 s for overlap, and don't animate spine or head in POV clips.
 - Each field interpolates only between keys that define it. Always give t=0 and t=duration keys for tracks you use.
 - Two-handed items: move both hands by the same delta to keep the grip rigid, plus small independent offsets for life.
 
