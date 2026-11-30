@@ -21,6 +21,7 @@ Shader "GoodCopBadCop/GroundFog"
         _AmbientInfluence("Ambient Influence", Range(0, 2)) = 0.8
         _SelfLight("Self Illumination", Range(0, 2)) = 0.6
         _SceneFogTint("Tint Toward Scene Fog Color", Range(0, 1)) = 0.5
+        _Unlit("Flat Color (ignore lighting)", Range(0, 1)) = 0
         [Toggle] _ApplySceneFog("Apply Scene Distance Fog", Float) = 1
 
         [Header(Noise)]
@@ -40,7 +41,11 @@ Shader "GoodCopBadCop/GroundFog"
 
         [Header(Quality)]
         _Steps("Raymarch Steps", Range(8, 64)) = 28
+        _VerticalStep("Vertical Step (fraction of Fog Height)", Range(0.05, 1)) = 0.2
+        _MaxSteps("Max Steps Per Pixel", Range(32, 256)) = 128
         _MaxMarchDistance("Max March Distance (m)", Float) = 60
+        _FarFadeLength("Far Fade Length (m)", Range(0, 100)) = 30
+        _FarFadePower("Far Fade Curve", Range(0.5, 4)) = 1.5
         _NearFade("Near Camera Fade (m)", Range(0, 3)) = 0.4
         _EdgeFade("Volume Edge Fade (0-0.5)", Range(0.001, 0.5)) = 0.12
     }
@@ -89,6 +94,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float  _AmbientInfluence;
                 float  _SelfLight;
                 float  _SceneFogTint;
+                float  _Unlit;
                 float  _ApplySceneFog;
                 float  _NoiseScale;
                 float  _NoiseStrength;
@@ -100,7 +106,11 @@ Shader "GoodCopBadCop/GroundFog"
                 float  _WakeLift;
                 float  _FogVoidStrength;
                 float  _Steps;
+                float  _VerticalStep;
+                float  _MaxSteps;
                 float  _MaxMarchDistance;
+                float  _FarFadeLength;
+                float  _FarFadePower;
                 float  _NearFade;
                 float  _EdgeFade;
             CBUFFER_END
@@ -261,12 +271,28 @@ Shader "GoodCopBadCop/GroundFog"
                 float3 camFwd = -UNITY_MATRIX_V[2].xyz;
                 float sceneDist = eyeDepth / max(dot(dirWS, camFwd), 1e-4);
 
+                // Far fade is measured from the camera (not the volume entry) so it forms a smooth
+                // radial falloff into the scene haze instead of a hard line at the march limit.
+                float maxDist = max(_MaxMarchDistance, 0.01);
+                float fadeLen = clamp(_FarFadeLength, 0.001, maxDist);
+                float fadeStart = maxDist - fadeLen;
+
                 float startDist = tNear * rayLen;
-                float endDist = min(min(tFar * rayLen, sceneDist), startDist + _MaxMarchDistance);
+                float endDist = min(min(tFar * rayLen, sceneDist), maxDist);
                 if (endDist <= startDist) return 0;
 
                 int steps = (int)_Steps;
                 float stepLen = (endDist - startDist) / steps;
+
+                // Adaptive step: limit how much height each step covers to a fraction of the fog height,
+                // so a thin layer is always sampled several times. A ray's direction is constant, so this
+                // stays uniform along the ray. Without it, low fog bands into rings around the camera.
+                float fogTop = _FogHeight * (1.0 + _TopBillow) + _WakeLift * 8.0;
+                float verticalStep = max(_FogHeight * _VerticalStep, 0.005);
+                float adaptiveLen = verticalStep / max(abs(dirWS.y), 0.002);
+                stepLen = min(stepLen, max(adaptiveLen, 0.02));
+                int maxIterations = (int)_MaxSteps;
+
                 float dist = startDist + stepLen * ScreenJitter(IN.positionCS.xy + frac(_Time.y * 7.0) * 61.0);
 
                 float bottomY = TransformObjectToWorld(float3(0, -0.5, 0)).y;
@@ -281,11 +307,8 @@ Shader "GoodCopBadCop/GroundFog"
                 float transmittance = 1.0;
                 float3 color = 0;
 
-                // Highest the fog can reach above the ground (billow + wake lift); above that we skip ahead.
-                float fogTop = _FogHeight * (1.0 + _TopBillow) + _WakeLift * 8.0;
-
                 [loop]
-                for (int i = 0; i < steps * 2; i++)
+                for (int i = 0; i < maxIterations; i++)
                 {
                     if (dist >= endDist) break;
 
@@ -297,14 +320,17 @@ Shader "GoodCopBadCop/GroundFog"
                     float above = p.y - groundY - fogTop;
                     if (above > 0.0)
                     {
-                        // Empty air above the fog layer (tall box over hilly terrain): jump ahead conservatively.
-                        dist += max(stepLen, above * 0.5);
+                        // Empty air above the fog layer: jump ahead. Safe for ground slopes up to 45 degrees
+                        // (the gap closes at most |dir.y| + 1 per metre of ray).
+                        dist += max(stepLen, above / (abs(dirWS.y) + 1.0));
                         continue;
                     }
 
                     float heightN;
                     float d = FogDensity(p, pOS, groundY, heightN);
                     d *= saturate(dist / max(_NearFade, 0.001));
+                    float farT = saturate((dist - fadeStart) / fadeLen);
+                    d *= pow(1.0 - farT * farT * (3.0 - 2.0 * farT), _FarFadePower);
 
                     if (d > 0.001)
                     {
@@ -313,6 +339,8 @@ Shader "GoodCopBadCop/GroundFog"
 
                         half3 albedo = lerp(baseGround, baseLit, heightN);
                         half3 lit = albedo * (_SelfLight + ambient + lightCol * lerp(0.35, 1.0, heightN));
+                        // Unity distance fog is an unlit flat color; _Unlit lets the ground fog match it exactly.
+                        lit = lerp(lit, albedo, _Unlit);
 
                         // Blend into the scene's distance fog at this sample so far ground fog
                         // dissolves into the haze instead of painting over it.

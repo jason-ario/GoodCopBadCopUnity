@@ -11,16 +11,22 @@ public struct GroundFogLook
     public Color litColor;
     public Color groundColor;
     public float colorBlend;
+    /// <summary>Target for the shader's _Unlit (0 = lit, 1 = flat color). Blended from the material value by colorBlend.</summary>
+    public float unlit;
     public float densityMultiplier;
     public float heightMultiplier;
+    /// <summary>Multiplier on the material's _NoiseScale. Applied at the start of a transition (not blended, which would make the noise swim).</summary>
+    public float tilingMultiplier;
     public float lightingMultiplier;
 
     public static GroundFogLook MaterialDefault => new GroundFogLook
     {
+        tilingMultiplier = 1f,
         visible = true,
         litColor = Color.white,
         groundColor = Color.white,
         colorBlend = 0f,
+        unlit = 0f,
         densityMultiplier = 1f,
         heightMultiplier = 1f,
         lightingMultiplier = 1f,
@@ -46,6 +52,8 @@ public class GroundFogVolume : MonoBehaviour
     private static readonly int LightInfluenceId = Shader.PropertyToID("_LightInfluence");
     private static readonly int AmbientInfluenceId = Shader.PropertyToID("_AmbientInfluence");
     private static readonly int SelfLightId = Shader.PropertyToID("_SelfLight");
+    private static readonly int UnlitId = Shader.PropertyToID("_Unlit");
+    private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
 
     private static readonly List<GroundFogVolume> s_active = new List<GroundFogVolume>();
     private static GroundFogLook s_look = GroundFogLook.MaterialDefault;
@@ -76,10 +84,12 @@ public class GroundFogVolume : MonoBehaviour
     private struct State
     {
         public Color lit, ground;
-        public float density, height, light, ambient, self;
+        public float density, height, light, ambient, self, unlit, noiseScale;
 
+        // noiseScale is intentionally not interpolated: scaling world-space noise over time makes it swim.
         public static State Lerp(in State a, in State b, float t) => new State
         {
+            noiseScale = b.noiseScale,
             lit = Color.Lerp(a.lit, b.lit, t),
             ground = Color.Lerp(a.ground, b.ground, t),
             density = Mathf.Lerp(a.density, b.density, t),
@@ -87,6 +97,7 @@ public class GroundFogVolume : MonoBehaviour
             light = Mathf.Lerp(a.light, b.light, t),
             ambient = Mathf.Lerp(a.ambient, b.ambient, t),
             self = Mathf.Lerp(a.self, b.self, t),
+            unlit = Mathf.Lerp(a.unlit, b.unlit, t),
         };
     }
 
@@ -118,10 +129,20 @@ public class GroundFogVolume : MonoBehaviour
 
     private void CaptureMaterialBase()
     {
-        Material mat = _renderer != null ? _renderer.sharedMaterial : null;
-        if (mat == null) return;
+        if (TryReadMaterial(out State state))
+        {
+            _base = state;
+            _current = _base;
+        }
+    }
 
-        _base = new State
+    private bool TryReadMaterial(out State state)
+    {
+        state = default;
+        Material mat = _renderer != null ? _renderer.sharedMaterial : null;
+        if (mat == null) return false;
+
+        state = new State
         {
             lit = mat.GetColor(FogColorId),
             ground = mat.GetColor(ShadowColorId),
@@ -130,9 +151,28 @@ public class GroundFogVolume : MonoBehaviour
             light = mat.GetFloat(LightInfluenceId),
             ambient = mat.GetFloat(AmbientInfluenceId),
             self = mat.GetFloat(SelfLightId),
+            unlit = mat.HasFloat(UnlitId) ? mat.GetFloat(UnlitId) : 0f,
+            noiseScale = mat.GetFloat(NoiseScaleId),
         };
-        _current = _base;
+        return true;
     }
+
+#if UNITY_EDITOR
+    private float _nextMaterialPoll;
+
+    // Live-tweak support: when GroundFog.mat is edited in Play Mode, rebase on the new values
+    // and re-apply the current environment look immediately.
+    private void PollMaterialEdits()
+    {
+        if (Time.unscaledTime < _nextMaterialPoll) return;
+        _nextMaterialPoll = Time.unscaledTime + 0.2f;
+
+        if (!TryReadMaterial(out State state) || state.Equals(_base)) return;
+
+        _base = state;
+        BeginTransition(true);
+    }
+#endif
 
     private State ResolveTarget(in GroundFogLook look)
     {
@@ -146,6 +186,8 @@ public class GroundFogVolume : MonoBehaviour
             light = _base.light * Mathf.Max(0f, look.lightingMultiplier),
             ambient = _base.ambient * Mathf.Max(0f, look.lightingMultiplier),
             self = _base.self * Mathf.Max(0f, look.lightingMultiplier),
+            unlit = Mathf.Lerp(_base.unlit, Mathf.Clamp01(look.unlit), blend),
+            noiseScale = _base.noiseScale * Mathf.Max(0.01f, look.tilingMultiplier),
         };
     }
 
@@ -170,6 +212,9 @@ public class GroundFogVolume : MonoBehaviour
 
     private void Update()
     {
+#if UNITY_EDITOR
+        PollMaterialEdits();
+#endif
         if (_t >= 1f) return;
 
         _t = Mathf.Min(1f, _t + Time.deltaTime / transitionSeconds);
@@ -190,6 +235,8 @@ public class GroundFogVolume : MonoBehaviour
         _block.SetFloat(LightInfluenceId, _current.light);
         _block.SetFloat(AmbientInfluenceId, _current.ambient);
         _block.SetFloat(SelfLightId, _current.self);
+        _block.SetFloat(UnlitId, _current.unlit);
+        _block.SetFloat(NoiseScaleId, _current.noiseScale);
         _renderer.SetPropertyBlock(_block);
     }
 }
