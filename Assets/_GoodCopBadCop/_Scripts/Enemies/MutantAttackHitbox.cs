@@ -99,6 +99,15 @@ public class MutantAttackHitbox : MonoBehaviour
                 // Only damage once per swing even if multiple colliders on same soldier.
                 break;
             }
+
+            // Registered extra targets (e.g. Day 5's escorted procession villagers).
+            IMutantTarget extraTarget = root.GetComponentInChildren<IMutantTarget>();
+            if (extraTarget != null && extraTarget.IsMutantTargetAlive)
+            {
+                extraTarget.TakeMutantHit(damage, col.ClosestPoint(transform.position));
+                Debug.Log($"[MutantAttackHitbox] Hit mutant target '{root.name}' via collider '{col.name}' for {damage} damage.", this);
+                break;
+            }
         }
     }
 

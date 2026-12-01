@@ -28,6 +28,8 @@ public enum DebugStartPoint
     FreePlayDay4Booth,
     FreePlayDay5Booth,
     EndOfDemo,
+    // Appended (not inserted) so EditorPrefs names stay valid; order here doesn't affect the window.
+    Day5DuskInBooth,
 }
 
 #if UNITY_EDITOR

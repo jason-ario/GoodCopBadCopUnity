@@ -28,6 +28,7 @@ public class DebugStartPointWindow : EditorWindow
         (DebugStartPoint.EndOfDay4BeforeMutantBreach, "Skip to End of Day 4 — Before Mutant Breach"),
         (DebugStartPoint.FreePlayDay4Booth, "Free Play — Day 4 Booth"),
         (DebugStartPoint.FreePlayDay5Booth, "Free Play — Day 5 Booth"),
+        (DebugStartPoint.Day5DuskInBooth, "Skip to Day 5 — Dusk In Booth (Lamp Day Procession)"),
         (DebugStartPoint.EndOfDemo, "Skip to End of Demo (Thanks For Playing)"),
     };
 

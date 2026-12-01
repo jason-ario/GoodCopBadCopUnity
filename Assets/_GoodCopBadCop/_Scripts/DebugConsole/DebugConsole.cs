@@ -418,6 +418,9 @@ public class DebugConsole : MonoBehaviour
             case DebugStartPoint.FreePlayDay5Booth:
                 EnsureGameStartedThen(StartFreePlayDay5);
                 break;
+            case DebugStartPoint.Day5DuskInBooth:
+                EnsureGameStartedThen(SkipToDay5DuskBooth);
+                break;
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
                 break;
@@ -1141,6 +1144,93 @@ public class DebugConsole : MonoBehaviour
         ShiftManager.Instance?.MarkSuspectsComplete();
 
         Debug.Log("[DebugConsole] Skipped to Day 3 — player in booth, all suspects marked processed (post-shift/Dusk).");
+    }
+
+    /// <summary>
+    /// Skips to Day 5 at Dusk with the player in the booth: every suspect is marked processed,
+    /// which fires <see cref="ShiftManager.OnLastSuspectProcessed"/> exactly like live play, so
+    /// <see cref="Day_05"/> spawns the Lamp Day procession and HQ's call rings. Everything a
+    /// Day 5 player would have access to is unlocked: booth door and every other door, the
+    /// exterior gates and their padlocks, the Start Shift Gate, the tool locker, stamps and folders.
+    /// Mirrors <see cref="SkipToDay3PostShiftBooth"/>.
+    /// </summary>
+    public void SkipToDay5DuskBooth()
+    {
+        if (CampaignManager.Instance == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5DuskBooth: CampaignManager not available — start the game first.");
+            return;
+        }
+
+        SkipToDay(5);
+        StartCoroutine(SkipToDay5DuskBoothAfterDelay());
+    }
+
+    private IEnumerator SkipToDay5DuskBoothAfterDelay()
+    {
+        // Wait one frame for Day_05 to activate and subscribe to OnLastSuspectProcessed.
+        yield return null;
+
+        if (Day_05.Instance == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5DuskBooth: Day_05.Instance not found after SkipToDay(5).");
+            yield break;
+        }
+
+        _startShiftGate?.ForceIntroComplete();
+
+        // No suspects will arrive, so the lineup can never exhaust on its own.
+        ShiftManager.OverrideFirstArrivalInterval = new Vector2(9999f, 9999f);
+        ShiftManager.Instance?.TryStartShift();
+
+        // Let the shift ClientRpc and shiftStarted NetworkVariable propagate.
+        yield return null;
+        yield return null;
+
+        // Dusk: OnLastSuspectProcessed → Day_05 starts the procession + HQ call.
+        ShiftManager.Instance?.MarkSuspectsComplete();
+        UnlockEverythingForDebugSkip(5);
+
+        // The shift-start sequence can still lock "lock during shift" doors ~3 s after
+        // TryStartShift; re-apply once it has finished.
+        yield return new WaitForSeconds(4f);
+        UnlockEverythingForDebugSkip(5);
+
+        Debug.Log("[DebugConsole] Skipped to Day 5 Dusk — player in booth, all suspects processed, doors/gates/locker unlocked, Lamp Day procession started.");
+    }
+
+    /// <summary>
+    /// Server-only debug helper: unlocks every door, exterior gate, day-gated padlock, the tool
+    /// locker, ink stamps and folder stacks, and flips every Start Shift Gate to post-intro.
+    /// </summary>
+    private void UnlockEverythingForDebugSkip(int day)
+    {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+
+        ShiftManager.Instance?.OnDoorUnlock?.Invoke();
+
+        foreach (DoorController door in FindObjectsByType<DoorController>(FindObjectsSortMode.None))
+        {
+            door.SetInteractionBlocked(false);
+            if (door.IsLocked) door.Unlock();
+        }
+
+        foreach (LockController padlock in FindObjectsByType<LockController>(FindObjectsSortMode.None))
+            padlock.TryAutoUnlockForDay(day);
+
+        foreach (GateController gate in FindObjectsByType<GateController>(FindObjectsSortMode.None))
+            gate.Unlock();
+
+        foreach (GateStartShiftController startGate in FindObjectsByType<GateStartShiftController>(FindObjectsSortMode.None))
+            startGate.ForceIntroComplete();
+
+        FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
+
+        foreach (InkStamp stamp in FindObjectsByType<InkStamp>(FindObjectsSortMode.None))
+            stamp.SetSlotInteractable(true);
+
+        foreach (StackOfFolders stack in FindObjectsByType<StackOfFolders>(FindObjectsSortMode.None))
+            stack.SetInteractable(true);
     }
 
     /// <summary>

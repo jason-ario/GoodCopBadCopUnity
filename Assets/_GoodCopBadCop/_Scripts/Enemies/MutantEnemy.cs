@@ -2308,16 +2308,59 @@ public class MutantEnemy : NetworkBehaviour
     {
         Transform nearestPlayer = FindNearestLivingPlayer(ignoreDetectionRadius);
         Transform nearestSoldier = FindNearestLivingSoldier(ignoreDetectionRadius);
+        Transform nearestExtra = FindNearestRegisteredTarget(ignoreDetectionRadius);
 
-        if (nearestPlayer == null)
-            return nearestSoldier;
-        if (nearestSoldier == null)
-            return nearestPlayer;
+        Transform best = null;
+        float bestSqrDist = float.MaxValue;
+        ConsiderTarget(nearestPlayer, ref best, ref bestSqrDist);
+        ConsiderTarget(nearestSoldier, ref best, ref bestSqrDist);
+        ConsiderTarget(nearestExtra, ref best, ref bestSqrDist);
+        return best;
+    }
 
-        float sqrDistToPlayer = (nearestPlayer.position - transform.position).sqrMagnitude;
-        float sqrDistToSoldier = (nearestSoldier.position - transform.position).sqrMagnitude;
+    private void ConsiderTarget(Transform candidate, ref Transform best, ref float bestSqrDist)
+    {
+        if (candidate == null) return;
+        float sqrDist = (candidate.position - transform.position).sqrMagnitude;
+        if (sqrDist < bestSqrDist)
+        {
+            bestSqrDist = sqrDist;
+            best = candidate;
+        }
+    }
 
-        return sqrDistToSoldier < sqrDistToPlayer ? nearestSoldier : nearestPlayer;
+    /// <summary>
+    /// Finds the nearest living <see cref="IMutantTarget"/> registered in
+    /// <see cref="MutantTargetRegistry"/> (e.g. Day 5's escorted procession villagers) within
+    /// detection radius. Mirrors <see cref="FindNearestLivingSoldier"/>.
+    /// </summary>
+    private Transform FindNearestRegisteredTarget(bool ignoreDetectionRadius = false)
+    {
+        var targets = MutantTargetRegistry.Targets;
+        if (targets.Count == 0) return null;
+
+        Transform nearest = null;
+        float nearestSqrDist = ignoreDetectionRadius
+            ? float.MaxValue
+            : data.detectionRadius * data.detectionRadius;
+
+        for (int i = 0; i < targets.Count; i++)
+        {
+            IMutantTarget target = targets[i];
+            if (target == null || !target.IsMutantTargetAlive) continue;
+
+            Transform t = target.MutantTargetTransform;
+            if (t == null) continue;
+
+            float sqrDist = (t.position - transform.position).sqrMagnitude;
+            if (sqrDist < nearestSqrDist && !IsIgnoredLostInterestTarget(t, sqrDist))
+            {
+                nearestSqrDist = sqrDist;
+                nearest = t;
+            }
+        }
+
+        return nearest;
     }
 
     /// <summary>
@@ -2778,10 +2821,20 @@ public class MutantEnemy : NetworkBehaviour
         }
         else
         {
-            // Not a player — must be a guard soldier target (see FindNearestLivingSoldier).
+            // Not a player — must be a guard soldier (see FindNearestLivingSoldier) or a
+            // registered extra target such as an escorted villager (see MutantTargetRegistry).
             SoldierMutantResponder targetSoldier = _currentTarget.GetComponent<SoldierMutantResponder>();
-            if (targetSoldier == null || !targetSoldier.IsAlive)
-                return;
+            if (targetSoldier != null)
+            {
+                if (!targetSoldier.IsAlive)
+                    return;
+            }
+            else
+            {
+                IMutantTarget extraTarget = _currentTarget.GetComponent<IMutantTarget>();
+                if (extraTarget == null || !extraTarget.IsMutantTargetAlive)
+                    return;
+            }
         }
 
         float hitDelay = PlayAttackAnimation();
