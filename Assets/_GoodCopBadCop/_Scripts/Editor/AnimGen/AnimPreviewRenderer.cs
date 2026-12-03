@@ -170,6 +170,136 @@ namespace GoodCopBadCop.AnimGen
             }
         }
 
+        /// <summary>Creature (Generic, avatar-less) clip on a CreatureRig copy. Views are relative to the creature's facing; a ground plane is drawn.</summary>
+        public static string RenderCreatureSheet(string clipPath, string rigPath, string forward, int frameCount, int tileSize, string[] views)
+        {
+            var clip = HumanoidClipWriter.LoadClip(clipPath) ?? throw new ArgumentException("clipPath is required.");
+            if (clip.humanMotion) throw new ArgumentException("Clip is Humanoid; creature previews need a Generic clip.");
+            if (views == null || views.Length == 0) views = new[] { "side", "threeQuarter" };
+            var dirs = new List<Vector3>();
+            foreach (var v in views)
+            {
+                switch (v.Trim().ToLowerInvariant())
+                {
+                    case "front": dirs.Add(new Vector3(0f, 0.15f, 1f)); break;
+                    case "side": dirs.Add(new Vector3(1f, 0.1f, 0f)); break;
+                    case "leftside": dirs.Add(new Vector3(-1f, 0.1f, 0f)); break;
+                    case "threequarter": dirs.Add(new Vector3(0.75f, 0.3f, 0.75f)); break;
+                    case "back": dirs.Add(new Vector3(0f, 0.15f, -1f)); break;
+                    case "top": dirs.Add(new Vector3(0f, 1f, 0.15f)); break;
+                    default: throw new ArgumentException($"Unknown view '{v}'. Use: front, side, leftSide, threeQuarter, back, top");
+                }
+            }
+            if (dirs.Count > 4) throw new ArgumentException("At most 4 views.");
+            frameCount = Mathf.Clamp(frameCount <= 0 ? 6 : frameCount, 1, 12);
+            tileSize = Mathf.Clamp(tileSize <= 0 ? 256 : tileSize, 128, 512);
+            int rows = dirs.Count;
+
+            var sheet = new Texture2D(tileSize * frameCount, tileSize * rows, TextureFormat.RGB24, false);
+            var rt = RenderTexture.GetTemporary(tileSize, tileSize, 24, RenderTextureFormat.ARGB32);
+            var prevActive = RenderTexture.active;
+            var pru = new PreviewRenderUtility();
+            CreatureRig rig = null;
+            Mesh ground = null;
+            Material groundMat = null;
+            try
+            {
+                rig = CreatureRig.Create(rigPath, forward);
+                pru.AddSingleGO(rig.Root);
+                var times = new float[frameCount];
+                for (int i = 0; i < frameCount; i++)
+                    times[i] = frameCount == 1 ? 0f : Mathf.Min(clip.length * i / (frameCount - 1), clip.length - 1e-4f);
+
+                Bounds union = default;
+                for (int i = 0; i < frameCount; i++)
+                {
+                    rig.ApplyBase(clip, times[i]);
+                    var fb = rig.BoneBounds();
+                    if (i == 0) union = fb; else union.Encapsulate(fb);
+                }
+                union.Expand(union.size.magnitude * 0.15f);
+                const float fov = 30f;
+
+                // Ground quad at the bind-pose lowest bone.
+                float gy = rig.GroundY - rig.Height * 0.01f;
+                float gs = Mathf.Max(union.size.x, union.size.z) * 1.5f;
+                Vector3 gc = union.center;
+                ground = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                ground.vertices = new[] { new Vector3(gc.x - gs, gy, gc.z - gs), new Vector3(gc.x - gs, gy, gc.z + gs), new Vector3(gc.x + gs, gy, gc.z + gs), new Vector3(gc.x + gs, gy, gc.z - gs) };
+                ground.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                ground.RecalculateNormals();
+                var lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit != null)
+                {
+                    groundMat = new Material(lit) { hideFlags = HideFlags.HideAndDontSave };
+                    groundMat.SetColor("_BaseColor", new Color(0.33f, 0.35f, 0.33f, 1f));
+                }
+
+                var cam = pru.camera;
+                cam.nearClipPlane = 0.01f;
+                cam.farClipPlane = 1000f;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.22f, 0.24f, 0.27f, 1f);
+                pru.ambientColor = new Color(0.45f, 0.45f, 0.5f, 1f);
+                pru.lights[0].intensity = 1.2f;
+                pru.lights[0].transform.rotation = Quaternion.Euler(40f, 150f, 0f);
+                pru.lights[1].intensity = 0.6f;
+                pru.lights[1].transform.rotation = Quaternion.Euler(340f, 20f, 0f);
+
+                var skinned = new List<(SkinnedMeshRenderer smr, Mesh baked, Material[] mats)>();
+                var standIns = new Dictionary<Material, Material>();
+                foreach (var smr in rig.Root.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+                {
+                    if (!smr.enabled || smr.sharedMesh == null) continue;
+                    smr.forceRenderingOff = true;
+                    var mats = smr.sharedMaterials;
+                    for (int m = 0; m < mats.Length; m++) mats[m] = PreviewMaterial(mats[m], standIns);
+                    skinned.Add((smr, new Mesh { hideFlags = HideFlags.HideAndDontSave }, mats));
+                }
+                Action<PreviewRenderUtility> drawGround = groundMat != null ? p => p.DrawMesh(ground, Matrix4x4.identity, groundMat, 0) : (Action<PreviewRenderUtility>)null;
+                try
+                {
+                    var scaleFix = new Dictionary<SkinnedMeshRenderer, float>();
+                    for (int i = 0; i < frameCount; i++)
+                    {
+                        rig.ApplyBase(clip, times[i]);
+                        foreach (var s in skinned) s.smr.BakeMesh(s.baked, true);
+                        if (i == 0) foreach (var s in skinned) scaleFix[s.smr] = BakeScaleFix(s.smr, s.baked);
+                        for (int view = 0; view < rows; view++)
+                        {
+                            Vector3 dir = (rig.Frame * dirs[view]).normalized;
+                            float radius = Mathf.Max(union.extents.magnitude, 0.05f);
+                            float dist = radius / Mathf.Sin(fov * 0.5f * Mathf.Deg2Rad);
+                            Vector3 pos = union.center + dir * dist;
+                            Quaternion rot = Quaternion.LookRotation(union.center - pos, Mathf.Abs(dir.y) > 0.9f ? rig.Frame * Vector3.forward : Vector3.up);
+                            RenderTile(pru, sheet, rt, tileSize, i, rows - 1 - view, pos, rot, fov, skinned, scaleFix, drawGround);
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (var s in skinned) UnityEngine.Object.DestroyImmediate(s.baked);
+                    foreach (var m in standIns.Values) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+                }
+                sheet.Apply();
+                string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Library", "AnimGenPreviews"));
+                Directory.CreateDirectory(outDir);
+                string file = Path.Combine(outDir, $"{clip.name}_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+                File.WriteAllBytes(file, sheet.EncodeToPNG());
+                return file.Replace('\\', '/');
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                RenderTexture.ReleaseTemporary(rt);
+                UnityEngine.Object.DestroyImmediate(sheet);
+                if (ground != null) UnityEngine.Object.DestroyImmediate(ground);
+                if (groundMat != null) UnityEngine.Object.DestroyImmediate(groundMat);
+                pru.Cleanup();
+                rig?.Dispose();
+            }
+        }
+
         static bool IsPreviewSafe(Shader s) =>
             s != null && (s.name.StartsWith("Universal Render Pipeline/", StringComparison.Ordinal) ||
                           s.name.StartsWith("Shader Graphs/", StringComparison.Ordinal));
@@ -209,12 +339,13 @@ namespace GoodCopBadCop.AnimGen
 
         static void RenderTile(PreviewRenderUtility pru, Texture2D sheet, RenderTexture rt, int tile, int col, int row,
             Vector3 pos, Quaternion rot, float fov, List<(SkinnedMeshRenderer smr, Mesh baked, Material[] mats)> skinned,
-            Dictionary<SkinnedMeshRenderer, float> scaleFix)
+            Dictionary<SkinnedMeshRenderer, float> scaleFix, Action<PreviewRenderUtility> extraDraw = null)
         {
             pru.BeginStaticPreview(new Rect(0, 0, tile, tile));
             pru.cameraFieldOfView = fov;
             pru.camera.fieldOfView = fov;
             pru.camera.transform.SetPositionAndRotation(pos, rot);
+            extraDraw?.Invoke(pru);
             foreach (var (smr, baked, mats) in skinned)
             {
                 float k = scaleFix != null && scaleFix.TryGetValue(smr, out float f) ? f : 1f;

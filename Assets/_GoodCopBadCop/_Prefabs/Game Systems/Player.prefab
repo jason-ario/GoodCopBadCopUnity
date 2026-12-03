@@ -8064,6 +8064,21 @@ MonoBehaviour:
   camLeftArmIKTarget: {fileID: 368350669728821417}
   useStableLeftElbowPole: 1
   leftElbowPoleDirection: {x: -0.5, y: -1, z: 0}
+  armsViewReference: {fileID: 7342743542733398178}
+  swimArmsRotationOffset: {x: -50, y: 0, z: 0}
+  swimArmsPositionOffset: {x: 0, y: -0.2, z: -0.05}
+  anchorSwimArmsToChest: 1
+  swimBackArmsRotationOffset: {x: -35, y: 0, z: 0}
+  swimBackArmsPositionOffset: {x: 0, y: 0.05, z: 0.1}
+  treadArmsRotationOffset: {x: 0, y: 0, z: 0}
+  treadArmsPositionOffset: {x: 0, y: 0, z: -0.2}
+  armsWaterOffsetBlendSpeed: 6
+  releaseBodyWhileSwimming: 1
+  swimBodyReleaseBlendSpeed: 6
+  swimBodyBackOffset: 0.45
+  swimBodyPitchFollow: 1
+  swimBodyPitchMax: 80
+  proxySwimPoseSmoothing: 15
   headPitchWeight: 0.1
   neckPitchWeight: 0.1
   spinePitchWeight: 0.2
@@ -8736,6 +8751,18 @@ MonoBehaviour:
       ParameterType: 1
     - name: DrinkingVodka
       NameHash: -1508323463
+      Synchronize: 1
+      ParameterType: 4
+    - name: InWater
+      NameHash: -2100212419
+      Synchronize: 1
+      ParameterType: 4
+    - name: IsSwimming
+      NameHash: 1389764929
+      Synchronize: 1
+      ParameterType: 4
+    - name: SwimBackward
+      NameHash: -1457029436
       Synchronize: 1
       ParameterType: 4
   AnimatorParametersExpanded: 0

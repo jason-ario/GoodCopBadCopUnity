@@ -22,6 +22,9 @@ namespace GoodCopBadCop.FilmStudio
         public float targetLengthSec = 30f;
         public string tone = "Horror reveal";
         public string hookIdea = "";
+        /// <summary>Optional voice-over the short is cut to (project path) and its word timings.</summary>
+        public string voiceOverClipPath = "";
+        public List<VoWord> voiceOverWords = new();
     }
 
     [Serializable]
@@ -246,7 +249,36 @@ namespace GoodCopBadCop.FilmStudio
                 ["fps"] = settings.fps,
                 ["tone"] = brief.tone ?? "",
                 ["hookIdea"] = brief.hookIdea ?? "",
-                ["aspect"] = $"{settings.outputWidth}x{settings.outputHeight} (vertical 9:16)"
+                ["aspect"] = $"{settings.outputWidth}x{settings.outputHeight} (vertical 9:16)",
+                ["voiceOver"] = VoiceOverJson(brief)
+            };
+        }
+
+        /// <summary>Timed transcript lines for VO-driven shorts (null when there is no voice-over).</summary>
+        private static JToken VoiceOverJson(Brief brief)
+        {
+            if (brief.voiceOverWords == null || brief.voiceOverWords.Count == 0) return JValue.CreateNull();
+            var lines = new JArray();
+            var cur = new List<VoWord>();
+            void Flush()
+            {
+                if (cur.Count == 0) return;
+                lines.Add($"{cur[0].t:0.00}-{cur[cur.Count - 1].end:0.00}: {string.Join(" ", cur.ConvertAll(w => w.text))}");
+                cur.Clear();
+            }
+            foreach (VoWord w in brief.voiceOverWords)
+            {
+                cur.Add(w);
+                string t = w.text.Trim();
+                if (cur.Count >= 6 || t.EndsWith(".") || t.EndsWith("?") || t.EndsWith("!") || t.EndsWith(",")) Flush();
+            }
+            Flush();
+            VoWord last = brief.voiceOverWords[brief.voiceOverWords.Count - 1];
+            return new JObject
+            {
+                ["durationSec"] = Math.Round(last.end + 0.4f, 2),
+                ["note"] = "The creator's own voice-over plays over the whole short. Cut to it: every shot must visually illustrate the line being said at that moment, and cuts land on word starts.",
+                ["timedTranscript"] = lines
             };
         }
 
@@ -388,6 +420,7 @@ namespace GoodCopBadCop.FilmStudio
                 ["title"] = Str("Short, catchy title."),
                 ["logline"] = Str("One-sentence logline."),
                 ["hook"] = Str("What grabs the viewer in the first 1.5 seconds."),
+                ["hookText"] = Str("On-screen hook headline burned in from frame 1: 3-6 punchy words that make a muted viewer need the next second. Must match the opening image."),
                 ["setId"] = Str("setId from the catalog."),
                 ["fps"] = new JObject { ["type"] = "integer", ["description"] = "Frames per second (30)." },
                 ["durationSec"] = Num("Sum of shot durations in seconds."),

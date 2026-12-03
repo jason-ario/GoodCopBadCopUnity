@@ -31,6 +31,10 @@ namespace GoodCopBadCop.AnimGen
         /// <summary>Full body: feet without a foot track stay locked where the base pose put them (IK) while hips/spine move.</summary>
         public bool plantFeet = true;
         /// <summary>Full body: "chest" (default) = hand targets ride with the chest (bend forward carries the hands); "character" = hands fixed in character space.</summary>
+        /// <summary>
+        /// "chestView": with space "view", hand pos/rot/hint are absolute character-space values for the first frame and then
+        /// ride the chest's motion from there (e.g. a carried load bobbing with a walk cycle without inheriting the arm swing).
+        /// </summary>
         public string handSpace = "chest";
 
         /// <summary>Generic bakes only: free tracks on any bone or bone chain (tentacles, jaw, extra bones, squash/stretch).</summary>
@@ -39,6 +43,8 @@ namespace GoodCopBadCop.AnimGen
         public List<BlendShapeTrack> blendShapes;
 
         public bool HandsFollowChest => !string.Equals(handSpace, "character", StringComparison.OrdinalIgnoreCase);
+
+        public bool HandsChestView => string.Equals(handSpace, "chestView", StringComparison.OrdinalIgnoreCase);
 
         public bool IsOffsetSpace => !string.Equals(space, "view", StringComparison.OrdinalIgnoreCase);
     }

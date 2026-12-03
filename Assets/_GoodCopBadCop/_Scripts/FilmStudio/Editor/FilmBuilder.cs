@@ -25,9 +25,30 @@ namespace GoodCopBadCop.FilmStudio
         public string srtPath;
         public float duration;
         public List<string> warnings = new();
+        /// <summary>Shots that still look blocked/empty after the render check; recording asks before going ahead.</summary>
+        public List<string> blockers = new();
+        /// <summary>Per-shot data the render-based visibility check needs (only filled by a fresh build).</summary>
+        public List<ShotCheck> shotChecks = new();
 
         public string DirectorPath => $"{StudioSceneUtility.FilmsRootName}/{root.name}";
         public string OutputBaseName => $"{slug}_v{revision}";
+    }
+
+    /// <summary>What a shot is meant to show, so <see cref="StudioShotVerifier"/> can render it and check.</summary>
+    public class ShotCheck
+    {
+        public string shotId;
+        public float start, duration;
+        public string framing;
+        public CinemachineCamera vcam;
+        public ShotRigClip rig;
+        /// <summary>Actor that must be visible (null for prop inserts).</summary>
+        public StudioActor subject;
+        /// <summary>Prop/mark that must be visible for inserts.</summary>
+        public Transform target;
+        public float targetRadius;
+        /// <summary>Times (absolute) the subject is hidden by a hide action; samples there are skipped.</summary>
+        public List<(float from, float to)> hiddenSpans = new();
     }
 
     /// <summary>
@@ -198,11 +219,60 @@ namespace GoodCopBadCop.FilmStudio
             TimeScaleTrack speedTrack = null;
             TimelineClip prevShotClip = null;
 
-            // Shots
+            // Pass 1: actions, SFX and speed for every shot, so the full blocking (moves, faces, swaps, hides) is
+            // known before any camera is solved.
             LastOcclusionNotes.Clear();
             for (int i = 0; i < s.shots.Count; i++)
             {
                 Shot shot = s.shots[i];
+
+                // Actions (shot-relative → absolute)
+                var actions = new List<ActorAction>(shot.actions);
+                actions.Sort((a, b) => a.t.CompareTo(b.t));
+                foreach (ActorAction a in actions)
+                {
+                    if (!states.TryGetValue(a.actorId, out ActorState st)) { film.warnings.Add($"{shot.id}: action for unknown/uncast actor '{a.actorId}'."); continue; }
+                    float t = shot.start + Mathf.Max(0f, a.t);
+                    ApplyAction(a, t, st, states, set, film);
+                }
+
+                // SFX
+                foreach (SfxCue cue in shot.sfx)
+                {
+                    StudioCatalog.SfxEntry sfx = catalog.FindSfx(cue.sfxId);
+                    if (sfx == null || sfx.clip == null) { film.warnings.Add($"{shot.id}: SFX '{cue.sfxId}' not found."); continue; }
+                    sfxTrack ??= film.timeline.CreateTrack<AudioTrack>(null, "SFX");
+                    TimelineClip ac = sfxTrack.CreateClip(sfx.clip);
+                    ac.start = shot.start + Mathf.Max(0f, cue.t);
+                    ac.displayName = sfx.sfxId;
+                    SetAudioVolume((AudioPlayableAsset)ac.asset, cue.volume * StudioVoiceOver.SfxGain(s));
+                }
+
+                // Speed ramp
+                if (Mathf.Abs(shot.speed - 1f) > 0.01f)
+                {
+                    speedTrack ??= film.timeline.CreateTrack<TimeScaleTrack>(null, "Speed");
+                    TimelineClip sc = speedTrack.CreateClip<TimeScaleClip>();
+                    sc.start = shot.start;
+                    sc.duration = shot.duration;
+                    sc.displayName = $"x{shot.speed:0.##}";
+                    ((TimeScaleClip)sc.asset).timeScale = shot.speed;
+                }
+            }
+
+            // Voice-over + captions (optional)
+            StudioVoiceOver.AddToTimeline(s, film);
+
+            // Pass 2: cameras. Each one is solved with the cast posed where they really are during that shot
+            // (after its moves/faces, in the variant shown at the shot's key moment), not where they stood before it.
+            var endStates = new Dictionary<string, (Vector3 pos, float yaw, bool mutated)>();
+            foreach (var kv in states) endStates[kv.Key] = (kv.Value.pos, kv.Value.yaw, kv.Value.mutated);
+            for (int i = 0; i < s.shots.Count; i++)
+            {
+                Shot shot = s.shots[i];
+                float sampleT = CameraSampleTime(shot);
+                foreach (ActorState st in states.Values) PoseActorAt(st, sampleT);
+
                 CinemachineCamera vcam = BuildShotCamera(shot, states, set, camRoot, out ShotRigClipData rig);
 
                 if (vcam != null)
@@ -236,40 +306,17 @@ namespace GoodCopBadCop.FilmStudio
                     rigClip.duration = end - start;
                     rigClip.displayName = shot.camera.move;
                     rig.ApplyTo((ShotRigClip)rigClip.asset);
+                    film.shotChecks.Add(MakeShotCheck(shot, states, set, vcam, (ShotRigClip)rigClip.asset));
                 }
+            }
 
-                // Actions (shot-relative → absolute)
-                var actions = new List<ActorAction>(shot.actions);
-                actions.Sort((a, b) => a.t.CompareTo(b.t));
-                foreach (ActorAction a in actions)
-                {
-                    if (!states.TryGetValue(a.actorId, out ActorState st)) { film.warnings.Add($"{shot.id}: action for unknown/uncast actor '{a.actorId}'."); continue; }
-                    float t = shot.start + Mathf.Max(0f, a.t);
-                    ApplyAction(a, t, st, states, set, film);
-                }
-
-                // SFX
-                foreach (SfxCue cue in shot.sfx)
-                {
-                    StudioCatalog.SfxEntry sfx = catalog.FindSfx(cue.sfxId);
-                    if (sfx == null || sfx.clip == null) { film.warnings.Add($"{shot.id}: SFX '{cue.sfxId}' not found."); continue; }
-                    sfxTrack ??= film.timeline.CreateTrack<AudioTrack>(null, "SFX");
-                    TimelineClip ac = sfxTrack.CreateClip(sfx.clip);
-                    ac.start = shot.start + Mathf.Max(0f, cue.t);
-                    ac.displayName = sfx.sfxId;
-                    SetAudioVolume((AudioPlayableAsset)ac.asset, cue.volume);
-                }
-
-                // Speed ramp
-                if (Mathf.Abs(shot.speed - 1f) > 0.01f)
-                {
-                    speedTrack ??= film.timeline.CreateTrack<TimeScaleTrack>(null, "Speed");
-                    TimelineClip sc = speedTrack.CreateClip<TimeScaleClip>();
-                    sc.start = shot.start;
-                    sc.duration = shot.duration;
-                    sc.displayName = $"x{shot.speed:0.##}";
-                    ((TimeScaleClip)sc.asset).timeScale = shot.speed;
-                }
+            // Back to the opening pose; the Timeline drives everything from here.
+            foreach (var kv in states)
+            {
+                ActorState st = kv.Value;
+                st.actor.transform.SetPositionAndRotation(st.initialPos, Quaternion.Euler(0f, st.initialYaw, 0f));
+                st.actor.SetVariant(st.initialMutated);
+                (st.pos, st.yaw, st.mutated) = endStates[kv.Key];
             }
             if (sfxTrack != null) film.director.SetGenericBinding(sfxTrack, sfxSource);
             film.warnings.AddRange(LastOcclusionNotes);
@@ -282,6 +329,17 @@ namespace GoodCopBadCop.FilmStudio
             EditorUtility.SetDirty(film.timeline);
             AssetDatabase.SaveAssets();
             film.director.RebuildGraph();
+
+            // Render every shot and check the subject is really on screen; re-aim cameras that show a wall,
+            // an empty room or a monster that grew out of frame. Anything still bad blocks recording.
+            if (FilmStudioSettings.instance.verifyShots)
+            {
+                StudioShotVerifier.VerifyAndRepair(film);
+                EditorUtility.SetDirty(film.timeline);
+                AssetDatabase.SaveAssets();
+                film.director.RebuildGraph();
+            }
+            StudioShotVerifier.StoreReport(film);
             StudioSceneUtility.EvaluatePreview(film.director, 0);
 
             File.WriteAllText(film.jsonPath, JsonConvert.SerializeObject(s, Formatting.Indented));
@@ -293,6 +351,7 @@ namespace GoodCopBadCop.FilmStudio
             Selection.activeGameObject = film.root;
 
             foreach (string w in film.warnings) Debug.LogWarning($"[FilmStudio] {w}");
+            foreach (string b in film.blockers) Debug.LogError($"[FilmStudio] {b}");
             Debug.Log($"[FilmStudio] Built '{s.title}' ({film.OutputBaseName}): {s.shots.Count} shots, {states.Count} actors, {s.durationSec:0.0}s → {film.timelinePath}");
             return film;
         }
@@ -864,12 +923,93 @@ namespace GoodCopBadCop.FilmStudio
         /// </summary>
         private static bool MutatedDuringShot(ActorState st, Shot shot)
         {
-            bool mutated = st.mutated;
-            if (shot.actions == null) return mutated;
-            foreach (ActorAction a in shot.actions)
-                if (a.actorId == st.entry.actorId && a.type == "variant_swap" && a.t <= shot.duration * 0.5f)
-                    mutated = !mutated;
-            return mutated && st.actor.HasMutatedArt;
+            // Cameras are solved after PoseActorAt(), so st.mutated already is the variant at the shot's key moment.
+            return st != null && st.mutated && st.actor.HasMutatedArt;
+        }
+
+        /// <summary>
+        /// The moment a shot's camera is solved for: just after the shot's last variant swap (the reveal is the point
+        /// of the shot), else after its last move/face settles, else 55% in.
+        /// </summary>
+        private static float CameraSampleTime(Shot shot)
+        {
+            float rel = shot.duration * 0.55f;
+            float lastSwap = -1f, lastBlocking = -1f;
+            if (shot.actions != null)
+                foreach (ActorAction a in shot.actions)
+                {
+                    if (a.type == "variant_swap") lastSwap = Mathf.Max(lastSwap, a.t);
+                    if (a.type == "move" || a.type == "face") lastBlocking = Mathf.Max(lastBlocking, a.t);
+                }
+            if (lastSwap >= 0f) rel = Mathf.Min(shot.duration * 0.95f, lastSwap + 0.05f);
+            else if (lastBlocking >= 0f) rel = Mathf.Clamp(lastBlocking + FaceDuration + 0.05f, rel, shot.duration * 0.95f);
+            return shot.start + rel;
+        }
+
+        /// <summary>Moves the spawned actor (and its ActorState) to where the Timeline will have it at time t.</summary>
+        private static void PoseActorAt(ActorState st, float time)
+        {
+            Vector3 pos = st.initialPos;
+            float yaw = st.initialYaw;
+            var events = new List<(float t, float dur, bool isMove, Vector3 to, float toYaw)>();
+            foreach (var m in st.moves) events.Add((m.t, m.dur, true, m.to, 0f));
+            foreach (var f in st.faces) events.Add((f.t, f.dur, false, default, f.yaw));
+            events.Sort((a, b) => a.t.CompareTo(b.t));
+            foreach (var e in events)
+            {
+                if (time < e.t) break;
+                float n = e.dur > 0.0001f ? Mathf.Clamp01((time - e.t) / e.dur) : 1f;
+                if (e.isMove)
+                {
+                    Vector3 d = (e.to - pos).WithY0();
+                    if (d.sqrMagnitude > 0.0001f) yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                    pos = Vector3.Lerp(pos, e.to, n);
+                }
+                else yaw = Mathf.LerpAngle(yaw, e.toYaw, n);
+            }
+            bool mutated = st.initialMutated;
+            foreach (var v in st.variants) if (v.t <= time) mutated = v.mutated;
+
+            st.pos = pos;
+            st.yaw = yaw;
+            st.mutated = mutated;
+            st.actor.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            st.actor.SetVariant(mutated);
+        }
+
+        private static ShotCheck MakeShotCheck(Shot shot, Dictionary<string, ActorState> states, StudioSet set, CinemachineCamera vcam, ShotRigClip rig)
+        {
+            ShotCamera sc = shot.camera ?? new ShotCamera();
+            var check = new ShotCheck
+            {
+                shotId = shot.id, start = shot.start, duration = shot.duration, framing = sc.framing,
+                vcam = vcam, rig = rig,
+            };
+            Transform target = set != null ? set.FindTargetTransform(sc.targetId) : null;
+            if (target != null)
+            {
+                check.target = target;
+                check.targetRadius = TargetRadius(set, sc.targetId);
+                return check;
+            }
+            if (states.TryGetValue(sc.subjectActorId ?? "", out ActorState subject))
+            {
+                check.subject = subject.actor;
+                // Hidden spans: a hidden subject is intentional, so those moments are not checked.
+                var vis = new List<(float t, bool visible)>(subject.visibility);
+                vis.Sort((a, b) => a.t.CompareTo(b.t));
+                bool visible = vis.Count == 0 || !vis[0].visible;
+                float since = 0f;
+                foreach (var v in vis)
+                {
+                    if (v.visible == visible) continue;
+                    if (!visible) check.hiddenSpans.Add((since, v.t));
+                    visible = v.visible;
+                    since = v.t;
+                }
+                if (!visible) check.hiddenSpans.Add((since, float.MaxValue));
+            }
+            return check;
         }
 
         private static float SubjectHeight(ActorState st, bool mutated)
@@ -1032,7 +1172,7 @@ namespace GoodCopBadCop.FilmStudio
             return bestCam;
         }
 
-        private static void SetAudioVolume(AudioPlayableAsset asset, float volume)
+        internal static void SetAudioVolume(AudioPlayableAsset asset, float volume)
         {
             var so = new SerializedObject(asset);
             SerializedProperty p = so.FindProperty("m_ClipProperties.volume");
@@ -1045,6 +1185,17 @@ namespace GoodCopBadCop.FilmStudio
         {
             var sb = new StringBuilder();
             int n = 1;
+            if (s.voiceOver?.words != null && s.voiceOver.words.Count > 0)
+            {
+                foreach (CaptionChunk c in StudioVoiceOver.BuildChunks(s.voiceOver, s.durationSec))
+                {
+                    sb.AppendLine(n++.ToString(CultureInfo.InvariantCulture));
+                    sb.AppendLine($"{SrtTime(c.start)} --> {SrtTime(c.end)}");
+                    sb.AppendLine(string.Join(" ", c.words.ConvertAll(w => w.text)));
+                    sb.AppendLine();
+                }
+                return sb.ToString();
+            }
             foreach (Shot shot in s.shots)
             {
                 if (string.IsNullOrWhiteSpace(shot.caption)) continue;

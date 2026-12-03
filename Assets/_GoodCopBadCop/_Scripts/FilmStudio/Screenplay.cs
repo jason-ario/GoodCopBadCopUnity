@@ -13,6 +13,9 @@ namespace GoodCopBadCop.FilmStudio
         public string title = "Untitled";
         public string logline = "";
         public string hook = "";
+        /// <summary>On-screen hook headline (3-6 words) shown big from frame 1 for the first seconds.</summary>
+        public string hookText = "";
+        public float hookTextDuration = 2.6f;
         public string setId = "";
         public int fps = 30;
         public float durationSec;
@@ -21,6 +24,8 @@ namespace GoodCopBadCop.FilmStudio
         /// <summary>Animations authored for this short (AnimPlan JSON), baked per actor rig when the film is built.
         /// Referenced from anim actions by <see cref="CustomAnim.id"/> like a catalog clipId.</summary>
         public List<CustomAnim> customAnims = new();
+        /// <summary>Optional voice-over with word timings; drives the VO audio track and word-by-word captions.</summary>
+        public VoiceOver voiceOver;
 
         /// <summary>Recomputes every shot start from the shot order and returns the total duration.</summary>
         public float RecomputeTiming()
@@ -36,6 +41,35 @@ namespace GoodCopBadCop.FilmStudio
         }
 
         public Shot FindShot(string id) => shots.Find(s => s.id == id);
+    }
+
+    [Serializable]
+    public class VoiceOver
+    {
+        /// <summary>Project path of the AudioClip (Assets/...).</summary>
+        public string clipPath = "";
+        public float volume = 1f;
+        /// <summary>Film time at which the clip starts.</summary>
+        public float offset;
+        /// <summary>Game SFX volume while the voice-over plays (ducking).</summary>
+        public float sfxVolume = 0.6f;
+        public bool captions = true;
+        /// <summary>Words per caption line (a chunk also ends at , . ? !).</summary>
+        public int wordsPerCaption = 3;
+        /// <summary>Caption height on screen, 0 = bottom .. 1 = top.</summary>
+        public float captionHeight = 0.42f;
+        /// <summary>Word timings in clip time (seconds from the clip start).</summary>
+        public List<VoWord> words = new();
+    }
+
+    [Serializable]
+    public class VoWord
+    {
+        public float t;
+        public float end;
+        public string text = "";
+        /// <summary>Show this word in the emphasis colour for its whole caption (e.g. the game title).</summary>
+        public bool emphasis;
     }
 
     [Serializable]

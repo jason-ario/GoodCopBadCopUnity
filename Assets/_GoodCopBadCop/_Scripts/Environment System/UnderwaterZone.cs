@@ -46,18 +46,26 @@ namespace GoodCopBadCop.EnvironmentSystem
         public static event Action<bool> OnPlayerBodyUnderwaterStateChanged;
 
         private static Transform _playerBodyTransform;
+        private static Camera _playerCamera;
 
         /// <summary>
-        /// Register the local player's root transform so all zones track body position independently.
+        /// Register the local player's root transform (and its own camera) so all zones track
+        /// body and head position independently.
         /// Call from <c>PlayerMovementController.OnNetworkSpawn</c> for the local player only.
         /// </summary>
-        public static void RegisterPlayerBody(Transform t) => _playerBodyTransform = t;
+        public static void RegisterPlayerBody(Transform t, Camera playerCamera = null)
+        {
+            _playerBodyTransform = t;
+            if (playerCamera != null)
+                _playerCamera = playerCamera;
+        }
 
-        /// <summary>Unregister the body transform on despawn.</summary>
+        /// <summary>Unregister the body transform (and its camera) on despawn.</summary>
         public static void UnregisterPlayerBody(Transform t)
         {
-            if (_playerBodyTransform == t)
-                _playerBodyTransform = null;
+            if (_playerBodyTransform != t) return;
+            _playerBodyTransform = null;
+            _playerCamera = null;
         }
 
         private Volume _volume;
@@ -79,21 +87,33 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private void Start()
         {
-            if (targetCamera == null)
-                targetCamera = Camera.main;
-
             RefreshAudioFilterTarget();
+        }
+
+        /// <summary>
+        /// Picks the camera to test against this frame. Never caches a camera that has since been
+        /// deactivated: the scene-placed Player's camera is Camera.main at scene load but is disabled
+        /// once the real (prefab-spawned) local player takes over, and a disabled camera is not null.
+        /// Order: inspector override (if live) → registered local player camera (if live) → Camera.main.
+        /// </summary>
+        private Camera ResolveCamera()
+        {
+            if (targetCamera != null && targetCamera.isActiveAndEnabled)
+                return targetCamera;
+
+            if (_playerCamera != null && _playerCamera.isActiveAndEnabled)
+                return _playerCamera;
+
+            return Camera.main;
         }
 
         private void Update()
         {
-            if (targetCamera == null)
-            {
-                targetCamera = Camera.main;
+            Camera cam = ResolveCamera();
+            if (cam == null)
                 return;
-            }
 
-            bool inside = _collider.bounds.Contains(targetCamera.transform.position);
+            bool inside = _collider.bounds.Contains(cam.transform.position);
 
             // Transition volume weight
             float targetWeight = inside ? 1f : 0f;

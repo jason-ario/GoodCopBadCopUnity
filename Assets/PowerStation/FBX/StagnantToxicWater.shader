@@ -14,6 +14,10 @@ Shader "Custom/StagnantToxicWater"
         _NoiseTex ("Sludge Noise Texture", 2D) = "white" {}
         _ScrollSpeed ("Scroll Speed (X, Y)", Vector) = (0.05, 0.02, 0, 0)
         _NoiseStrength ("Noise Distortion", Range(0, 1)) = 0.4
+
+        [Header(World Space Mapping)]
+        [ToggleUI] _UseWorldUV ("Use World Space UVs (XZ)", Float) = 1
+        _WorldUVScale ("World UV Scale (tiles per meter)", Float) = 0.1
     }
     
     SubShader
@@ -58,6 +62,7 @@ Shader "Custom/StagnantToxicWater"
                 float4 screenPos : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 float fogFactor : TEXCOORD2;
+                float3 positionWS : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -73,6 +78,8 @@ Shader "Custom/StagnantToxicWater"
                 float4 _NoiseTex_ST;
                 float4 _ScrollSpeed;
                 float _NoiseStrength;
+                float _UseWorldUV;
+                float _WorldUVScale;
             CBUFFER_END
 
             Varyings vert (Attributes IN)
@@ -82,10 +89,13 @@ Shader "Custom/StagnantToxicWater"
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
-                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                float3 positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(positionWS);
                 OUT.screenPos = ComputeScreenPos(OUT.positionCS);
-                OUT.uv = IN.uv * _NoiseTex_ST.xy + _NoiseTex_ST.zw; 
+                float2 baseUV = lerp(IN.uv, positionWS.xz * _WorldUVScale, _UseWorldUV);
+                OUT.uv = baseUV * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
+                OUT.positionWS = positionWS;
                 return OUT;
             }
 

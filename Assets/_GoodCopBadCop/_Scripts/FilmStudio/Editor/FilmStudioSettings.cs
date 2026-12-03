@@ -68,6 +68,17 @@ namespace GoodCopBadCop.FilmStudio
         [UnityEngine.Tooltip("Add new / drop deleted characters automatically whenever prefabs or SuspectData assets change.")]
         public bool autoSyncCast = true;
 
+        [UnityEngine.Tooltip("After every build, render each shot and check its subject is really on screen; re-aim cameras that " +
+                             "show a wall or lose the actor, and ask before recording shots that are still blocked.")]
+        public bool verifyShots = true;
+        [UnityEngine.Tooltip("Share of the picture the subject must cover in a close-up for the shot to pass (scaled down for wider shots).")]
+        public float minSubjectCoverage = 0.10f;
+
+        [UnityEngine.Tooltip("Python executable used for voice-over transcription (needs: pip install faster-whisper).")]
+        public string pythonPath = "python";
+        [UnityEngine.Tooltip("faster-whisper model for word timings: tiny, base, small, medium.")]
+        public string whisperModel = "small";
+
         public void SaveSettings() => Save(true);
 
         public static string ApiKey

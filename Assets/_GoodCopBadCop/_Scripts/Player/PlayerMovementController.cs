@@ -104,6 +104,21 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
     /// <summary>True while underwater swim physics are active (Jump swims upward).</summary>
     public bool IsUnderwater => _isUnderwater;
 
+    /// <summary>
+    /// True while underwater and actively swimming (movement input or holding Jump to swim up).
+    /// False while underwater but idle, which plays the tread-water animation instead.
+    /// </summary>
+    public bool IsSwimmingActive =>
+        _isUnderwater && CanControl &&
+        (MoveXRaw * MoveXRaw + MoveZRaw * MoveZRaw > 0.01f || (IsJumpHeld && !_isCrouching));
+
+    /// <summary>
+    /// True while swimming with backward input (S / stick down) and no stronger sideways input,
+    /// which plays the Swim Backward animation instead of the forward stroke.
+    /// </summary>
+    public bool IsSwimmingBackward =>
+        IsSwimmingActive && MoveZRaw < -0.1f && -MoveZRaw >= Mathf.Abs(MoveXRaw);
+
     [Header("Jump Settings")]
     [SerializeField] private float jumpForce = 10f;
     [SerializeField] private AudioClip jumpSound;
@@ -396,7 +411,7 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
 
         if (IsLocalPlayer)
         {
-            GoodCopBadCop.EnvironmentSystem.UnderwaterZone.RegisterPlayerBody(transform);
+            GoodCopBadCop.EnvironmentSystem.UnderwaterZone.RegisterPlayerBody(transform, camera);
             // Entry activates on camera submersion (head goes under) so the player
             // falls at full speed through the surface before physics slow down.
             GoodCopBadCop.EnvironmentSystem.UnderwaterZone.OnUnderwaterStateChanged += HandleCameraUnderwaterChanged;

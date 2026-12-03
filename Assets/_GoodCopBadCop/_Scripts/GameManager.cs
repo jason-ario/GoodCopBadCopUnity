@@ -545,6 +545,21 @@ public class GameManager : NetworkBehaviour
     }
 
     /// <summary>
+    /// Editor Quick Play entry point. Marks the session as started and spawns the host player at
+    /// an arbitrary pose WITHOUT calling <see cref="CampaignManager.StartCampaign"/> — no day is
+    /// activated, so no DayActivated scripts, day pop-ups, tutorials, intro cinematic or bus run.
+    /// SERVER ONLY.
+    /// </summary>
+    public void StartQuickPlayServer(Vector3 position, Quaternion rotation, bool isOutside)
+    {
+        if (!IsServer) return;
+
+        _networkIsSinglePlayer.Value = true;
+        _networkHasGameStarted.Value = true;
+        PlayerSpawner.Instance.SpawnPlayerAtPose(NetworkManager.Singleton.LocalClientId, position, rotation, isOutside);
+    }
+
+    /// <summary>
     /// Spawns a single late-joining player at the inside-bunker spawn point (Day 2+ sessions).
     /// Refreshes the replicated single-player flag first so the joiner gets a multiplayer
     /// bunker point instead of the host's single-player one.

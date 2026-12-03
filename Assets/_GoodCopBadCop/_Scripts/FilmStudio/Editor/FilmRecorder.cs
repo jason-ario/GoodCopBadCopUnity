@@ -113,6 +113,8 @@ namespace GoodCopBadCop.FilmStudio
             SessionState.EraseString(KeyFinishPath);
             SessionState.SetBool(KeyPending, true);
 
+            // A paused editor would freeze the film on its first frame and produce an empty file.
+            EditorApplication.isPaused = false;
             EditorApplication.EnterPlaymode();
         }
 
@@ -407,7 +409,6 @@ namespace GoodCopBadCop.FilmStudio
             else if (File.Exists(path))
             {
                 Debug.Log($"[FilmStudio] Recorded {path}");
-                EditorUtility.RevealInFinder(path);
             }
             else
             {

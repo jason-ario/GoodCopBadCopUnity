@@ -5,7 +5,8 @@ Shader "GoodCopBadCop/GroundFog"
     // Setup:
     //   - Put this material on a Cube (unrotated on X/Z). The cube bounds are the fog volume.
     //   - The fog hugs active Terrains (height map from GroundFogInteractionMap). Where there is no terrain it
-    //     sits on the cube's BOTTOM face. Make the cube span the terrain's height range + Fog Height + Billow.
+    //     sits on the cube's authored BOTTOM face. GroundFogVolume stretches the cube vertically at runtime to cover
+    //     the terrain height range under it, so only the XZ footprint really matters.
     //   - Volumetric Fog 2 FogVoids also clear this fog (shared _VF2_FogVoid* globals).
     //   - Add a GroundFogInteractionMap to the scene and GroundFogInteractor to players/NPCs.
     //   - Requires the URP Depth Texture (soft intersection with geometry).
@@ -48,6 +49,10 @@ Shader "GoodCopBadCop/GroundFog"
         _FarFadePower("Far Fade Curve", Range(0.5, 4)) = 1.5
         _NearFade("Near Camera Fade (m)", Range(0, 3)) = 0.4
         _EdgeFade("Volume Edge Fade (0-0.5)", Range(0.001, 0.5)) = 0.12
+
+        // Set by GroundFogVolume to the authored box bottom, so off-terrain fog keeps its floor even after the
+        // volume is stretched down to cover low terrain. -100000 = unset (use the box bottom).
+        [HideInInspector] _GroundFloorY("Fallback Ground Y", Float) = -100000
     }
 
     SubShader
@@ -113,6 +118,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float  _FarFadePower;
                 float  _NearFade;
                 float  _EdgeFade;
+                float  _GroundFloorY;
             CBUFFER_END
 
             // Written globally by GroundFogInteractionMap.
@@ -207,7 +213,9 @@ Shader "GoodCopBadCop/GroundFog"
                 float2 uv = (p.xz - _GroundFogHeightParams.xy) / max(_GroundFogHeightParams.z, 0.001) + 0.5;
                 if (any(uv < 0.0) || any(uv > 1.0)) return bottomY;
                 float g = SAMPLE_TEXTURE2D_LOD(_GroundFogHeightTex, sampler_GroundFogHeightTex, uv, 0).r;
-                return max(g, bottomY); // "no ground" texels are -60000, so they fall back to the box bottom
+                // "No ground" texels are -60000 and fall back to the floor. Real ground is used as-is, even when it
+                // is below the floor, so the fog sinks into dips instead of being clamped to a flat level.
+                return g > -30000.0 ? g : bottomY;
             }
 
             float FogDensity(float3 p, float3 pOS, float groundY, out float heightN)
@@ -295,7 +303,7 @@ Shader "GoodCopBadCop/GroundFog"
 
                 float dist = startDist + stepLen * ScreenJitter(IN.positionCS.xy + frac(_Time.y * 7.0) * 61.0);
 
-                float bottomY = TransformObjectToWorld(float3(0, -0.5, 0)).y;
+                float bottomY = _GroundFloorY > -99999.0 ? _GroundFloorY : TransformObjectToWorld(float3(0, -0.5, 0)).y;
 
                 Light mainLight = GetMainLight();
                 half3 ambient = SampleSH(half3(0, 1, 0)) * _AmbientInfluence;

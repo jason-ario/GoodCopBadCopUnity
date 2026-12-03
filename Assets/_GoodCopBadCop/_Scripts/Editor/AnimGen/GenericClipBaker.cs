@@ -442,7 +442,7 @@ namespace GoodCopBadCop.AnimGen
         /// Keyframe reduction: keeps a frame only where the curve through the kept neighbours (Hermite with the dense
         /// data's own slopes) would miss it by more than <paramref name="tol"/>. Smooth channels shrink to a few keys.
         /// </summary>
-        static AnimationCurve Reduced(float[] t, float[] v, float tol)
+        internal static AnimationCurve Reduced(float[] t, float[] v, float tol)
         {
             int n = t.Length;
             var slope = new float[n];

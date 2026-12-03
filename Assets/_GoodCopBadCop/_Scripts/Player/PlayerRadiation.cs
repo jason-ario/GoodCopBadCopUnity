@@ -107,7 +107,7 @@ public class PlayerRadiation : NetworkBehaviour
         if (!IsServer)
             return;
 
-        if (IsInvincible)
+        if (IsInvincible || DebugGodMode.Enabled)
             return;
 
         // Dead bodies (including a resurrected corpse walking around as an AI enemy) don't

@@ -82,6 +82,16 @@ public class DebugConsole : MonoBehaviour
         // The "Game Start Point" editor window jumps straight into gameplay — the main menu
         // screen must never be shown, same as cutsceneMode.
         hideMainMenu |= DebugStartPointPrefs.Selected != DebugStartPoint.None;
+
+        // The "Quick Play" window also skips straight to gameplay. Clear every serialized skip
+        // flag on this runtime instance so ShiftManager/PlayerTutorialUI don't run their own
+        // skip sequences on top of it (play-mode only; the scene asset is untouched).
+        if (QuickPlaySession.IsActive)
+        {
+            hideMainMenu = true;
+            skipMainMenu = skipLobby = skipInitialShiftTransition = cutsceneMode = false;
+            skipToBoothReady = skipToDay1Booth = skipToAfterShift = autoStart = false;
+        }
 #endif
 
         if (hideMainMenu)
@@ -98,6 +108,14 @@ public class DebugConsole : MonoBehaviour
     private async void Start()
     {
 #if UNITY_EDITOR
+        // Editor-only "Good Cop Bad Cop > Quick Play" window: highest priority. Spawns the player
+        // at the scene's Quick Play marker with no campaign/day activation at all.
+        if (QuickPlaySession.IsActive)
+        {
+            StartQuickPlay();
+            return;
+        }
+
         // Editor-only override set by the "Good Cop Bad Cop > Game Start Point" window.
         // Takes priority over every other skip flag below — it bootstraps a host session
         // and jumps straight to the chosen point, skipping the main menu and lobby flow.
@@ -428,6 +446,121 @@ public class DebugConsole : MonoBehaviour
             default:
                 break;
         }
+    }
+
+    /// <summary>
+    /// "Quick Play" window entry: hosts an offline session (UnityTransport, no Steam lobby wait),
+    /// spawns the local player at the <see cref="QuickPlaySpawnMarker"/> and hands over control.
+    /// Deliberately never calls <see cref="GameManager.TryStartGame"/>, so
+    /// <see cref="CampaignManager.StartCampaign"/> never runs: no day is activated and no
+    /// DayActivated scripts, day pop-ups, tutorials, intro cinematic or bus cutscene play.
+    /// </summary>
+    private async void StartQuickPlay()
+    {
+        Vector3 position;
+        Quaternion rotation;
+        bool outside;
+
+        QuickPlaySpawnMarker marker = QuickPlaySpawnMarker.Find();
+        if (marker != null)
+        {
+            // Small lift so the CharacterController never starts intersecting the floor.
+            position = marker.transform.position + Vector3.up * 0.05f;
+            rotation = marker.SpawnRotation;
+            outside = marker.SpawnOutside;
+        }
+        else
+        {
+            Transform fallback = PlayerSpawner.Instance != null ? PlayerSpawner.Instance.GetBoothSpawnPoint(0) : null;
+            if (fallback == null)
+            {
+                Debug.LogError("[QuickPlay] No Quick Play Spawn marker and no booth spawn point — cannot spawn the player.");
+                return;
+            }
+
+            Debug.LogWarning("[QuickPlay] No Quick Play Spawn marker in the scene — using the booth spawn point. " +
+                             "Drag one in from Good Cop Bad Cop > Quick Play.");
+            position = fallback.position;
+            rotation = fallback.rotation;
+            outside = false;
+        }
+
+        UseOfflineTransportForQuickPlay();
+
+        if (!await LobbyManager.Instance.CreateLobby())
+        {
+            Debug.LogError("[QuickPlay] Failed to start a host session.");
+            return;
+        }
+
+        GameManager.Instance.StartQuickPlayServer(position, rotation, outside);
+        StartCoroutine(QuickPlayEnterGameplayRoutine());
+    }
+
+    /// <summary>Switches the NetworkManager to its UnityTransport (same as Tools > Quick Connect) so hosting is instant and works without Steam.</summary>
+    private static void UseOfflineTransportForQuickPlay()
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null) return;
+
+        var unityTransport = nm.GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>();
+        if (unityTransport == null)
+        {
+            Debug.LogWarning("[QuickPlay] No UnityTransport on the NetworkManager — hosting through the configured transport instead.");
+            return;
+        }
+
+        unityTransport.SetConnectionData("127.0.0.1", 7777);
+        nm.NetworkConfig.NetworkTransport = unityTransport;
+
+        var facepunch = nm.GetComponent<Netcode.Transports.Facepunch.FacepunchTransport>();
+        if (facepunch != null)
+            facepunch.enabled = false;
+
+        unityTransport.enabled = true;
+    }
+
+    private IEnumerator QuickPlayEnterGameplayRoutine()
+    {
+        const float timeout = 10f;
+        float waited = 0f;
+        while (PlayerInstance.Instance == null && waited < timeout)
+        {
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (PlayerInstance.Instance == null)
+        {
+            Debug.LogError("[QuickPlay] Local player never spawned.");
+            yield break;
+        }
+
+        // Tear down the main menu presentation (menu canvas, menu cutscene camera/music).
+        _mainMenuController.TransitionToGameplay();
+        _mainMenuController.StopMainMenuMusic();
+        _mainMenuController.FadeOutCutsceneMusic(0f);
+
+        // Start Shift Gates would otherwise open the start-shift screen on interact.
+        foreach (GateStartShiftController gate in FindObjectsByType<GateStartShiftController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            gate.ForceIntroComplete();
+
+        UIController.Instance?.ShowPlayerUI();
+        AudioManager.Instance?.StartAmbientAudio();
+
+        PlayerInstance player = PlayerInstance.Instance;
+        player.CanControl = true;
+        player.SetCanInteract(true);
+        player.SetCanMove(true);
+        player.EnableReticle();
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        // Restores gameplay-only scene state (vignette, breakable glass). No day logic listens to it.
+        GameManager.Instance.OnGameStart?.Invoke();
+
+        Debug.Log($"[QuickPlay] Spawned at {player.transform.position} — no day active, campaign not started.");
     }
 #endif
 

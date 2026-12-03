@@ -263,6 +263,21 @@ namespace GoodCopBadCop.FilmStudio
                 _brief.hookIdea = EditorGUILayout.TextField("Hook idea", _brief.hookIdea);
             }
 
+            using (FilmStudioStyles.BeginCard("Voice-over", "optional — Claude cuts the short to your words"))
+            {
+                AudioClip vo = string.IsNullOrEmpty(_brief.voiceOverClipPath) ? null : AssetDatabase.LoadAssetAtPath<AudioClip>(_brief.voiceOverClipPath);
+                var picked = (AudioClip)EditorGUILayout.ObjectField("Clip", vo, typeof(AudioClip), false);
+                if (picked != vo)
+                {
+                    _brief.voiceOverClipPath = picked != null ? AssetDatabase.GetAssetPath(picked) : "";
+                    _brief.voiceOverWords.Clear();
+                }
+                if (picked != null)
+                    EditorGUILayout.LabelField(" ", _brief.voiceOverWords.Count > 0
+                        ? $"{_brief.voiceOverWords.Count} words timed — the length follows the voice-over ({picked.length:0.0}s)"
+                        : "Will be transcribed when you press Generate (needs: pip install faster-whisper)", EditorStyles.miniLabel);
+            }
+
             using (FilmStudioStyles.BeginCard("Setup", "set · tone · length"))
             {
                 string[] setIds = _catalog.sets.Select(s => s.setId).ToArray();
@@ -461,7 +476,13 @@ namespace GoodCopBadCop.FilmStudio
                 GUILayout.Space(4);
                 using (new EditorGUI.DisabledScope(EditorApplication.isPlaying || FilmRecorder.IsRecording))
                 {
-                    if (GUILayout.Button("\u25CF  Record MP4", FilmStudioStyles.Record, GUILayout.Height(36)))
+                    string[] blockers = StudioShotVerifier.StoredBlockers(film.OutputBaseName);
+                    if (blockers.Length > 0)
+                        EditorGUILayout.HelpBox("These shots looked blocked or empty in the last build's render check:\n• " + string.Join("\n• ", blockers), MessageType.Error);
+                    if (GUILayout.Button("\u25CF  Record MP4", FilmStudioStyles.Record, GUILayout.Height(36))
+                        && (blockers.Length == 0 || EditorUtility.DisplayDialog("Some shots look blocked",
+                            $"{blockers.Length} shot(s) failed the render check (wall in the way or subject out of frame).\n\n" +
+                            string.Join("\n", blockers) + "\n\nRecord anyway?", "Record anyway", "Cancel")))
                     {
                         _previewPlaying = false;
                         _status = "Recording… (enters Play Mode, exits automatically)";
@@ -599,12 +620,27 @@ namespace GoodCopBadCop.FilmStudio
                 _status = "Request posted to Bezi.";
                 return;
             }
+            AudioClip voClip = string.IsNullOrEmpty(_brief.voiceOverClipPath) ? null : AssetDatabase.LoadAssetAtPath<AudioClip>(_brief.voiceOverClipPath);
+            if (voClip != null && _brief.voiceOverWords.Count == 0)
+            {
+                BeginBusy("Transcribing the voice-over…");
+                try { _brief.voiceOverWords = await StudioVoiceOver.TranscribeAsync(_brief.voiceOverClipPath); }
+                catch (Exception e) { _status = e.Message.Split('\n')[0]; return; }
+                finally { EndBusy(); }
+            }
+            if (voClip != null) _brief.targetLengthSec = Mathf.Ceil(voClip.length + 0.5f);
+
             BeginBusy($"{DirectorLabel} is writing the screenplay…");
             try
             {
                 DirectorResult r = await ClaudeDirectorClient.GenerateAsync(_brief, _catalog, _cts.Token);
                 r = await RepairIfNeeded(r);
                 if (!r.ok) { _status = $"Generate failed: {r.error}"; return; }
+                if (voClip != null)
+                {
+                    r.screenplay.voiceOver = new VoiceOver { clipPath = _brief.voiceOverClipPath, words = new List<VoWord>(_brief.voiceOverWords) };
+                    StudioVoiceOver.SnapAllCuts(r.screenplay);
+                }
 
                 _slug = UniqueSlug(StudioCatalogBuilder.Slug(string.IsNullOrWhiteSpace(r.screenplay.title) ? "short" : r.screenplay.title));
                 _revision = NextRevision(_slug);
@@ -673,6 +709,8 @@ namespace GoodCopBadCop.FilmStudio
 
         private void AcceptScreenplay(DirectorResult r, string verb)
         {
+            // Claude doesn't author the voice-over; keep the one this film already has.
+            if (r.screenplay.voiceOver == null && _screenplay?.voiceOver != null) r.screenplay.voiceOver = _screenplay.voiceOver;
             _screenplay = r.screenplay;
             _screenplay.RecomputeTiming();
             PersistScreenplay();

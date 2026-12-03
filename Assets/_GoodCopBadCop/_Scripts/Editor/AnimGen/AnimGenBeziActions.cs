@@ -138,6 +138,27 @@ namespace GoodCopBadCop.AnimGen
             return AnimPreviewRenderer.RenderBodySheet(clipPath, rigPath, frameCount, tileSize, list, string.IsNullOrWhiteSpace(variant) ? "base" : variant.Trim());
         }
 
+        // ---------------- Creature (non-humanoid Generic rigs: quadrupeds etc.) ----------------
+
+        [BeziAction("AnimGen: describe a NON-HUMANOID creature rig (prefab or model, Generic/no avatar) for planning. Auto-classifies leaf chains by geometry into legs (frontLeft/frontRight/rearLeft/rearRight), head, tail and other chains, finds chest/pelvis body bones and the facing. Returns JSON in creature space (origin at model root, +Y up, +Z facing, +X right, model-root units): ground, height, length, pivot, body bones, chains with bone names/positions/reach, and the aliases usable in plans. forward: '' auto, or '+z|-z|+x|-x' (prefab axis the creature faces). baseClipPath optional Generic clip.", IsReadOnly = true)]
+        public static string AnimGenDescribeCreatureRig(string rigPath, string forward, string baseClipPath)
+        {
+            return CreatureClipBaker.Describe(rigPath, forward, baseClipPath);
+        }
+
+        [BeziAction("AnimGen: bake a GENERIC Transform AnimationClip for a non-humanoid creature from a CreaturePlan JSON (creature space). Plan: duration/fps/loop/interpolation, forward override, basePose (Generic clip), noise, body (pos+rot keys about the leg-root pivot), plantFeet (FABRIK leg IK keeps paws planted), freeLegs, feet {legAlias: pos/rot keys}, bones [{bone alias/name/glob, chain, space, wave, keys rot/pos/scale/value}]. Overwrites outputClipPath in place (keeps GUID). Returns a report with channel counts, per-leg paw error/out-of-reach frames and warnings.")]
+        public static string AnimGenBakeCreatureClip(string planJson, string outputClipPath, string rigPath)
+        {
+            return CreatureClipBaker.Bake(planJson, outputClipPath, rigPath);
+        }
+
+        [BeziAction("AnimGen: render a contact-sheet PNG of a GENERIC creature clip on a script-free copy of the rig, with a ground plane. views: up to 4 of front, side (creature's right), leftSide, threeQuarter, back, top, relative to the creature's facing (default 'side,threeQuarter'). forward: same override as describe. Returns the absolute PNG path for logAttachmentFile. frameCount 1-12, tileSize 128-512.", IsReadOnly = true)]
+        public static string AnimGenRenderCreaturePreview(string clipPath, string rigPath, string forward, int frameCount, int tileSize, string views)
+        {
+            var list = string.IsNullOrWhiteSpace(views) ? null : views.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            return AnimPreviewRenderer.RenderCreatureSheet(clipPath, rigPath, forward, frameCount, tileSize, list);
+        }
+
         // ---------------- Shared ----------------
 
         [BeziAction("AnimGen: diagnose a rig's renderers as the preview sees them (script-free copy). Lists each active Renderer with enabled/forceRenderingOff/layer/shadow mode, world bounds, mesh vertex count and (for skinned) baked vertex count, plus the humanoid Animator path and bone bounds. Use when a preview renders empty.", IsReadOnly = true)]

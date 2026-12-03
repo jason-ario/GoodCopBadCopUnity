@@ -180,6 +180,90 @@ public class PlayerAnimationController : NetworkBehaviour
     private NetworkVariable<bool> netGrounded =
         new NetworkVariable<bool>(true, writePerm: NetworkVariableWritePermission.Owner);
 
+    /// <summary>Synced "InWater" animator bool (underwater swim physics active → Tread Water / Swim states).</summary>
+    private NetworkVariable<bool> netInWater =
+        new NetworkVariable<bool>(writePerm: NetworkVariableWritePermission.Owner);
+
+    /// <summary>Synced "IsSwimming" animator bool (moving while in water → Swim, otherwise Tread Water).</summary>
+    private NetworkVariable<bool> netIsSwimming =
+        new NetworkVariable<bool>(writePerm: NetworkVariableWritePermission.Owner);
+
+    /// <summary>Synced "SwimBackward" animator bool (swimming with backward input → Swim Backward instead of Swim).</summary>
+    private NetworkVariable<bool> netSwimBackward =
+        new NetworkVariable<bool>(writePerm: NetworkVariableWritePermission.Owner);
+
+    private static readonly int InWaterHash = Animator.StringToHash("InWater");
+    private static readonly int IsSwimmingHash = Animator.StringToHash("IsSwimming");
+    private static readonly int SwimBackwardHash = Animator.StringToHash("SwimBackward");
+
+    [Header("First-Person Arms Water Offsets")]
+    [Tooltip("View space the water offsets are applied in (the first-person camera). The rotation pivots around this " +
+             "transform's origin (the eye). Auto-resolves to the child 'CinemachineCamera' when unassigned.")]
+    [SerializeField] private Transform armsViewReference;
+    [Tooltip("Euler rotation (view space: X = pitch, negative = up) applied to the first-person arms while swimming.")]
+    [SerializeField] private Vector3 swimArmsRotationOffset = new Vector3(-50f, 0f, 0f);
+    [Tooltip("Position offset (view space metres: +X right, +Y up, +Z forward) applied to the arms while swimming. " +
+             "When anchoring to the chest, this is relative to the chest's normal (out-of-water) first-person position.")]
+    [SerializeField] private Vector3 swimArmsPositionOffset = new Vector3(0f, -0.1f, 0.1f);
+    [Tooltip("While swimming, keep the arms rig's chest bone where it normally sits in first person so the rotation " +
+             "only changes the stroke direction instead of swinging the whole rig around the eye.")]
+    [SerializeField] private bool anchorSwimArmsToChest = true;
+    [Tooltip("Euler rotation (view space: X = pitch, negative = up) applied to the first-person arms while swimming " +
+             "backward. Pivots around the anchored chest, so negative X raises the paddling hands into view.")]
+    [SerializeField] private Vector3 swimBackArmsRotationOffset = new Vector3(-35f, 0f, 0f);
+    [Tooltip("Position offset (view space metres) applied to the arms while swimming backward, relative to the chest's " +
+             "normal first-person position (the reclined Swim Backward pose otherwise sits ~0.5 m behind the camera).")]
+    [SerializeField] private Vector3 swimBackArmsPositionOffset = new Vector3(0f, 0.05f, 0.1f);
+    [Tooltip("Euler rotation (view space) applied to the first-person arms while treading water.")]
+    [SerializeField] private Vector3 treadArmsRotationOffset = Vector3.zero;
+    [Tooltip("Position offset (view space metres) applied to the arms while treading water. Negative Z pushes them back " +
+             "so the shoulders stay out of view.")]
+    [SerializeField] private Vector3 treadArmsPositionOffset = new Vector3(0f, 0f, -0.2f);
+    [Tooltip("How quickly the water arm offsets blend in/out (roughly matches the animator crossfade).")]
+    [SerializeField, Min(0.1f)] private float armsWaterOffsetBlendSpeed = 6f;
+
+    private Vector3 _armsBaseLocalPos;
+    private Quaternion _armsBaseLocalRot;
+    private bool _armsBaseCaptured;
+    private bool _armsWaterOffsetApplied;
+    private float _swimArmsWeight;
+    private float _swimBackArmsWeight;
+    private float _treadArmsWeight;
+    private Transform _armsChestBone;
+    private Vector3 _armsRestChestV;
+    private bool _armsRestChestCaptured;
+
+    [Header("Swimming Body")]
+    [Tooltip("While swimming, fade out everything that holds the third-person body upright so the swim clip drives " +
+             "the whole torso: the masked override layers (held-item arm poses, upper-body emotes), the Body Rig " +
+             "spine/chest/head look-at constraints, and the procedural spine pitch/lean/crouch tilt. " +
+             "Only affects the body animator; the first-person arms keep their layers.")]
+    [SerializeField] private bool releaseBodyWhileSwimming = true;
+    [Tooltip("How quickly the body is released / restored when swimming starts or stops.")]
+    [SerializeField, Min(0.1f)] private float swimBodyReleaseBlendSpeed = 6f;
+    [Tooltip("Metres the whole body is shifted backwards (along the body's facing) while swimming, so the horizontal " +
+             "swim pose's shoulders/back sit behind the first-person camera instead of rising into view.")]
+    [SerializeField] private float swimBodyBackOffset = 0.45f;
+    [Tooltip("How much of the camera pitch the whole swimming body follows (1 = body points exactly where the camera " +
+             "looks, so looking up swims the body upwards). The body pivots around the camera so it stays behind the view.")]
+    [SerializeField, Range(0f, 1f)] private float swimBodyPitchFollow = 1f;
+    [Tooltip("Maximum body pitch (degrees, up or down) while swimming.")]
+    [SerializeField, Range(0f, 90f)] private float swimBodyPitchMax = 80f;
+    [Tooltip("Proxies only: smoothing rate for the synced pitch and camera pivot used by the swim body pose. Those values " +
+             "arrive at the network tick rate, so without smoothing the whole body would visibly step on other clients.")]
+    [SerializeField, Min(1f)] private float proxySwimPoseSmoothing = 15f;
+
+    private float _proxySwimPitch;
+    private Vector3 _proxySwimPivotLocal;
+    private bool _proxySwimPoseInitialised;
+
+    private Transform _hipsBone;
+
+    // 0 = normal, 1 = fully released to the swim clip.
+    private float _swimBodyRelease;
+    // Weight the Body Rig should have when not swimming (1 on the local player, 0 on proxies unless spectating).
+    private float _bodyRigBaseWeight = 1f;
+
     private NetworkVariable<float> netLayer1Weight =
         new NetworkVariable<float>(writePerm: NetworkVariableWritePermission.Owner);
 
@@ -451,11 +535,13 @@ public class PlayerAnimationController : NetworkBehaviour
         {
             // Proxy: drive animations from NetworkVariables, then apply bone-level pitch.
             UpdateAnimations();
+            ApplySwimBodyPose();
             ApplyProxyPitchBones();
             return;
         }
 
         UpdateAnimations();
+        ApplySwimBodyPose();
 
         // Snapshot the IK-solved elbow world position before any lean modifies spine bones.
         // After ApplyLocalBodyLean shifts the shoulder forward, SolveTwoBoneIK re-aims the arm
@@ -601,6 +687,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
         // Cache bones used for procedural vertical-look rotation on both owner and proxies.
         _headBone          = bodyAnimator.GetBoneTransform(HumanBodyBones.Head);
+        _hipsBone          = bodyAnimator.GetBoneTransform(HumanBodyBones.Hips);
         _neckBone          = bodyAnimator.GetBoneTransform(HumanBodyBones.Neck);
         _spineBone         = bodyAnimator.GetBoneTransform(HumanBodyBones.Spine);
         _rightUpperArmBone = bodyAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
@@ -614,6 +701,9 @@ public class PlayerAnimationController : NetworkBehaviour
         // and bone positions are valid in world space.
         StartCoroutine(MeasureArmReachCR());
 
+        if (bodyRig != null)
+            _bodyRigBaseWeight = bodyRig.weight;
+
         if (IsLocalPlayer == false)
         {
             armsOnBody.layer = LayerMask.NameToLayer("Default");
@@ -625,8 +715,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
             // Body rig IK is only meaningful on the local player. Disable it on all
             // other players so their body constraints don't fight the animator.
-            if (bodyRig != null)
-                bodyRig.weight = 0f;
+            SetBodyRigBaseWeight(0f);
         }
         else
         {
@@ -720,15 +809,26 @@ public class PlayerAnimationController : NetworkBehaviour
             armsAnimator.SetFloat(RunAnimSpeedHash, armsRunAnimSpeed);
             bodyAnimator.SetBool("Grounded", netGrounded.Value);
             armsAnimator.SetBool("Grounded", netGrounded.Value);
+            bodyAnimator.SetBool(InWaterHash, netInWater.Value);
+            armsAnimator.SetBool(InWaterHash, netInWater.Value);
+            bodyAnimator.SetBool(IsSwimmingHash, netIsSwimming.Value);
+            armsAnimator.SetBool(IsSwimmingHash, netIsSwimming.Value);
+            bodyAnimator.SetBool(SwimBackwardHash, netSwimBackward.Value);
+            armsAnimator.SetBool(SwimBackwardHash, netSwimBackward.Value);
+            // Swim Backward is an upright, reclined pose like treading water, so it gets the tread
+            // treatment (no horizontal-swim body release / back offset / camera pitch); arms use swimBackArms* offsets.
+            bool proxyForwardSwim = netIsSwimming.Value && !netSwimBackward.Value;
+            ApplyArmsWaterOffset(netInWater.Value, netIsSwimming.Value, netSwimBackward.Value);
+            float proxyBodyKeep = UpdateSwimBodyRelease(netInWater.Value && proxyForwardSwim);
 
-            // Apply layer weights from the owner.
-            bodyAnimator.SetLayerWeight(1, netLayer1Weight.Value);
+            // Apply layer weights from the owner (body layers fade out while swimming).
+            bodyAnimator.SetLayerWeight(1, netLayer1Weight.Value * proxyBodyKeep);
             armsAnimator.SetLayerWeight(1, netLayer1Weight.Value);
-            bodyAnimator.SetLayerWeight(2, netLayer2Weight.Value);
+            bodyAnimator.SetLayerWeight(2, netLayer2Weight.Value * proxyBodyKeep);
             armsAnimator.SetLayerWeight(2, netLayer2Weight.Value);
-            bodyAnimator.SetLayerWeight(3, netLayer3Weight.Value);
+            bodyAnimator.SetLayerWeight(3, netLayer3Weight.Value * proxyBodyKeep);
             armsAnimator.SetLayerWeight(3, netLayer3Weight.Value);
-            bodyAnimator.SetLayerWeight(4, netLayer4Weight.Value);
+            bodyAnimator.SetLayerWeight(4, netLayer4Weight.Value * proxyBodyKeep);
             armsAnimator.SetLayerWeight(4, netLayer4Weight.Value);
             return;
         }
@@ -759,6 +859,25 @@ public class PlayerAnimationController : NetworkBehaviour
         netGrounded.Value = grounded;
         bodyAnimator.SetBool("Grounded", grounded);
         armsAnimator.SetBool("Grounded", grounded);
+
+        // Water: Tread Water when idle, Swim when moving, Swim Backward when moving backward (body + first-person arms).
+        bool inWater = _playerMovementController.IsUnderwater;
+        bool isSwimming = _playerMovementController.IsSwimmingActive;
+        bool swimBackward = _playerMovementController.IsSwimmingBackward;
+        netInWater.Value = inWater;
+        netIsSwimming.Value = isSwimming;
+        netSwimBackward.Value = swimBackward;
+        bodyAnimator.SetBool(InWaterHash, inWater);
+        armsAnimator.SetBool(InWaterHash, inWater);
+        bodyAnimator.SetBool(IsSwimmingHash, isSwimming);
+        armsAnimator.SetBool(IsSwimmingHash, isSwimming);
+        bodyAnimator.SetBool(SwimBackwardHash, swimBackward);
+        armsAnimator.SetBool(SwimBackwardHash, swimBackward);
+        // Swim Backward is reclined and upright like treading water: keep the horizontal-swim body pose
+        // (release, back offset, camera pitch) off. The arms get their own chest-anchored swimBackArms* offsets.
+        bool forwardSwim = isSwimming && !swimBackward;
+        ApplyArmsWaterOffset(inWater, isSwimming, swimBackward);
+        float bodyKeep = UpdateSwimBodyRelease(inWater && forwardSwim);
         
         // Set the smoothed values to the animator
         bodyAnimator.SetFloat("MoveX", currentMoveX);
@@ -777,14 +896,187 @@ public class PlayerAnimationController : NetworkBehaviour
         netLayer3Weight.Value = currentLayer3Weight;
         netLayer4Weight.Value = currentLayer4Weight;
 
-        bodyAnimator.SetLayerWeight(1, currentLayer1Weight);
+        // Network values stay unscaled; each client applies its own swim release to the body.
+        bodyAnimator.SetLayerWeight(1, currentLayer1Weight * bodyKeep);
         armsAnimator.SetLayerWeight(1, currentLayer1Weight);
-        bodyAnimator.SetLayerWeight(2, currentLayer2Weight);
+        bodyAnimator.SetLayerWeight(2, currentLayer2Weight * bodyKeep);
         armsAnimator.SetLayerWeight(2, currentLayer2Weight);
-        bodyAnimator.SetLayerWeight(3, currentLayer3Weight);
+        bodyAnimator.SetLayerWeight(3, currentLayer3Weight * bodyKeep);
         armsAnimator.SetLayerWeight(3, currentLayer3Weight);
-        bodyAnimator.SetLayerWeight(4, currentLayer4Weight);
+        bodyAnimator.SetLayerWeight(4, currentLayer4Weight * bodyKeep);
         armsAnimator.SetLayerWeight(4, currentLayer4Weight);
+    }
+
+    /// <summary>
+    /// Blends the swim body release toward 1 while swimming (0 otherwise), applies it to the Body Rig
+    /// look-at constraints, and returns the multiplier (1 - release) for the body's masked override layers.
+    /// </summary>
+    private float UpdateSwimBodyRelease(bool swimming)
+    {
+        float target = releaseBodyWhileSwimming && swimming ? 1f : 0f;
+        float k = 1f - Mathf.Exp(-swimBodyReleaseBlendSpeed * Time.deltaTime);
+        _swimBodyRelease = Mathf.Lerp(_swimBodyRelease, target, k);
+        if (target == 0f && _swimBodyRelease < 0.001f) _swimBodyRelease = 0f;
+        else if (target == 1f && _swimBodyRelease > 0.999f) _swimBodyRelease = 1f;
+
+        ApplyBodyRigWeight();
+        return 1f - _swimBodyRelease;
+    }
+
+    /// <summary>Sets the Body Rig's normal (non-swimming) weight; the swim release is applied on top.</summary>
+    private void SetBodyRigBaseWeight(float weight)
+    {
+        _bodyRigBaseWeight = weight;
+        ApplyBodyRigWeight();
+    }
+
+    private void ApplyBodyRigWeight()
+    {
+        if (bodyRig != null)
+            bodyRig.weight = _bodyRigBaseWeight * (1f - _swimBodyRelease);
+    }
+
+    /// <summary>
+    /// Poses the whole swimming body (via the hips, which carry the full skeleton): first shifts it backwards by
+    /// <see cref="swimBodyBackOffset"/> (the swim clip is centred on its centre of mass, which puts the shoulders
+    /// ~0.4 m ahead of the camera), then pitches it with the camera around the camera point so the body points
+    /// where the player looks and always trails behind the view. Owner and proxies both use the synced pitch.
+    /// Runs every LateUpdate after the Animator, so nothing accumulates.
+    /// </summary>
+    private void ApplySwimBodyPose()
+    {
+        if (_hipsBone == null || _swimBodyRelease <= 0f)
+        {
+            _proxySwimPoseInitialised = false;
+            return;
+        }
+
+        Transform body = bodyAnimator.transform;
+        if (!Mathf.Approximately(swimBodyBackOffset, 0f))
+            _hipsBone.position -= body.forward * (swimBodyBackOffset * _swimBodyRelease);
+
+        if (swimBodyPitchFollow <= 0f) return;
+
+        Transform view = armsViewReference != null ? armsViewReference : transform.Find("CinemachineCamera");
+        Vector3 pivotLocal = view != null
+            ? transform.InverseTransformPoint(view.position)
+            : transform.InverseTransformPoint(_headBone != null ? _headBone.position : _hipsBone.position);
+        float rawPitch = netPitch.Value;
+
+        if (!IsOwner)
+        {
+            // Pitch and the camera's local offset are network-synced at tick rate; smooth them so the pivoted
+            // body doesn't step. Pivot is kept in player-root space so it still rides the root's interpolation.
+            if (!_proxySwimPoseInitialised)
+            {
+                _proxySwimPitch = rawPitch;
+                _proxySwimPivotLocal = pivotLocal;
+                _proxySwimPoseInitialised = true;
+            }
+            float s = 1f - Mathf.Exp(-proxySwimPoseSmoothing * Time.deltaTime);
+            _proxySwimPitch = Mathf.LerpAngle(_proxySwimPitch, rawPitch, s);
+            _proxySwimPivotLocal = Vector3.Lerp(_proxySwimPivotLocal, pivotLocal, s);
+            rawPitch = _proxySwimPitch;
+            pivotLocal = _proxySwimPivotLocal;
+        }
+
+        // Camera pitch: positive = looking down. A positive angle around the body's right axis tips the body nose-down.
+        float pitch = Mathf.Clamp(rawPitch * swimBodyPitchFollow, -swimBodyPitchMax, swimBodyPitchMax) * _swimBodyRelease;
+        if (Mathf.Abs(pitch) < 0.01f) return;
+
+        Vector3 pivot = transform.TransformPoint(pivotLocal);
+        Quaternion q = Quaternion.AngleAxis(pitch, body.right);
+        _hipsBone.SetPositionAndRotation(pivot + q * (_hipsBone.position - pivot), q * _hipsBone.rotation);
+    }
+
+    /// <summary>
+    /// Re-poses the first-person arms rig while in water so the swim / tread clips (authored for a
+    /// full body) read correctly from the camera: swimming rotates the rig around the eye (default
+    /// 90° up), treading pushes it back so the shoulders leave the view. Weights blend smoothly and the
+    /// authored local pose is restored exactly once both weights reach zero.
+    /// </summary>
+    private void ApplyArmsWaterOffset(bool inWater, bool swimming, bool swimBackward)
+    {
+        if (armsAnimator == null) return;
+        Transform arms = armsAnimator.transform;
+        Transform parent = arms.parent;
+        if (parent == null) return;
+
+        if (!_armsBaseCaptured)
+        {
+            _armsBaseLocalPos = arms.localPosition;
+            _armsBaseLocalRot = arms.localRotation;
+            _armsBaseCaptured = true;
+        }
+
+        float k = 1f - Mathf.Exp(-armsWaterOffsetBlendSpeed * Time.deltaTime);
+        _swimArmsWeight = Mathf.Lerp(_swimArmsWeight, inWater && swimming && !swimBackward ? 1f : 0f, k);
+        _swimBackArmsWeight = Mathf.Lerp(_swimBackArmsWeight, inWater && swimming && swimBackward ? 1f : 0f, k);
+        _treadArmsWeight = Mathf.Lerp(_treadArmsWeight, inWater && !swimming ? 1f : 0f, k);
+
+        Transform view = armsViewReference;
+        if (view == null)
+        {
+            // Arms_Socket / Player_Arms are rotated 180 degrees from the camera, so resolve the camera itself.
+            armsViewReference = transform.Find("CinemachineCamera");
+            view = armsViewReference != null ? armsViewReference : parent;
+        }
+
+        if (_armsChestBone == null)
+        {
+            _armsChestBone = armsAnimator.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (_armsChestBone == null) _armsChestBone = armsAnimator.GetBoneTransform(HumanBodyBones.Chest);
+        }
+
+        const float Epsilon = 0.001f;
+        if (_swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
+        {
+            _swimArmsWeight = _swimBackArmsWeight = _treadArmsWeight = 0f;
+            if (_armsWaterOffsetApplied)
+            {
+                arms.localPosition = _armsBaseLocalPos;
+                arms.localRotation = _armsBaseLocalRot;
+                _armsWaterOffsetApplied = false;
+            }
+            else if (_armsChestBone != null)
+            {
+                // Remember where the chest sits in first person (bones are from last frame's evaluation).
+                _armsRestChestV = view.InverseTransformPoint(_armsChestBone.position);
+                _armsRestChestCaptured = true;
+            }
+            return;
+        }
+
+        // Authored arms pose expressed in view space.
+        Vector3 basePosV = view.InverseTransformPoint(parent.TransformPoint(_armsBaseLocalPos));
+        Quaternion baseRotV = Quaternion.Inverse(view.rotation) * (parent.rotation * _armsBaseLocalRot);
+
+        Quaternion offsetRot =
+            Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(swimArmsRotationOffset), _swimArmsWeight) *
+            Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(swimBackArmsRotationOffset), _swimBackArmsWeight) *
+            Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(treadArmsRotationOffset), _treadArmsWeight);
+        Vector3 offsetPos = treadArmsPositionOffset * _treadArmsWeight;
+        // Forward swim and Swim Backward both anchor the rig's chest to its normal first-person spot.
+        float anchorWeight = _swimArmsWeight + _swimBackArmsWeight;
+        Vector3 swimPosOffset = swimArmsPositionOffset * _swimArmsWeight + swimBackArmsPositionOffset * _swimBackArmsWeight;
+        bool anchorChest = anchorSwimArmsToChest && _armsChestBone != null && _armsRestChestCaptured;
+        if (!anchorChest) offsetPos += swimPosOffset;
+
+        // Rotate around the view origin (eye), then translate in view space.
+        arms.SetPositionAndRotation(
+            view.TransformPoint(offsetRot * basePosV + offsetPos),
+            view.rotation * (offsetRot * baseRotV));
+
+        if (anchorChest && anchorWeight > Epsilon)
+        {
+            // Pull the rotated rig back so its chest lands on the normal first-person chest spot (+ offset),
+            // instead of being swung far ahead/above by the eye-pivot rotation. The chest's position inside
+            // the rig is last frame's pose (a child of the rig, so it already follows the new rotation above).
+            Vector3 targetChestWorld = view.TransformPoint(_armsRestChestV + swimPosOffset / anchorWeight);
+            arms.position += (targetChestWorld - _armsChestBone.position) * anchorWeight;
+        }
+
+        _armsWaterOffsetApplied = true;
     }
 
     /// <summary>
@@ -823,7 +1115,7 @@ public class PlayerAnimationController : NetworkBehaviour
         {
             float targetIKLeanAngle = 0f;
 
-            if (rightArmRig.weight > 0.01f)
+            if (rightArmRig.weight > 0.01f && _swimBodyRelease < 0.5f)
             {
                 float dist    = Vector3.Distance(_rightUpperArmBone.position, rightArmRigIKTarget.position);
                 float deficit = Mathf.Max(0f, dist - _rightArmReach);
@@ -843,14 +1135,21 @@ public class PlayerAnimationController : NetworkBehaviour
 
         // --- Pitch and lean ---
 
+        // While swimming the whole body already pitches with the camera (ApplySwimBodyPose), so the
+        // per-bone look pitch fades out by how much of the pitch the body follows to avoid double-tilting.
+        float lookPitchKeep = 1f - _swimBodyRelease * swimBodyPitchFollow;
+
         if (_headBone != null)
-            _headBone.localRotation *= Quaternion.Euler(pitch * headPitchWeight, 0f, 0f);
+            _headBone.localRotation *= Quaternion.Euler(pitch * headPitchWeight * lookPitchKeep, 0f, 0f);
 
         if (_neckBone != null)
-            _neckBone.localRotation *= Quaternion.Euler(pitch * neckPitchWeight, 0f, 0f);
+            _neckBone.localRotation *= Quaternion.Euler(pitch * neckPitchWeight * lookPitchKeep, 0f, 0f);
+
+        // Spine tilts fade out while swimming so the swim clip owns the torso.
+        float spineKeep = 1f - _swimBodyRelease;
 
         if (_spineBone != null)
-            _spineBone.localRotation *= Quaternion.Euler(pitch * spinePitchWeight, 0f, 0f);
+            _spineBone.localRotation *= Quaternion.Euler(pitch * spinePitchWeight * spineKeep, 0f, 0f);
 
         float leanFactor = Mathf.Lerp(_currentLeanFactor, netLeanFactor.Value, leanLerpSpeed * Time.deltaTime);
         _currentLeanFactor = leanFactor;
@@ -860,10 +1159,10 @@ public class PlayerAnimationController : NetworkBehaviour
             float dir = netLeanDirection.Value;
 
             if (_spineBone != null)
-                _spineBone.localRotation *= Quaternion.Euler(dir * leanFactor * leanSpineMax, 0f, 0f);
+                _spineBone.localRotation *= Quaternion.Euler(dir * leanFactor * leanSpineMax * spineKeep, 0f, 0f);
 
             if (_neckBone != null)
-                _neckBone.localRotation *= Quaternion.Euler(dir * leanFactor * leanNeckMax, 0f, 0f);
+                _neckBone.localRotation *= Quaternion.Euler(dir * leanFactor * leanNeckMax * spineKeep, 0f, 0f);
         }
 
         // --- Re-solve arm IK from new shoulder positions after all bone modifications ---
@@ -891,8 +1190,9 @@ public class PlayerAnimationController : NetworkBehaviour
 
         // Swing the upper arm bones up/down when the owner's camera arm has something equipped.
         // Skip while IK is active — the world-transform restore above already locked the arm.
-        bool rightArmHolding = netLayer1Weight.Value > 0.01f || netLayer2Weight.Value > 0.01f;
-        bool leftArmHolding  = netLayer4Weight.Value > 0.01f || netLayer2Weight.Value > 0.01f;
+        bool armsReleasedForSwim = _swimBodyRelease > 0.5f;
+        bool rightArmHolding = !armsReleasedForSwim && (netLayer1Weight.Value > 0.01f || netLayer2Weight.Value > 0.01f);
+        bool leftArmHolding  = !armsReleasedForSwim && (netLayer4Weight.Value > 0.01f || netLayer2Weight.Value > 0.01f);
 
         // Per-item override: large held items (e.g. the supply box, flagged via
         // PickableItemData.clampArmPitchWhenHeld) use their own tighter pitch range so observers
@@ -999,7 +1299,8 @@ public class PlayerAnimationController : NetworkBehaviour
 
         if (_spineBone != null)
         {
-            _spineBone.localRotation *= Quaternion.Euler(_leanDirection * _currentLeanFactor * leanSpineMax, 0f, 0f);
+            _spineBone.localRotation *= Quaternion.Euler(
+                _leanDirection * _currentLeanFactor * leanSpineMax * (1f - _swimBodyRelease), 0f, 0f);
         }
 
         if (_neckBone != null)
@@ -1071,7 +1372,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
         if (_currentCrouchLean < 0.001f) return;
 
-        float spineAngle = _currentCrouchLean * crouchSpineLean;
+        float spineAngle = _currentCrouchLean * crouchSpineLean * (1f - _swimBodyRelease);
 
         if (_spineBone != null)
         {
@@ -1189,8 +1490,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
         // Restore the body rig while spectating so IK constraints resolve correctly
         // from the spectator's first-person perspective. Reset to 0 when done.
-        if (bodyRig != null)
-            bodyRig.weight = active ? 1f : 0f;
+        SetBodyRigBaseWeight(active ? 1f : 0f);
 
         if (active)
             SyncArmsAnimatorForSpectate();

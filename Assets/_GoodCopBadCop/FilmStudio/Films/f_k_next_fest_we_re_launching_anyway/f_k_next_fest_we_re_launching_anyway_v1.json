@@ -1,0 +1,2824 @@
+{
+  "title": "F**k Next Fest (We're Launching Anyway)",
+  "logline": "Steam cancels the festival our launch was built around, so the residents of Uncanny Valley Checkpoint panic, mope, scheme and stamp their way to a release anyway. Then Ivan explains why it would really save us.",
+  "hook": "Frame 1 is a tight shot of Ivan's frozen, shocked face through the booth glass. A crate-smash hit lands on 'Steam just cancelled', then the steel shutter slams down.",
+  "hookText": "Steam cancelled our festival",
+  "hookTextDuration": 2.6,
+  "setId": "booth",
+  "fps": 30,
+  "durationSec": 37.9884148,
+  "cast": [
+    {
+      "actorId": "ivan",
+      "role": "The suspect at the window / the game's face / mutation cliffhanger",
+      "startMarkId": "booth_player_pos_follow",
+      "variant": "base"
+    },
+    {
+      "actorId": "gambler",
+      "role": "The dev's strategy brain: sulks, schemes, sprints for momentum",
+      "startMarkId": "booth_vlad_front_of_door_pos",
+      "variant": "base"
+    },
+    {
+      "actorId": "jana",
+      "role": "The delighted demo player",
+      "startMarkId": "booth_vlad_waypoint_booth_door",
+      "variant": "base"
+    },
+    {
+      "actorId": "dio",
+      "role": "The focused professor: making an awesome game",
+      "startMarkId": "booth_chair",
+      "variant": "base"
+    },
+    {
+      "actorId": "butcher",
+      "role": "Deadpan 'on top of that' / goes to download the demo",
+      "startMarkId": "booth_in_front_of_gate_pos",
+      "variant": "base"
+    },
+    {
+      "actorId": "guram",
+      "role": "Old gatekeeper who releases anyway",
+      "startMarkId": "booth_vlad_front_of_gate_pos_2",
+      "variant": "base"
+    },
+    {
+      "actorId": "emzar",
+      "role": "Emotionless 'not the case anymore' head shake",
+      "startMarkId": "booth_vlad_front_of_gate_pos",
+      "variant": "base"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "start": 0.0,
+      "duration": 1.34,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "ivan",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.3,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "cam_player_pos_follow_left_eye",
+        "targetId": "",
+        "foregroundId": "booth_window_pane"
+      },
+      "actions": [
+        {
+          "actorId": "ivan",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "shocked_1",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "31625_srehpog_heavy_crate_smash",
+          "volume": 0.8
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "HOOK on 'Steam just cancelled': Ivan's frozen, shocked face through the booth glass, readable from frame 1. This is also where the loop lands after the mutation.",
+      "locked": false
+    },
+    {
+      "id": "s02",
+      "start": 1.34,
+      "duration": 1.73999989,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.6,
+        "dutch": 0.0,
+        "shake": 0.4,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "booth_rollingshutter",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "264063_paul368_hatch_seal",
+          "volume": 0.9
+        },
+        {
+          "t": 0.5,
+          "sfxId": "154447_lucaslara_metal_latching_1_2",
+          "volume": 1.0
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'...cancelled February Next Fest': the metal shutter slams shut on the festival.",
+      "locked": false
+    },
+    {
+      "id": "s03",
+      "start": 3.08,
+      "duration": 1.94,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "gambler",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.3,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "high",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "gambler",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "gambler_slump",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.2,
+          "sfxId": "187853_qubodup_old_mechanism_squeaky_valve",
+          "volume": 0.4
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'which really sucks': the Gambler deflates like a sad balloon. A high angle makes him small.",
+      "locked": false
+    },
+    {
+      "id": "s04",
+      "start": 5.02,
+      "duration": 1.07999992,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "booth_calendar",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.09999999,
+          "sfxId": "173419_lightyarn_flashlight_off",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'supposed to be the next fest': push in on the booth calendar, the date that no longer exists.",
+      "locked": false
+    },
+    {
+      "id": "s05",
+      "start": 6.1,
+      "duration": 2.50000048,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "ivan",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crane_up",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": "booth_window_pane"
+      },
+      "actions": [
+        {
+          "actorId": "ivan",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "ivan_tada",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.3,
+          "sfxId": "277033_headphaze_ui_completed_status_alert_notification_sfx001",
+          "volume": 0.7
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'for our game Uncanny Valley Checkpoint': title-card energy. Ivan at the window throws a grinning ta-da through the glass.",
+      "locked": false
+    },
+    {
+      "id": "s06",
+      "start": 8.6,
+      "duration": 1.17999935,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "butcher",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "butcher",
+          "t": 0.07972968,
+          "type": "face",
+          "clipId": "",
+          "toMarkId": "",
+          "faceTargetId": "booth_window_pane",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.07972968,
+          "sfxId": "164670_deleted_user_2104797_lock_rattle_5",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'And on top of that': the bandaged Butcher slowly turns to stare at the booth. Bad news stacks up.",
+      "locked": false
+    },
+    {
+      "id": "s07",
+      "start": 9.78,
+      "duration": 2.04,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "booth_lever",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.2,
+          "sfxId": "187853_qubodup_old_mechanism_squeaky_valve",
+          "volume": 0.8
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'our game was supposed to launch in March': the launch lever, ready to be pulled, groaning with a rusty squeak.",
+      "locked": false
+    },
+    {
+      "id": "s08",
+      "start": 11.82,
+      "duration": 2.5,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "truck_right",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "booth_notice_board",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'strategically after February Next Fest': a slow truck across the notice board, which plays as the master plan pinned to the wall.",
+      "locked": false
+    },
+    {
+      "id": "s09",
+      "start": 14.32,
+      "duration": 0.9800005,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "gambler",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "static",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "gambler",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "gambler_rub",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'to get that sweet': the Gambler perks up, all greedy hunch and twitchy fingers, smelling the jackpot.",
+      "locked": false
+    },
+    {
+      "id": "s10",
+      "start": 15.3,
+      "duration": 1.5199995,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "gambler",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "whip_pan",
+        "moveAmount": 0.6,
+        "dutch": 0.0,
+        "shake": 0.3,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "gambler",
+          "t": 0.0,
+          "type": "move",
+          "clipId": "",
+          "toMarkId": "booth_door",
+          "faceTargetId": "",
+          "moveSpeed": 4.5
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "274211_littlerobotsoundfactory_whoosh_electric_00",
+          "volume": 0.8
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'sweet momentum push': he bolts toward the door at full speed while the camera whip-pans after him.",
+      "locked": false
+    },
+    {
+      "id": "s11",
+      "start": 16.82,
+      "duration": 2.42,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "emzar",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "static",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "emzar",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "emzar_headshake",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'Well, that's obviously not the case anymore': Conehead gives a slow, emotionless 'no' and a dead stare. Silence sells it.",
+      "locked": false
+    },
+    {
+      "id": "s12",
+      "start": 19.24,
+      "duration": 1.47999954,
+      "camera": {
+        "framing": "extreme_close_up",
+        "subjectActorId": "ivan",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.7,
+        "dutch": 12.0,
+        "shake": 0.4,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": "booth_window_pane"
+      },
+      "actions": [
+        {
+          "actorId": "ivan",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "shocked_1",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.09999997,
+          "sfxId": "238320_chevyskulls_grunido_3",
+          "volume": 0.5
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'So what the f**k should we do?': Dutch-tilted panic crash-zoom on Ivan, tighter than the hook.",
+      "locked": false
+    },
+    {
+      "id": "s13",
+      "start": 20.72,
+      "duration": 2.08,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "high",
+        "spotId": "",
+        "targetId": "booth_stamps",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 1.75,
+          "sfxId": "31625_srehpog_heavy_crate_smash",
+          "volume": 1.0
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'Well, we've decided to basically say f**k': the officer's decision beat. Push in on the stamps, and the stamp slam lands on the swear.",
+      "locked": false
+    },
+    {
+      "id": "s14",
+      "start": 22.8,
+      "duration": 1.74000168,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "guram",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "truck_left",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": "booth_door_2"
+      },
+      "actions": [
+        {
+          "actorId": "guram",
+          "t": 0.0,
+          "type": "move",
+          "clipId": "",
+          "toMarkId": "booth_vlad_front_of_door_pos",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "154447_lucaslara_metal_latching_1_2",
+          "volume": 0.9
+        },
+        {
+          "t": 0.3,
+          "sfxId": "274766_launemax_rattling_at_an_iron_gate",
+          "volume": 0.7
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'Next Fest and release anyway': the latch clacks open and old Gura strolls through the gate like nothing happened.",
+      "locked": false
+    },
+    {
+      "id": "s15",
+      "start": 24.54,
+      "duration": 0.6799984,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "whip_pan",
+        "moveAmount": 0.7,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "booth_pc",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "274211_littlerobotsoundfactory_whoosh_electric_00",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'And instead': whip-pan onto the glowing dev PC.",
+      "locked": false
+    },
+    {
+      "id": "s16",
+      "start": 25.22,
+      "duration": 2.68000031,
+      "camera": {
+        "framing": "close_up",
+        "subjectActorId": "dio",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "dio",
+          "t": 0.3,
+          "type": "face",
+          "clipId": "",
+          "toMarkId": "",
+          "faceTargetId": "booth_quarantine_board",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'just focus on making a really awesome game': the stoic Professor turns, locks onto the board and focuses, calm and professional.",
+      "locked": false
+    },
+    {
+      "id": "s17",
+      "start": 27.9,
+      "duration": 1.39999962,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "booth_tv",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.04999999,
+          "sfxId": "173420_lightyarn_flashlight_on",
+          "volume": 0.7
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'So far, the demo's been out for a': click, and the TV switches on. The demo is live.",
+      "locked": false
+    },
+    {
+      "id": "s18",
+      "start": 29.3,
+      "duration": 2.380001,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "jana",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "orbit_right",
+        "moveAmount": 0.3,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "jana",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "jana_swoon",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.2,
+          "sfxId": "277033_headphaze_ui_completed_status_alert_notification_sfx001",
+          "volume": 0.5
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'people are really liking it': Jana in her wedding dress swoons with her hands on her heart. She's in love with the demo.",
+      "locked": false
+    },
+    {
+      "id": "s19",
+      "start": 31.68,
+      "duration": 0.619998932,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.6,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "booth_call_suspect_button",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "154447_lucaslara_metal_latching_1_2",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'So if you want to go': a quick snap onto the call button, the call to action.",
+      "locked": false
+    },
+    {
+      "id": "s20",
+      "start": 32.3,
+      "duration": 2.20000076,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "butcher",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "truck_right",
+        "moveAmount": 0.4,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "eye_level",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "butcher",
+          "t": 0.0,
+          "type": "move",
+          "clipId": "",
+          "toMarkId": "booth_alexei_land_pos",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'over to Steam and download and play the demo': the Butcher dutifully marches up to the window to get his copy.",
+      "locked": false
+    },
+    {
+      "id": "s21",
+      "start": 34.5,
+      "duration": 1.15999985,
+      "camera": {
+        "framing": "insert",
+        "subjectActorId": "",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.0,
+        "blendIn": "cut",
+        "angle": "high",
+        "spotId": "",
+        "targetId": "booth_drawer_folders",
+        "foregroundId": ""
+      },
+      "actions": [],
+      "sfx": [
+        {
+          "t": 0.09999999,
+          "sfxId": "277033_headphaze_ui_completed_status_alert_notification_sfx001",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'maybe give it a wish list': the folders on the counter play the wishlist paperwork, with a satisfying notification ping.",
+      "locked": false
+    },
+    {
+      "id": "s22",
+      "start": 35.66,
+      "duration": 1.5,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "ivan",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "dolly_in",
+        "moveAmount": 0.3,
+        "dutch": 0.0,
+        "shake": 0.3,
+        "blendIn": "cut",
+        "angle": "high",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": "booth_window_pane"
+      },
+      "actions": [
+        {
+          "actorId": "ivan",
+          "t": 0.0,
+          "type": "anim",
+          "clipId": "being_restrained",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.1,
+          "sfxId": "133794_julien_nicolas_blatte_corps",
+          "volume": 0.6
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'it would really save us': Ivan, seen from a high angle through the glass, struggles as if being dragged away. Please, save us.",
+      "locked": false
+    },
+    {
+      "id": "s23",
+      "start": 37.16,
+      "duration": 0.8284149,
+      "camera": {
+        "framing": "medium",
+        "subjectActorId": "ivan",
+        "secondaryActorId": "",
+        "fov": 0.0,
+        "move": "crash_zoom",
+        "moveAmount": 0.5,
+        "dutch": 0.0,
+        "shake": 0.6,
+        "blendIn": "cut",
+        "angle": "low",
+        "spotId": "",
+        "targetId": "",
+        "foregroundId": ""
+      },
+      "actions": [
+        {
+          "actorId": "ivan",
+          "t": 0.0,
+          "type": "variant_swap",
+          "clipId": "",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        },
+        {
+          "actorId": "ivan",
+          "t": 0.02,
+          "type": "anim",
+          "clipId": "ivan_because",
+          "toMarkId": "",
+          "faceTargetId": "",
+          "moveSpeed": 0.0
+        }
+      ],
+      "sfx": [
+        {
+          "t": 0.0,
+          "sfxId": "238320_chevyskulls_grunido_3",
+          "volume": 1.0
+        },
+        {
+          "t": 0.05,
+          "sfxId": "219847_qubodup_glass_shatter_3",
+          "volume": 0.8
+        }
+      ],
+      "caption": "",
+      "speed": 1.0,
+      "notes": "'Because...': Ivan mutates, his neck shoots up and his head swells, shot from a low angle with a crash zoom. Hard cut back to his shocked face in s01 for the loop.",
+      "locked": false
+    }
+  ],
+  "customAnims": [
+    {
+      "id": "gambler_slump",
+      "actorId": "gambler",
+      "variant": "base",
+      "description": "All the air leaves him: hips sink, chest folds forward, shoulders drop, head hangs in defeat and stays down.",
+      "plan": {
+        "name": "GamblerSlump",
+        "duration": 1.9,
+        "fps": 30,
+        "loop": false,
+        "basePose": {
+          "clip": "breathing_idle",
+          "follow": true
+        },
+        "plantFeet": true,
+        "tracks": {
+          "hips": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "pos": [
+                0,
+                -0.05,
+                0
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 1.9,
+              "pos": [
+                0,
+                -0.06,
+                0
+              ]
+            }
+          ],
+          "spine": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.55,
+              "rot": [
+                12,
+                0,
+                0
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 1.9,
+              "rot": [
+                13,
+                0,
+                0
+              ]
+            }
+          ],
+          "chest": [
+            {
+              "t": 0.05,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.6,
+              "rot": [
+                14,
+                0,
+                0
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 1.9,
+              "rot": [
+                15,
+                0,
+                0
+              ]
+            }
+          ],
+          "head": [
+            {
+              "t": 0.1,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.7,
+              "rot": [
+                30,
+                0,
+                -6
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 1.9,
+              "rot": [
+                32,
+                0,
+                -8
+              ]
+            }
+          ],
+          "rightShoulder": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.6,
+              "rot": [
+                8,
+                0,
+                -10
+              ]
+            },
+            {
+              "t": 1.9,
+              "rot": [
+                8,
+                0,
+                -10
+              ]
+            }
+          ],
+          "leftShoulder": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.6,
+              "rot": [
+                8,
+                0,
+                10
+              ]
+            },
+            {
+              "t": 1.9,
+              "rot": [
+                8,
+                0,
+                10
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gambler_rub",
+      "actorId": "gambler",
+      "variant": "base",
+      "description": "Greedy hunch: shoulders creep up, head pokes forward and bobs twice, fingers curl and wriggle like he's counting winnings.",
+      "plan": {
+        "name": "GamblerRub",
+        "duration": 1,
+        "fps": 30,
+        "loop": false,
+        "basePose": {
+          "clip": "breathing_idle",
+          "follow": true
+        },
+        "plantFeet": true,
+        "handSpace": "chest",
+        "tracks": {
+          "chest": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "rot": [
+                8,
+                0,
+                0
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 1,
+              "rot": [
+                8,
+                0,
+                0
+              ]
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "rot": [
+                -8,
+                0,
+                8
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 0.5,
+              "rot": [
+                4,
+                0,
+                8
+              ]
+            },
+            {
+              "t": 0.75,
+              "rot": [
+                -8,
+                0,
+                8
+              ]
+            },
+            {
+              "t": 1,
+              "rot": [
+                0,
+                0,
+                6
+              ]
+            }
+          ],
+          "rightShoulder": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "rot": [
+                0,
+                0,
+                12
+              ]
+            },
+            {
+              "t": 1,
+              "rot": [
+                0,
+                0,
+                12
+              ]
+            }
+          ],
+          "leftShoulder": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "rot": [
+                0,
+                0,
+                -12
+              ]
+            },
+            {
+              "t": 1,
+              "rot": [
+                0,
+                0,
+                -12
+              ]
+            }
+          ],
+          "rightFingers": [
+            {
+              "t": 0,
+              "curl": [
+                0.2,
+                0.2,
+                0.2,
+                0.2,
+                0.2
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.3,
+              "curl": [
+                0.5,
+                0.8,
+                0.8,
+                0.8,
+                0.8
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.6,
+              "curl": [
+                0.2,
+                0.3,
+                0.5,
+                0.7,
+                0.8
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.9,
+              "curl": [
+                0.5,
+                0.8,
+                0.8,
+                0.8,
+                0.8
+              ],
+              "spread": 0
+            }
+          ],
+          "leftFingers": [
+            {
+              "t": 0,
+              "curl": [
+                0.2,
+                0.2,
+                0.2,
+                0.2,
+                0.2
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.3,
+              "curl": [
+                0.2,
+                0.3,
+                0.5,
+                0.7,
+                0.8
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.6,
+              "curl": [
+                0.5,
+                0.8,
+                0.8,
+                0.8,
+                0.8
+              ],
+              "spread": 0
+            },
+            {
+              "t": 0.9,
+              "curl": [
+                0.2,
+                0.3,
+                0.5,
+                0.7,
+                0.8
+              ],
+              "spread": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ivan_tada",
+      "actorId": "ivan",
+      "variant": "base",
+      "description": "Showman pose for the game title: chest puffs up, both arms swing out and up in a 'ta-da', head tilts with his never-ending smile, then he holds it.",
+      "plan": {
+        "name": "IvanTada",
+        "duration": 2.2,
+        "fps": 30,
+        "loop": false,
+        "plantFeet": true,
+        "handSpace": "chest",
+        "tracks": {
+          "hips": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.2,
+              "pos": [
+                0,
+                -0.03,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "pos": [
+                0,
+                0.01,
+                0
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 2.2,
+              "pos": [
+                0,
+                0.01,
+                0
+              ]
+            }
+          ],
+          "chest": [
+            {
+              "t": 0.05,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "rot": [
+                4,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.55,
+              "rot": [
+                -8,
+                0,
+                0
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 2.2,
+              "rot": [
+                -8,
+                0,
+                0
+              ]
+            }
+          ],
+          "head": [
+            {
+              "t": 0.1,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.6,
+              "rot": [
+                -6,
+                0,
+                14
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 2.2,
+              "rot": [
+                -6,
+                0,
+                16
+              ]
+            }
+          ],
+          "rightHand": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "pos": [
+                0.05,
+                -0.05,
+                0.05
+              ]
+            },
+            {
+              "t": 0.6,
+              "pos": [
+                0.35,
+                0.45,
+                0.15
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 2.2,
+              "pos": [
+                0.35,
+                0.45,
+                0.15
+              ]
+            }
+          ],
+          "leftHand": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.25,
+              "pos": [
+                -0.05,
+                -0.05,
+                0.05
+              ]
+            },
+            {
+              "t": 0.6,
+              "pos": [
+                -0.35,
+                0.45,
+                0.15
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 2.2,
+              "pos": [
+                -0.35,
+                0.45,
+                0.15
+              ]
+            }
+          ],
+          "rightElbow": [
+            {
+              "t": 0.6,
+              "hint": [
+                0.3,
+                0,
+                0
+              ]
+            }
+          ],
+          "leftElbow": [
+            {
+              "t": 0.6,
+              "hint": [
+                -0.3,
+                0,
+                0
+              ]
+            }
+          ],
+          "rightFingers": [
+            {
+              "t": 0.5,
+              "curl": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "spread": 1
+            }
+          ],
+          "leftFingers": [
+            {
+              "t": 0.5,
+              "curl": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "spread": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "emzar_headshake",
+      "actorId": "emzar",
+      "variant": "base",
+      "description": "Pale, emotionless, very slow 'no' head shake (left, right, left), then he settles into a dead stare.",
+      "plan": {
+        "name": "EmzarSlowNo",
+        "duration": 2.4,
+        "fps": 30,
+        "loop": false,
+        "basePose": {
+          "clip": "breathing_idle",
+          "follow": true
+        },
+        "plantFeet": true,
+        "tracks": {
+          "head": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "rot": [
+                3,
+                -22,
+                0
+              ]
+            },
+            {
+              "t": 1.1,
+              "rot": [
+                3,
+                22,
+                0
+              ]
+            },
+            {
+              "t": 1.7,
+              "rot": [
+                3,
+                -15,
+                0
+              ]
+            },
+            {
+              "t": 2.2,
+              "rot": [
+                2,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 2.4,
+              "rot": [
+                2,
+                0,
+                0
+              ]
+            }
+          ],
+          "neck": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "rot": [
+                0,
+                -8,
+                0
+              ]
+            },
+            {
+              "t": 1.1,
+              "rot": [
+                0,
+                8,
+                0
+              ]
+            },
+            {
+              "t": 1.7,
+              "rot": [
+                0,
+                -5,
+                0
+              ]
+            },
+            {
+              "t": 2.2,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "jana_swoon",
+      "actorId": "jana",
+      "variant": "base",
+      "description": "Delighted swoon: hands come up to her chest, she leans back with a dreamy head tilt and a little sway, like she's just fallen in love with the demo.",
+      "plan": {
+        "name": "JanaSwoon",
+        "duration": 2.3,
+        "fps": 30,
+        "loop": false,
+        "basePose": {
+          "clip": "breathing_idle",
+          "follow": true
+        },
+        "plantFeet": true,
+        "handSpace": "chest",
+        "tracks": {
+          "hips": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.8,
+              "pos": [
+                0.03,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 1.6,
+              "pos": [
+                -0.03,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 2.3,
+              "pos": [
+                0.02,
+                0,
+                0
+              ]
+            }
+          ],
+          "chest": [
+            {
+              "t": 0.05,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "rot": [
+                -10,
+                0,
+                0
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 2.3,
+              "rot": [
+                -9,
+                0,
+                3
+              ]
+            }
+          ],
+          "head": [
+            {
+              "t": 0.1,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.6,
+              "rot": [
+                -10,
+                0,
+                20
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 1.4,
+              "rot": [
+                -8,
+                0,
+                -14
+              ]
+            },
+            {
+              "t": 2.3,
+              "rot": [
+                -10,
+                0,
+                18
+              ]
+            }
+          ],
+          "rightHand": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.45,
+              "pos": [
+                -0.15,
+                0.35,
+                0.15
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 2.3,
+              "pos": [
+                -0.15,
+                0.35,
+                0.15
+              ]
+            }
+          ],
+          "leftHand": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.5,
+              "pos": [
+                0.15,
+                0.33,
+                0.15
+              ],
+              "ease": "out"
+            },
+            {
+              "t": 2.3,
+              "pos": [
+                0.15,
+                0.33,
+                0.15
+              ]
+            }
+          ],
+          "rightElbow": [
+            {
+              "t": 0.45,
+              "hint": [
+                0.2,
+                -0.1,
+                0
+              ]
+            }
+          ],
+          "leftElbow": [
+            {
+              "t": 0.5,
+              "hint": [
+                -0.2,
+                -0.1,
+                0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ivan_because",
+      "actorId": "ivan",
+      "variant": "mutated",
+      "description": "Right after the swap: the body jolts, his neck shoots upward, his head swells and cocks sideways toward the lens. A held cliffhanger.",
+      "plan": {
+        "name": "IvanBecause",
+        "duration": 0.8,
+        "fps": 30,
+        "loop": false,
+        "plantFeet": true,
+        "tracks": {
+          "hips": [
+            {
+              "t": 0,
+              "pos": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.1,
+              "pos": [
+                0,
+                -0.04,
+                0
+              ]
+            },
+            {
+              "t": 0.3,
+              "pos": [
+                0,
+                0.02,
+                0
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 0.8,
+              "pos": [
+                0,
+                0.02,
+                0
+              ]
+            }
+          ],
+          "chest": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.12,
+              "rot": [
+                10,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.35,
+              "rot": [
+                -12,
+                0,
+                6
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 0.8,
+              "rot": [
+                -12,
+                0,
+                6
+              ]
+            }
+          ],
+          "head": [
+            {
+              "t": 0,
+              "rot": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.4,
+              "rot": [
+                -10,
+                12,
+                38
+              ],
+              "ease": "back"
+            },
+            {
+              "t": 0.8,
+              "rot": [
+                -10,
+                12,
+                40
+              ]
+            }
+          ]
+        },
+        "bones": [
+          {
+            "bone": "Neck",
+            "keys": [
+              {
+                "t": 0.05,
+                "pos": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "t": 0.45,
+                "pos": [
+                  0,
+                  0.25,
+                  0.05
+                ],
+                "ease": "back"
+              },
+              {
+                "t": 0.8,
+                "pos": [
+                  0,
+                  0.27,
+                  0.05
+                ]
+              }
+            ]
+          },
+          {
+            "bone": "Head",
+            "keys": [
+              {
+                "t": 0.1,
+                "scale": [
+                  1
+                ]
+              },
+              {
+                "t": 0.5,
+                "scale": [
+                  1.35
+                ],
+                "ease": "back"
+              },
+              {
+                "t": 0.8,
+                "scale": [
+                  1.35
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "voiceOver": {
+    "clipPath": "Assets/_GoodCopBadCop/FilmStudio/Films/next_fest_cancelled/Steam_Cancelled_Next_Fest.wav",
+    "volume": 1.0,
+    "offset": 0.0,
+    "sfxVolume": 0.6,
+    "captions": true,
+    "wordsPerCaption": 3,
+    "captionHeight": 0.42,
+    "words": [
+      {
+        "t": 0.0,
+        "end": 0.44,
+        "text": "Steam",
+        "emphasis": false
+      },
+      {
+        "t": 0.44,
+        "end": 0.78,
+        "text": "just",
+        "emphasis": false
+      },
+      {
+        "t": 0.78,
+        "end": 1.34,
+        "text": "cancelled",
+        "emphasis": false
+      },
+      {
+        "t": 1.34,
+        "end": 1.9,
+        "text": "February",
+        "emphasis": false
+      },
+      {
+        "t": 1.9,
+        "end": 2.42,
+        "text": "Next",
+        "emphasis": false
+      },
+      {
+        "t": 2.42,
+        "end": 2.78,
+        "text": "Fest,",
+        "emphasis": false
+      },
+      {
+        "t": 3.08,
+        "end": 3.38,
+        "text": "which",
+        "emphasis": false
+      },
+      {
+        "t": 3.38,
+        "end": 3.8,
+        "text": "really",
+        "emphasis": false
+      },
+      {
+        "t": 3.8,
+        "end": 4.22,
+        "text": "sucks",
+        "emphasis": false
+      },
+      {
+        "t": 4.22,
+        "end": 4.56,
+        "text": "because",
+        "emphasis": false
+      },
+      {
+        "t": 4.56,
+        "end": 4.86,
+        "text": "that",
+        "emphasis": false
+      },
+      {
+        "t": 4.86,
+        "end": 5.02,
+        "text": "was",
+        "emphasis": false
+      },
+      {
+        "t": 5.02,
+        "end": 5.24,
+        "text": "supposed",
+        "emphasis": false
+      },
+      {
+        "t": 5.24,
+        "end": 5.44,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 5.44,
+        "end": 5.5,
+        "text": "be",
+        "emphasis": false
+      },
+      {
+        "t": 5.5,
+        "end": 5.62,
+        "text": "the",
+        "emphasis": false
+      },
+      {
+        "t": 5.62,
+        "end": 5.82,
+        "text": "next",
+        "emphasis": false
+      },
+      {
+        "t": 5.82,
+        "end": 6.1,
+        "text": "fest",
+        "emphasis": false
+      },
+      {
+        "t": 6.1,
+        "end": 6.3,
+        "text": "for",
+        "emphasis": false
+      },
+      {
+        "t": 6.3,
+        "end": 6.52,
+        "text": "our",
+        "emphasis": false
+      },
+      {
+        "t": 6.52,
+        "end": 6.8,
+        "text": "game",
+        "emphasis": false
+      },
+      {
+        "t": 6.8,
+        "end": 7.36,
+        "text": "Uncanny",
+        "emphasis": false
+      },
+      {
+        "t": 7.36,
+        "end": 7.66,
+        "text": "Valley",
+        "emphasis": false
+      },
+      {
+        "t": 7.66,
+        "end": 8.3,
+        "text": "Checkpoint.",
+        "emphasis": false
+      },
+      {
+        "t": 8.6,
+        "end": 8.74,
+        "text": "And",
+        "emphasis": false
+      },
+      {
+        "t": 8.74,
+        "end": 8.86,
+        "text": "on",
+        "emphasis": false
+      },
+      {
+        "t": 8.86,
+        "end": 9.06,
+        "text": "top",
+        "emphasis": false
+      },
+      {
+        "t": 9.06,
+        "end": 9.24,
+        "text": "of",
+        "emphasis": false
+      },
+      {
+        "t": 9.24,
+        "end": 9.46,
+        "text": "that,",
+        "emphasis": false
+      },
+      {
+        "t": 9.78,
+        "end": 9.98,
+        "text": "our",
+        "emphasis": false
+      },
+      {
+        "t": 9.98,
+        "end": 10.16,
+        "text": "game",
+        "emphasis": false
+      },
+      {
+        "t": 10.16,
+        "end": 10.28,
+        "text": "was",
+        "emphasis": false
+      },
+      {
+        "t": 10.28,
+        "end": 10.52,
+        "text": "supposed",
+        "emphasis": false
+      },
+      {
+        "t": 10.52,
+        "end": 10.76,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 10.76,
+        "end": 11.04,
+        "text": "launch",
+        "emphasis": false
+      },
+      {
+        "t": 11.04,
+        "end": 11.22,
+        "text": "in",
+        "emphasis": false
+      },
+      {
+        "t": 11.22,
+        "end": 11.52,
+        "text": "March,",
+        "emphasis": false
+      },
+      {
+        "t": 11.82,
+        "end": 12.34,
+        "text": "strategically",
+        "emphasis": false
+      },
+      {
+        "t": 12.34,
+        "end": 12.96,
+        "text": "after",
+        "emphasis": false
+      },
+      {
+        "t": 12.96,
+        "end": 13.42,
+        "text": "February",
+        "emphasis": false
+      },
+      {
+        "t": 13.42,
+        "end": 13.72,
+        "text": "Next",
+        "emphasis": false
+      },
+      {
+        "t": 13.72,
+        "end": 14.12,
+        "text": "Fest,",
+        "emphasis": false
+      },
+      {
+        "t": 14.32,
+        "end": 14.48,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 14.48,
+        "end": 14.6,
+        "text": "get",
+        "emphasis": false
+      },
+      {
+        "t": 14.6,
+        "end": 14.78,
+        "text": "that",
+        "emphasis": false
+      },
+      {
+        "t": 14.78,
+        "end": 15.18,
+        "text": "sweet,",
+        "emphasis": false
+      },
+      {
+        "t": 15.3,
+        "end": 15.52,
+        "text": "sweet",
+        "emphasis": false
+      },
+      {
+        "t": 15.52,
+        "end": 15.92,
+        "text": "momentum",
+        "emphasis": false
+      },
+      {
+        "t": 15.92,
+        "end": 16.46,
+        "text": "push.",
+        "emphasis": false
+      },
+      {
+        "t": 16.82,
+        "end": 17.1,
+        "text": "Well,",
+        "emphasis": false
+      },
+      {
+        "t": 17.3,
+        "end": 17.6,
+        "text": "that's",
+        "emphasis": false
+      },
+      {
+        "t": 17.6,
+        "end": 18.02,
+        "text": "obviously",
+        "emphasis": false
+      },
+      {
+        "t": 18.02,
+        "end": 18.3,
+        "text": "not",
+        "emphasis": false
+      },
+      {
+        "t": 18.3,
+        "end": 18.42,
+        "text": "the",
+        "emphasis": false
+      },
+      {
+        "t": 18.42,
+        "end": 18.68,
+        "text": "case",
+        "emphasis": false
+      },
+      {
+        "t": 18.68,
+        "end": 18.98,
+        "text": "anymore.",
+        "emphasis": false
+      },
+      {
+        "t": 19.24,
+        "end": 19.38,
+        "text": "So",
+        "emphasis": false
+      },
+      {
+        "t": 19.38,
+        "end": 19.54,
+        "text": "what",
+        "emphasis": false
+      },
+      {
+        "t": 19.54,
+        "end": 19.7,
+        "text": "the",
+        "emphasis": false
+      },
+      {
+        "t": 19.7,
+        "end": 20.06,
+        "text": "f**k",
+        "emphasis": false
+      },
+      {
+        "t": 20.06,
+        "end": 20.18,
+        "text": "should",
+        "emphasis": false
+      },
+      {
+        "t": 20.18,
+        "end": 20.34,
+        "text": "we",
+        "emphasis": false
+      },
+      {
+        "t": 20.34,
+        "end": 20.54,
+        "text": "do?",
+        "emphasis": false
+      },
+      {
+        "t": 20.72,
+        "end": 20.92,
+        "text": "Well,",
+        "emphasis": false
+      },
+      {
+        "t": 21.1,
+        "end": 21.26,
+        "text": "we've",
+        "emphasis": false
+      },
+      {
+        "t": 21.26,
+        "end": 21.54,
+        "text": "decided",
+        "emphasis": false
+      },
+      {
+        "t": 21.54,
+        "end": 21.74,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 21.74,
+        "end": 22.02,
+        "text": "basically",
+        "emphasis": false
+      },
+      {
+        "t": 22.02,
+        "end": 22.3,
+        "text": "say",
+        "emphasis": false
+      },
+      {
+        "t": 22.3,
+        "end": 22.8,
+        "text": "f**k",
+        "emphasis": false
+      },
+      {
+        "t": 22.8,
+        "end": 22.98,
+        "text": "Next",
+        "emphasis": false
+      },
+      {
+        "t": 22.98,
+        "end": 23.3,
+        "text": "Fest",
+        "emphasis": false
+      },
+      {
+        "t": 23.3,
+        "end": 23.62,
+        "text": "and",
+        "emphasis": false
+      },
+      {
+        "t": 23.62,
+        "end": 23.9,
+        "text": "release",
+        "emphasis": false
+      },
+      {
+        "t": 23.9,
+        "end": 24.3,
+        "text": "anyway.",
+        "emphasis": false
+      },
+      {
+        "t": 24.54,
+        "end": 24.66,
+        "text": "And",
+        "emphasis": false
+      },
+      {
+        "t": 24.66,
+        "end": 24.98,
+        "text": "instead,",
+        "emphasis": false
+      },
+      {
+        "t": 25.22,
+        "end": 25.4,
+        "text": "just",
+        "emphasis": false
+      },
+      {
+        "t": 25.4,
+        "end": 25.68,
+        "text": "focus",
+        "emphasis": false
+      },
+      {
+        "t": 25.68,
+        "end": 26.02,
+        "text": "on",
+        "emphasis": false
+      },
+      {
+        "t": 26.02,
+        "end": 26.26,
+        "text": "making",
+        "emphasis": false
+      },
+      {
+        "t": 26.26,
+        "end": 26.42,
+        "text": "a",
+        "emphasis": false
+      },
+      {
+        "t": 26.42,
+        "end": 26.72,
+        "text": "really",
+        "emphasis": false
+      },
+      {
+        "t": 26.72,
+        "end": 27.18,
+        "text": "awesome",
+        "emphasis": false
+      },
+      {
+        "t": 27.18,
+        "end": 27.56,
+        "text": "game.",
+        "emphasis": false
+      },
+      {
+        "t": 27.9,
+        "end": 27.98,
+        "text": "So",
+        "emphasis": false
+      },
+      {
+        "t": 27.98,
+        "end": 28.2,
+        "text": "far,",
+        "emphasis": false
+      },
+      {
+        "t": 28.28,
+        "end": 28.32,
+        "text": "the",
+        "emphasis": false
+      },
+      {
+        "t": 28.32,
+        "end": 28.68,
+        "text": "demo's",
+        "emphasis": false
+      },
+      {
+        "t": 28.68,
+        "end": 28.82,
+        "text": "been",
+        "emphasis": false
+      },
+      {
+        "t": 28.82,
+        "end": 29.0,
+        "text": "out",
+        "emphasis": false
+      },
+      {
+        "t": 29.0,
+        "end": 29.18,
+        "text": "for",
+        "emphasis": false
+      },
+      {
+        "t": 29.18,
+        "end": 29.3,
+        "text": "a",
+        "emphasis": false
+      },
+      {
+        "t": 29.3,
+        "end": 29.42,
+        "text": "few",
+        "emphasis": false
+      },
+      {
+        "t": 29.42,
+        "end": 29.64,
+        "text": "weeks",
+        "emphasis": false
+      },
+      {
+        "t": 29.64,
+        "end": 29.92,
+        "text": "now",
+        "emphasis": false
+      },
+      {
+        "t": 29.92,
+        "end": 30.14,
+        "text": "and",
+        "emphasis": false
+      },
+      {
+        "t": 30.14,
+        "end": 30.42,
+        "text": "people",
+        "emphasis": false
+      },
+      {
+        "t": 30.42,
+        "end": 30.66,
+        "text": "are",
+        "emphasis": false
+      },
+      {
+        "t": 30.66,
+        "end": 30.94,
+        "text": "really",
+        "emphasis": false
+      },
+      {
+        "t": 30.94,
+        "end": 31.28,
+        "text": "liking",
+        "emphasis": false
+      },
+      {
+        "t": 31.28,
+        "end": 31.54,
+        "text": "it.",
+        "emphasis": false
+      },
+      {
+        "t": 31.68,
+        "end": 31.78,
+        "text": "So",
+        "emphasis": false
+      },
+      {
+        "t": 31.78,
+        "end": 31.9,
+        "text": "if",
+        "emphasis": false
+      },
+      {
+        "t": 31.9,
+        "end": 31.98,
+        "text": "you",
+        "emphasis": false
+      },
+      {
+        "t": 31.98,
+        "end": 32.12,
+        "text": "want",
+        "emphasis": false
+      },
+      {
+        "t": 32.12,
+        "end": 32.2,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 32.2,
+        "end": 32.3,
+        "text": "go",
+        "emphasis": false
+      },
+      {
+        "t": 32.3,
+        "end": 32.44,
+        "text": "over",
+        "emphasis": false
+      },
+      {
+        "t": 32.44,
+        "end": 32.56,
+        "text": "to",
+        "emphasis": false
+      },
+      {
+        "t": 32.56,
+        "end": 32.8,
+        "text": "Steam",
+        "emphasis": false
+      },
+      {
+        "t": 32.8,
+        "end": 33.02,
+        "text": "and",
+        "emphasis": false
+      },
+      {
+        "t": 33.02,
+        "end": 33.36,
+        "text": "download",
+        "emphasis": false
+      },
+      {
+        "t": 33.36,
+        "end": 33.58,
+        "text": "and",
+        "emphasis": false
+      },
+      {
+        "t": 33.58,
+        "end": 33.76,
+        "text": "play",
+        "emphasis": false
+      },
+      {
+        "t": 33.76,
+        "end": 33.92,
+        "text": "the",
+        "emphasis": false
+      },
+      {
+        "t": 33.92,
+        "end": 34.2,
+        "text": "demo,",
+        "emphasis": false
+      },
+      {
+        "t": 34.5,
+        "end": 34.68,
+        "text": "maybe",
+        "emphasis": false
+      },
+      {
+        "t": 34.68,
+        "end": 34.9,
+        "text": "give",
+        "emphasis": false
+      },
+      {
+        "t": 34.9,
+        "end": 35.0,
+        "text": "it",
+        "emphasis": false
+      },
+      {
+        "t": 35.0,
+        "end": 35.06,
+        "text": "a",
+        "emphasis": false
+      },
+      {
+        "t": 35.06,
+        "end": 35.24,
+        "text": "wish",
+        "emphasis": false
+      },
+      {
+        "t": 35.24,
+        "end": 35.46,
+        "text": "list,",
+        "emphasis": false
+      },
+      {
+        "t": 35.66,
+        "end": 35.72,
+        "text": "it",
+        "emphasis": false
+      },
+      {
+        "t": 35.72,
+        "end": 35.84,
+        "text": "would",
+        "emphasis": false
+      },
+      {
+        "t": 35.84,
+        "end": 36.26,
+        "text": "really",
+        "emphasis": false
+      },
+      {
+        "t": 36.26,
+        "end": 36.62,
+        "text": "save",
+        "emphasis": false
+      },
+      {
+        "t": 36.62,
+        "end": 36.92,
+        "text": "us.",
+        "emphasis": false
+      },
+      {
+        "t": 37.16,
+        "end": 37.56,
+        "text": "Because...",
+        "emphasis": false
+      }
+    ]
+  }
+}

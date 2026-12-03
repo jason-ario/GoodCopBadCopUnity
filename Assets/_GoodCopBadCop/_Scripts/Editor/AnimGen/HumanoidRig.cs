@@ -179,7 +179,7 @@ namespace GoodCopBadCop.AnimGen
 
         static Transform FindByPath(Transform root, string path) => string.IsNullOrEmpty(path) ? root : root.Find(path);
 
-        static void StripScripts(GameObject go)
+        internal static void StripScripts(GameObject go)
         {
             // Remove in dependency order ([RequireComponent]) so Unity doesn't log "Can't remove X because Y depends on it".
             for (int pass = 0; pass < 8; pass++)

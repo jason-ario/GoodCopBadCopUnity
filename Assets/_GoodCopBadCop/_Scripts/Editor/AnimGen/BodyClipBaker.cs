@@ -37,6 +37,7 @@ namespace GoodCopBadCop.AnimGen
                 { "Right foot", new EffectorStats() }, { "Left foot", new EffectorStats() },
             };
             var pose = new HumanPose();
+            var chestRef = new ChestReference();
             string rigName;
             using (var rig = HumanoidRig.Create(rigPath, HumanoidRig.DefaultBodyModelPath, true))
             {
@@ -45,7 +46,7 @@ namespace GoodCopBadCop.AnimGen
                 {
                     float t = writer.TimeOf(fr);
                     rig.ApplyBase(baseClip, follow ? baseTime + t : baseTime);
-                    PoseFrame(rig, plan, t, stats);
+                    PoseFrame(rig, plan, t, stats, chestRef);
                     rig.PoseHandler.GetHumanPose(ref pose);
                     HumanoidClipWriter.ApplyFingers(plan, t, ref pose);
                     writer.Record(fr, pose);
@@ -79,7 +80,15 @@ namespace GoodCopBadCop.AnimGen
             };
         }
 
-        internal static void PoseFrame(HumanoidRig rig, AnimPlan plan, float t, Dictionary<string, EffectorStats> stats)
+        /// <summary>Chest pose (character space) on the first frame, for handSpace "chestView".</summary>
+        internal sealed class ChestReference
+        {
+            public bool set;
+            public Vector3 pos;
+            public Quaternion rot;
+        }
+
+        internal static void PoseFrame(HumanoidRig rig, AnimPlan plan, float t, Dictionary<string, EffectorStats> stats, ChestReference chestRef = null)
         {
             var tr = plan.tracks;
             bool offset = plan.IsOffsetSpace;
@@ -134,6 +143,22 @@ namespace GoodCopBadCop.AnimGen
                 st.Add(invC * (leg.end.position - o));
             }
 
+            // "chestView": absolute targets authored for the first frame, carried by the chest's motion since then.
+            bool chestView = !offset && plan.HandsChestView && chestRef != null && chest != null;
+            Quaternion cvRot = Quaternion.identity;
+            Vector3 cvRefWorld = Vector3.zero;
+            if (chestView)
+            {
+                if (!chestRef.set)
+                {
+                    chestRef.pos = invC * (chest.position - o);
+                    chestRef.rot = invC * chest.rotation;
+                    chestRef.set = true;
+                }
+                cvRot = chest.rotation * Quaternion.Inverse(c * chestRef.rot);
+                cvRefWorld = o + c * chestRef.pos;
+            }
+
             // Arms: targets ride with the chest by default.
             foreach (var right in new[] { true, false })
             {
@@ -156,6 +181,12 @@ namespace GoodCopBadCop.AnimGen
                     Vector3 target = offset || !hasPos ? basePos + (hasPos && offset ? c * pos : Vector3.zero) : o + c * pos;
                     Quaternion rot = offset || !hasRot ? (hasRot && offset ? c * rq * invC : Quaternion.identity) * baseRot : c * rq;
                     Vector3 pole = hasHint && !offset ? o + c * hint : baseMid + c * (ElbowPole + (hasHint ? hint : Vector3.zero));
+                    if (chestView)
+                    {
+                        if (hasPos) target = chest.position + cvRot * (target - cvRefWorld);
+                        if (hasRot) rot = cvRot * rot;
+                        if (hasHint) pole = chest.position + cvRot * (pole - cvRefWorld);
+                    }
                     if (HumanoidRig.SolveTwoBone(arm, target, pole)) st.clamped++;
                     arm.end.rotation = rot;
                 }

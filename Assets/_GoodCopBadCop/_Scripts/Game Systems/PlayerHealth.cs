@@ -260,7 +260,7 @@ public class PlayerHealth : NetworkBehaviour
         if (_networkIsDead.Value)
             return;
 
-        if (IsInvincible)
+        if (IsInvincible || DebugGodMode.Enabled)
             return;
 
         // Players locked into (or otherwise participating in) a scripted dialogue must be
