@@ -442,6 +442,14 @@ public class DebugConsole : MonoBehaviour
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
                 break;
+            case DebugStartPoint.CustomDay:
+            {
+                int day = DebugStartPointPrefs.Day;
+                DebugDayStartMode mode = DebugStartPointPrefs.DayMode;
+                Debug.Log($"[DebugConsole] Game Start Point — Day {day} ({mode}).");
+                EnsureGameStartedThen(() => StartOnDay(day, mode));
+                break;
+            }
             case DebugStartPoint.None:
             default:
                 break;
@@ -674,24 +682,7 @@ public class DebugConsole : MonoBehaviour
     /// </summary>
     public void StartFreePlay()
     {
-        if (CampaignManager.Instance == null)
-        {
-            Debug.LogWarning("[DebugConsole] StartFreePlay: CampaignManager not available — start the game first.");
-            return;
-        }
-
-        SkipToDay(4);
-        StartCoroutine(StartFreePlayAfterDayLoad());
-    }
-
-    private IEnumerator StartFreePlayAfterDayLoad()
-    {
-        // Let CampaignManager activate Day 4 and apply its normal setup (including power on).
-        yield return null;
-
-        FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
-        ShiftManager.Instance?.TryStartShift();
-        Debug.Log("[DebugConsole] Free Play started — Day 4 shift is running, the tool locker is unlocked, and regular suspects will arrive.");
+        StartFreePlayOnDay(4);
     }
 
     /// <summary>
@@ -700,25 +691,69 @@ public class DebugConsole : MonoBehaviour
     /// </summary>
     public void StartFreePlayDay5()
     {
+        StartFreePlayOnDay(5);
+    }
+
+    /// <summary>
+    /// Generic free play: skips to <paramref name="day"/> in the booth, then (one frame later,
+    /// once the day has activated) unlocks the tool locker and starts the shift so regular
+    /// suspects arrive. Used by the Day 4/Day 5 free-play entries and the "Game Start Point"
+    /// window's Day Start selector.
+    /// </summary>
+    public void StartFreePlayOnDay(int day)
+    {
         if (CampaignManager.Instance == null)
         {
-            Debug.LogWarning("[DebugConsole] StartFreePlayDay5: CampaignManager not available — start the game first.");
+            Debug.LogWarning($"[DebugConsole] StartFreePlayOnDay({day}): CampaignManager not available — start the game first.");
             return;
         }
 
-        SkipToDay(5);
-        StartCoroutine(StartFreePlayDay5AfterDayLoad());
+        SkipToDay(day);
+        StartCoroutine(StartFreePlayAfterDayLoad(day));
     }
 
-    private IEnumerator StartFreePlayDay5AfterDayLoad()
+    private IEnumerator StartFreePlayAfterDayLoad(int day)
     {
-        // Let CampaignManager activate Day 5 and apply its normal setup.
+        // Let CampaignManager activate the day and apply its normal setup (including power on).
         // UnlockTutorialGatedItemsAfterDelay (launched by SkipToDay) also runs this frame.
         yield return null;
 
         FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
         ShiftManager.Instance?.TryStartShift();
-        Debug.Log("[DebugConsole] Free Play Day 5 started — shift is running, tool locker unlocked, stamps interactable.");
+        Debug.Log($"[DebugConsole] Free Play Day {day} started — shift is running, tool locker unlocked, stamps interactable.");
+    }
+
+    /// <summary>
+    /// Generic "start on Day N" used by the "Game Start Point" window's Day Start selector.
+    /// <see cref="DebugDayStartMode.InsideBunker"/> mirrors <see cref="SkipToStartOfDay2"/>
+    /// (natural start-of-day position), <see cref="DebugDayStartMode.BoothReady"/> mirrors
+    /// <see cref="SkipToDay"/>, and <see cref="DebugDayStartMode.ShiftRunning"/> mirrors free play.
+    /// Expects the game to already be started (call via <see cref="EnsureGameStartedThen"/>).
+    /// </summary>
+    public void StartOnDay(int day, DebugDayStartMode mode)
+    {
+        if (CampaignManager.Instance == null)
+        {
+            Debug.LogWarning($"[DebugConsole] StartOnDay({day}): CampaignManager not available — start the game first.");
+            return;
+        }
+
+        switch (mode)
+        {
+            case DebugDayStartMode.BoothReady:
+                SkipToDay(day);
+                break;
+            case DebugDayStartMode.ShiftRunning:
+                StartFreePlayOnDay(day);
+                break;
+            case DebugDayStartMode.InsideBunker:
+            default:
+                CampaignManager.Instance.JumpToDay(day);
+                ShiftManager.Instance.SkipToInsideBunker();
+                if (day != 1)
+                    StartCoroutine(UnlockTutorialGatedItemsAfterDelay());
+                break;
+        }
     }
 
     /// <summary>

@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec4ba6a512adabf4b8a74985cb2f4d14, type: 3}
+  m_Name: Day05CultRecruitment
+  m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
+  isForced: 0
+  nodes:
+  - type: 0
+    npcLine: Peace, inspector. I am Irakli. Forgive the bell. It calls the Unawakened.
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: You call the blast the end. We call it the First Bloom.
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 1
+    npcLine: Out there, people are changing. You check them for it. We give thanks.
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: You worship the sickness?
+      npcResponse: We call it the Awakening. The old shape is finally giving way.
+      npcFollowUp: 
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
+    - playerChoiceText: Where are your respirators?
+      npcResponse: You spend every day protecting the very thing we are waiting to shed.
+      npcFollowUp: 
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
+  - type: 1
+    npcLine: 'Past the north gate, the First Root waits. [[whisper:It speaks to us.]]'
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: What's the First Root?
+      npcResponse: The first of us to bloom. He grew into the earth, and the earth answered.
+      npcFollowUp: 
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
+    - playerChoiceText: Leave my gate. Now.
+      npcResponse: As you wish. We have rung long enough.
+      npcFollowUp: We are not waiting for the future. We are becoming it.
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
+  - type: 0
+    npcLine: Sandro still leaves a lamp on for me. He thinks I work nights.
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []

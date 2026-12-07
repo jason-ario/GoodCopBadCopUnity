@@ -31,6 +31,10 @@ namespace GoodCopBadCop.AnimGen
                     rig.ApplyBase(baseClip, follow ? baseTime + t : baseTime);
                     PoseFrame(rig, plan, t, camOffset, stats);
                     rig.PoseHandler.GetHumanPose(ref pose);
+                    HumanoidClipWriter.ApplyWrists(plan, t, ref pose);
+                    var (wr, wl) = HumanoidClipWriter.ClampWrists(ref pose);
+                    if (wr) stats[true].wristLimited++;
+                    if (wl) stats[false].wristLimited++;
                     HumanoidClipWriter.ApplyFingers(plan, t, ref pose);
                     writer.Record(fr, pose);
                 }
@@ -40,9 +44,11 @@ namespace GoodCopBadCop.AnimGen
             var sb = new StringBuilder();
             sb.AppendLine($"Baked {outputClipPath}: {plan.duration:0.###}s @ {plan.fps}fps, {writer.FrameCount} frames, loop={plan.loop}, base={(baseClip ? baseClip.name : "bind pose")}{(follow ? " (follow)" : "")}");
             foreach (var right in new[] { true, false })
-                sb.AppendLine($"{(right ? "Right" : "Left")} hand view-space path: {stats[right].Range}; reach-clamped frames: {stats[right].clamped}");
+                sb.AppendLine($"{(right ? "Right" : "Left")} hand view-space path: {stats[right].Range}; reach-clamped frames: {stats[right].clamped}; wrist-limited frames: {stats[right].wristLimited}");
             if (stats[true].clamped + stats[false].clamped > 0)
                 sb.AppendLine("WARNING: some hand targets were out of reach (arm fully extended or folded); pull targets closer to the shoulder.");
+            if (stats[true].wristLimited + stats[false].wristLimited > 0)
+                sb.AppendLine("WARNING: some hand rotations bent the wrist past its limit and were pulled in. Reduce the hand rot keys (or use handRotSpace \"forearm\").");
             return sb.ToString().TrimEnd();
         }
 
@@ -89,10 +95,17 @@ namespace GoodCopBadCop.AnimGen
 
                 int ch = right ? 0 : 1;
                 localPos += PlanEval.Noise3(plan.noise, t, posNoise, ch);
-                localRot = Quaternion.Euler(PlanEval.Noise3(plan.noise, t, rotNoise, ch + 2)) * localRot;
+                Quaternion noiseQ = Quaternion.Euler(PlanEval.Noise3(plan.noise, t, rotNoise, ch + 2));
+                localRot = noiseQ * localRot;
+                Quaternion relaxedWrist = HumanoidRig.WristLocal(arm);
 
                 if (HumanoidRig.SolveTwoBone(arm, vPos + vRot * localPos, vPos + vRot * localHint)) stats[right].clamped++;
-                arm.end.rotation = vRot * localRot;
+                // The IK carries the hand with the forearm; only rotate it when the plan asks (see AnimPlan.handRotSpace).
+                if (hasRot && !(offset && plan.HandRotFollowsForearm))
+                    arm.end.rotation = vRot * localRot;
+                else
+                    arm.end.rotation = vRot * (noiseQ * (hasRot ? rotQ : Quaternion.identity)) * invV * arm.end.rotation;
+                if (HumanoidRig.LimitWrist(arm, relaxedWrist, plan.wristLimit)) stats[right].wristLimited++;
                 stats[right].Add(invV * (arm.end.position - vPos));
             }
         }

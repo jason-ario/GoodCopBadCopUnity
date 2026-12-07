@@ -422,6 +422,7 @@ public class Day_02 : DayBase, IDailyTask
 
         // Defer the automatic Day 2 mail delivery — it must not appear until Vlad's tool locker
         // dialogue finishes (see StartMailSortingSequence), not immediately on day change.
+        // Requires DayBase.HasMailDelivery to be enabled on this day's inspector.
         SortMailTask.DeferAutoTriggerForDay = 2;
 
         if (_vladCharacter == null)

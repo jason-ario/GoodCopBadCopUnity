@@ -48,6 +48,10 @@ namespace GoodCopBadCop.AnimGen
                     rig.ApplyBase(baseClip, follow ? baseTime + t : baseTime);
                     PoseFrame(rig, plan, t, stats, chestRef);
                     rig.PoseHandler.GetHumanPose(ref pose);
+                    HumanoidClipWriter.ApplyWrists(plan, t, ref pose);
+                    var (wr, wl) = HumanoidClipWriter.ClampWrists(ref pose);
+                    if (wr) stats["Right hand"].wristLimited++;
+                    if (wl) stats["Left hand"].wristLimited++;
                     HumanoidClipWriter.ApplyFingers(plan, t, ref pose);
                     writer.Record(fr, pose);
                 }
@@ -56,14 +60,19 @@ namespace GoodCopBadCop.AnimGen
 
             var sb = new StringBuilder();
             sb.AppendLine($"Baked {outputClipPath} on {rigName}: {plan.duration:0.###}s @ {plan.fps}fps, {writer.FrameCount} frames, loop={plan.loop}, base={(baseClip ? baseClip.name : "bind pose")}{(follow ? " (follow)" : "")}, plantFeet={plan.plantFeet}, handSpace={plan.handSpace}, rootMotion XZ={rootXZ} yaw={rootYaw}");
-            int clampedTotal = 0;
+            int clampedTotal = 0, wristTotal = 0;
             foreach (var kv in stats)
             {
-                sb.AppendLine($"{kv.Key} character-space path: {kv.Value.Range}; reach-clamped frames: {kv.Value.clamped}");
+                bool isHand = kv.Key.EndsWith("hand");
+                sb.AppendLine($"{kv.Key} character-space path: {kv.Value.Range}; reach-clamped frames: {kv.Value.clamped}" +
+                              (isHand ? $"; wrist-limited frames: {kv.Value.wristLimited}" : ""));
                 clampedTotal += kv.Value.clamped;
+                wristTotal += kv.Value.wristLimited;
             }
             if (clampedTotal > 0)
                 sb.AppendLine("WARNING: some targets were out of reach (limb fully extended or folded). Lower the hips less, or pull hand/foot targets closer.");
+            if (wristTotal > 0)
+                sb.AppendLine("WARNING: some hand rotations bent the wrist past its limit and were pulled in. Reduce the hand rot keys (or use handRotSpace \"forearm\").");
             return sb.ToString().TrimEnd();
         }
 
@@ -177,6 +186,7 @@ namespace GoodCopBadCop.AnimGen
                     Vector3 basePos = ride ? chest.TransformPoint(b.chestPos) : o + c * b.charPos;
                     Quaternion baseRot = ride ? chest.rotation * b.chestRot : c * b.charRot;
                     Vector3 baseMid = ride ? chest.TransformPoint(b.chestMid) : o + c * b.charMid;
+                    Quaternion relaxedWrist = HumanoidRig.WristLocal(arm);
 
                     Vector3 target = offset || !hasPos ? basePos + (hasPos && offset ? c * pos : Vector3.zero) : o + c * pos;
                     Quaternion rot = offset || !hasRot ? (hasRot && offset ? c * rq * invC : Quaternion.identity) * baseRot : c * rq;
@@ -188,7 +198,13 @@ namespace GoodCopBadCop.AnimGen
                         if (hasHint) pole = chest.position + cvRot * (pole - cvRefWorld);
                     }
                     if (HumanoidRig.SolveTwoBone(arm, target, pole)) st.clamped++;
-                    arm.end.rotation = rot;
+
+                    // The IK carries the hand with the forearm (wrist stays as relaxed as the base pose). Only override it
+                    // when the plan rotates the hand: "forearm" = a wrist bend on top of that, otherwise an absolute
+                    // orientation. Either way the wrist is limited so it can't fold back.
+                    if (hasRot)
+                        arm.end.rotation = offset && plan.HandRotFollowsForearm ? c * rq * invC * arm.end.rotation : rot;
+                    if (HumanoidRig.LimitWrist(arm, relaxedWrist, plan.wristLimit)) st.wristLimited++;
                 }
                 st.Add(invC * (arm.end.position - o));
             }

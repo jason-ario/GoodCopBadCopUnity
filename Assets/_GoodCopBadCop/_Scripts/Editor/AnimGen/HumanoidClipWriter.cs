@@ -10,6 +10,8 @@ namespace GoodCopBadCop.AnimGen
     public sealed class EffectorStats
     {
         public int clamped;
+        /// <summary>Frames where the wrist had to be limited (cone limit or muscle range).</summary>
+        public int wristLimited;
         public Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
         public void Add(Vector3 p) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
         public string Range => float.IsInfinity(min.x) ? "untouched" : $"x[{min.x:F3},{max.x:F3}] y[{min.y:F3},{max.y:F3}] z[{min.z:F3},{max.z:F3}]";
@@ -107,16 +109,70 @@ namespace GoodCopBadCop.AnimGen
             {
                 var track = s == 0 ? plan.tracks.rightFingers : plan.tracks.leftFingers;
                 if (PlanEval.TryVec(track, k => k.curl, 5, t, out var curl))
+                {
+                    bool tips = PlanEval.TryVec(track, k => k.curlTips, 5, t, out var curlTips);
                     for (int f = 0; f < 5; f++)
                     for (int seg = 0; seg < 3; seg++)
                     {
                         int mi = _curlIdx[s, f, seg];
-                        if (mi >= 0) pose.muscles[mi] = Mathf.Clamp(1f - 2f * curl[f], -1f, 1f);
+                        float c = tips && seg > 0 ? curlTips[f] : curl[f];
+                        if (mi >= 0) pose.muscles[mi] = Mathf.Clamp(1f - 2f * c, -1f, 1f);
                     }
+                }
                 if (PlanEval.TrySpread(track, t, out var spread))
                     for (int f = 0; f < 5; f++)
                         if (_spreadIdx[s, f] >= 0) pose.muscles[_spreadIdx[s, f]] = Mathf.Clamp(spread, -1f, 1f);
             }
+        }
+
+        static int[] _wristIdx;
+
+        static void EnsureWristTable()
+        {
+            if (_wristIdx != null) return;
+            string[] names =
+            {
+                "Right Hand Down-Up", "Right Hand In-Out", "Right Forearm Twist In-Out",
+                "Left Hand Down-Up", "Left Hand In-Out", "Left Forearm Twist In-Out",
+            };
+            _wristIdx = new int[names.Length];
+            for (int i = 0; i < names.Length; i++) _wristIdx[i] = Array.IndexOf(HumanTrait.MuscleName, names[i]);
+        }
+
+        /// <summary>Adds the plan's wrist tracks ([Hand Down-Up, Hand In-Out, Forearm Twist In-Out] offsets) to the pose.</summary>
+        public static void ApplyWrists(AnimPlan plan, float t, ref HumanPose pose)
+        {
+            EnsureWristTable();
+            for (int s = 0; s < 2; s++)
+            {
+                var track = s == 0 ? plan.tracks.rightWrist : plan.tracks.leftWrist;
+                if (!PlanEval.TryVec(track, k => k.wrist, 3, t, out var w)) continue;
+                for (int a = 0; a < 3; a++)
+                {
+                    int mi = _wristIdx[s * 3 + a];
+                    if (mi >= 0) pose.muscles[mi] += w[a];
+                }
+            }
+        }
+
+        /// <summary>
+        /// Clamps each side's wrist and forearm-twist muscles to the avatar's range (-1..1). An IK hand target can push
+        /// these far past 1 (a folded-back wrist); returns, per side, whether anything was clamped.
+        /// </summary>
+        public static (bool right, bool left) ClampWrists(ref HumanPose pose)
+        {
+            EnsureWristTable();
+            bool r = false, l = false;
+            for (int i = 0; i < _wristIdx.Length; i++)
+            {
+                int mi = _wristIdx[i];
+                if (mi < 0) continue;
+                float v = pose.muscles[mi], c = Mathf.Clamp(v, -1f, 1f);
+                if (Mathf.Approximately(v, c)) continue;
+                pose.muscles[mi] = c;
+                if (i < 3) r = true; else l = true;
+            }
+            return (r, l);
         }
 
         // ---------- recording / writing ----------

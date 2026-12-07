@@ -20,6 +20,10 @@ namespace GoodCopBadCop.EnvironmentSystem
         [Tooltip("The camera to track. Falls back to Camera.main if not assigned.")]
         [SerializeField] private Camera targetCamera;
 
+        [Tooltip("Optional compound shape (Water/Void boxes). When set it replaces this object's BoxCollider " +
+                 "for the inside test, and the Volume is made global with its weight driven by this zone.")]
+        [SerializeField] private WaterVolume waterVolume;
+
         [Header("Splash")]
         [Tooltip("Particle prefab to spawn at the water surface when the player enters or exits the zone.")]
         [SerializeField] private ParticleSystem splashEffectPrefab;
@@ -81,9 +85,14 @@ namespace GoodCopBadCop.EnvironmentSystem
         {
             _volume = GetComponent<Volume>();
             _collider = GetComponent<BoxCollider>();
-            _volume.isGlobal = false;
+            // A compound shape can't be expressed by the Volume's own colliders, so the Volume goes
+            // global and this zone's weight (0 outside, 1 inside) alone decides where it applies.
+            _volume.isGlobal = waterVolume != null;
             _volume.weight = 0f;
         }
+
+        private bool IsInside(Vector3 worldPoint) =>
+            waterVolume != null ? waterVolume.Contains(worldPoint) : _collider.bounds.Contains(worldPoint);
 
         private void Start()
         {
@@ -113,7 +122,7 @@ namespace GoodCopBadCop.EnvironmentSystem
             if (cam == null)
                 return;
 
-            bool inside = _collider.bounds.Contains(cam.transform.position);
+            bool inside = IsInside(cam.transform.position);
 
             // Transition volume weight
             float targetWeight = inside ? 1f : 0f;
@@ -129,7 +138,7 @@ namespace GoodCopBadCop.EnvironmentSystem
             // Broadcast body state change (drives movement + ragdoll)
             if (_playerBodyTransform != null)
             {
-                bool bodyInside = _collider.bounds.Contains(_playerBodyTransform.position);
+                bool bodyInside = IsInside(_playerBodyTransform.position);
                 if (bodyInside != _isPlayerBodyUnderwater)
                 {
                     _isPlayerBodyUnderwater = bodyInside;
@@ -169,7 +178,9 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private void SpawnSplash(Vector3 bodyPosition)
         {
-            float surfaceY = _collider.bounds.max.y;
+            float surfaceY = waterVolume != null
+                ? waterVolume.GetSurfaceY(bodyPosition, _collider.bounds.max.y)
+                : _collider.bounds.max.y;
             Vector3 splashPos = new Vector3(bodyPosition.x, surfaceY, bodyPosition.z);
 
             if (splashEffectPrefab != null)
@@ -232,6 +243,7 @@ namespace GoodCopBadCop.EnvironmentSystem
 #if UNITY_EDITOR
         private void OnDrawGizmosSelected()
         {
+            if (waterVolume != null) return; // the WaterVolumeBox pieces draw their own gizmos
             BoxCollider col = GetComponent<BoxCollider>();
             if (col == null) return;
 

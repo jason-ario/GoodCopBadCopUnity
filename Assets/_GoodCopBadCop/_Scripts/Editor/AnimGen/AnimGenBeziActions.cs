@@ -104,7 +104,7 @@ namespace GoodCopBadCop.AnimGen
             }
         }
 
-        [BeziAction("AnimGen: bake a full-body Humanoid AnimationClip (.anim) from an AnimPlan JSON in character space. Tracks: hips pos+rot, spine/chest/neck/head/rightShoulder/leftShoulder rot, rightHand/leftHand pos+rot (+rightElbow/leftElbow hint), rightFoot/leftFoot pos+rot (+rightKnee/leftKnee hint), rightFingers/leftFingers curl[5]+spread, root pos+rot (root motion). Options: plantFeet (default true), handSpace 'chest'|'character'. Overwrites outputClipPath in place (keeps GUID). Returns a bake report with effector ranges and reach warnings. Empty rigPath uses the PSX cop model.")]
+        [BeziAction("AnimGen: bake a full-body Humanoid AnimationClip (.anim) from an AnimPlan JSON in character space. Tracks: hips pos+rot, spine/chest/neck/head/rightShoulder/leftShoulder rot, rightHand/leftHand pos+rot (+rightElbow/leftElbow hint), rightWrist/leftWrist wrist[3] muscle offsets, rightFoot/leftFoot pos+rot (+rightKnee/leftKnee hint), rightFingers/leftFingers curl[5](+curlTips[5])+spread, root pos+rot (root motion). Options: plantFeet (default true), handSpace 'chest'|'character', handRotSpace 'character'|'forearm', wristLimit degrees. Overwrites outputClipPath in place (keeps GUID). Returns a bake report with effector ranges, reach warnings and wrist-limited frames. Empty rigPath uses the PSX cop model.")]
         public static string AnimGenBakeBodyClip(string planJson, string outputClipPath, string rigPath)
         {
             return BodyClipBaker.Bake(HumanoidClipWriter.Parse(planJson), outputClipPath, rigPath);
@@ -115,6 +115,18 @@ namespace GoodCopBadCop.AnimGen
         {
             var list = string.IsNullOrWhiteSpace(views) ? null : views.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             return AnimPreviewRenderer.RenderBodySheet(clipPath, rigPath, frameCount, tileSize, list);
+        }
+
+        [BeziAction("AnimGen: render a HAND CLOSE-UP contact sheet of a Humanoid clip (full-body or arms rig). The camera follows one hand every frame, framed on the hand plus a little forearm, so wrist bends and finger poses are readable. side 'right'|'left'. views: comma-separated, up to 4 of front, back, side (=outside), inside, threeQuarter, top, bottom, relative to the character's facing (default 'front,side'). times: optional comma-separated seconds (e.g. '0,0.3,0.5'); empty = frameCount evenly spaced frames. Returns the absolute PNG path for logAttachmentFile. frameCount 1-12, tileSize 128-512. Empty rigPath uses the PSX cop model.", IsReadOnly = true)]
+        public static string AnimGenRenderHandPreview(string clipPath, string rigPath, string side, string views, string times, int frameCount, int tileSize)
+        {
+            bool right = !string.Equals(side?.Trim(), "left", StringComparison.OrdinalIgnoreCase);
+            var list = string.IsNullOrWhiteSpace(views) ? null : views.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            float[] t = string.IsNullOrWhiteSpace(times)
+                ? null
+                : times.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                       .Select(s => float.Parse(s.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            return AnimPreviewRenderer.RenderHandSheet(clipPath, rigPath, right, frameCount, tileSize, list, t);
         }
 
         // ---------------- Generic (per-rig, avatar-less playback) ----------------

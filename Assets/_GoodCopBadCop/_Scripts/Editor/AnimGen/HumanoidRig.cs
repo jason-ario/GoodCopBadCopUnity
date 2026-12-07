@@ -281,6 +281,24 @@ namespace GoodCopBadCop.AnimGen
             return clamped;
         }
 
+        /// <summary>Wrist rotation relative to the forearm (the "relaxed" reference for <see cref="LimitWrist"/>).</summary>
+        public static Quaternion WristLocal(LimbChain arm) => Quaternion.Inverse(arm.lower.rotation) * arm.end.rotation;
+
+        /// <summary>
+        /// Keeps the hand within <paramref name="maxDeg"/> of its relaxed orientation relative to the forearm, so a hand target
+        /// can never fold the wrist back. Returns true if the hand had to be pulled in.
+        /// </summary>
+        public static bool LimitWrist(LimbChain arm, Quaternion relaxedLocal, float maxDeg)
+        {
+            if (maxDeg <= 0f || arm?.lower == null || arm.end == null) return false;
+            Quaternion delta = WristLocal(arm) * Quaternion.Inverse(relaxedLocal);
+            delta.ToAngleAxis(out float angle, out _);
+            if (angle > 180f) angle = 360f - angle;
+            if (angle <= maxDeg) return false;
+            arm.end.rotation = arm.lower.rotation * Quaternion.Slerp(Quaternion.identity, delta, maxDeg / angle) * relaxedLocal;
+            return true;
+        }
+
         /// <summary>Rotates a bone by a delta expressed in the given frame's axes (e.g. character space).</summary>
         public static void RotateInFrame(Transform bone, Quaternion frame, Quaternion delta)
         {

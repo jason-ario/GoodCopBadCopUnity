@@ -100,6 +100,13 @@ public abstract class DayBase : MonoBehaviour
              "until every triggered task reports complete. Each entry must implement IDailyTask.")]
     public MonoBehaviour[] PostShiftTasks;
 
+    [Header("Mail Delivery")]
+    [Tooltip("When true, SortMailTask sends the mail shipment (truck, crate, packages and the " +
+             "'Sort the mail' task) when this day starts. Off by default — enable per day. A day " +
+             "can still postpone its delivery to a scripted moment with " +
+             "SortMailTask.DeferAutoTriggerForDay (e.g. Day 2, Day 4).")]
+    public bool HasMailDelivery;
+
     [Header("Door")]
     [Tooltip("Lock the exit door for the entire shift on this day. Use for tutorial days.")]
     public bool LockDoorDuringShift;

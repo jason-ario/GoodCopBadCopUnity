@@ -84,12 +84,29 @@ Shader "GoodCopBadCop/ToxicSludgeWater"
                 float4 screenPos : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 float fogFactor : TEXCOORD2;
+                float3 positionWS : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
             TEXTURE2D(_NoiseTex);
             SAMPLER(sampler_NoiseTex);
+
+            // Void boxes (WaterVolumeBox, mode Void) pushed as globals: world-to-local matrices of unit cubes.
+            // Any surface pixel inside one is discarded, cutting a hole in the water.
+            #define MAX_WATER_VOIDS 16
+            float _WaterVoidCount;
+            float4x4 _WaterVoidWorldToLocal[MAX_WATER_VOIDS];
+
+            void ClipWaterVoids(float3 positionWS)
+            {
+                int count = min((int)_WaterVoidCount, MAX_WATER_VOIDS);
+                for (int i = 0; i < count; i++)
+                {
+                    float3 p = mul(_WaterVoidWorldToLocal[i], float4(positionWS, 1.0)).xyz;
+                    if (all(abs(p) <= 0.5)) discard;
+                }
+            }
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _ShallowColor;
@@ -116,6 +133,7 @@ Shader "GoodCopBadCop/ToxicSludgeWater"
 
                 float3 positionWS = TransformObjectToWorld(IN.positionOS.xyz);
                 OUT.positionCS = TransformWorldToHClip(positionWS);
+                OUT.positionWS = positionWS;
                 OUT.screenPos = ComputeScreenPos(OUT.positionCS);
                 float2 baseUV = lerp(IN.uv, positionWS.xz * _WorldUVScale, _UseWorldUV);
                 OUT.uv = baseUV * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
@@ -127,6 +145,8 @@ Shader "GoodCopBadCop/ToxicSludgeWater"
             {
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
+
+                ClipWaterVoids(IN.positionWS);
 
                 float2 uv1 = IN.uv + _Time.y * _ScrollSpeed.xy;
                 float2 uv2 = IN.uv * _SecondLayerScale + _Time.y * _ScrollSpeed.zw;

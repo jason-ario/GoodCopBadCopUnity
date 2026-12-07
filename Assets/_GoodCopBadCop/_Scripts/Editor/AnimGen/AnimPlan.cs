@@ -37,6 +37,19 @@ namespace GoodCopBadCop.AnimGen
         /// </summary>
         public string handSpace = "chest";
 
+        /// <summary>
+        /// Hand <c>rot</c> keys in offset space: "character" (default) = delta applied to the base pose's hand orientation
+        /// (the hand keeps that orientation however the forearm moves); "forearm" = delta applied on top of a hand that
+        /// follows the forearm (wrist relaxed as in the base pose), so <c>rot</c> reads as a wrist bend. Hands without
+        /// rot keys always follow the forearm.
+        /// </summary>
+        public string handRotSpace = "character";
+
+        /// <summary>Max wrist bend (degrees) away from the base pose's relaxed wrist, relative to the forearm. 0 disables.</summary>
+        public float wristLimit = 80f;
+
+        public bool HandRotFollowsForearm => string.Equals(handRotSpace, "forearm", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>Generic bakes only: free tracks on any bone or bone chain (tentacles, jaw, extra bones, squash/stretch).</summary>
         public List<BoneTrack> bones;
         /// <summary>Generic bakes only: blendshape weight tracks (keys use <see cref="PlanKey.value"/>, 0-100).</summary>
@@ -79,6 +92,8 @@ namespace GoodCopBadCop.AnimGen
     {
         // Shared (POV arms + full body)
         public List<PlanKey> rightHand, leftHand, rightElbow, leftElbow, rightFingers, leftFingers, spine, head;
+        /// <summary>Humanoid bakes: wrist muscle offsets per side (keys use <see cref="PlanKey.wrist"/>), applied after the arm IK.</summary>
+        public List<PlanKey> rightWrist, leftWrist;
         // Full body only
         public List<PlanKey> hips, chest, neck, rightShoulder, leftShoulder, rightFoot, leftFoot, rightKnee, leftKnee, root;
 
@@ -86,6 +101,7 @@ namespace GoodCopBadCop.AnimGen
         {
             yield return rightHand; yield return leftHand; yield return rightElbow; yield return leftElbow;
             yield return rightFingers; yield return leftFingers; yield return spine; yield return head;
+            yield return rightWrist; yield return leftWrist;
             yield return hips; yield return chest; yield return neck; yield return rightShoulder; yield return leftShoulder;
             yield return rightFoot; yield return leftFoot; yield return rightKnee; yield return leftKnee; yield return root;
         }
@@ -100,6 +116,10 @@ namespace GoodCopBadCop.AnimGen
         public float[] hint;
         /// <summary>Per finger [thumb, index, middle, ring, little]: 0 open, 0.5 relaxed, 1 fist.</summary>
         public float[] curl;
+        /// <summary>Optional per finger curl of the two outer joints (same scale as <see cref="curl"/>); when set, curl drives only the knuckle joint (claws, hooks, pointing).</summary>
+        public float[] curlTips;
+        /// <summary>Wrist muscle offsets [Hand Down-Up, Hand In-Out, Forearm Twist In-Out] in avatar muscle units (-1..1, same sign as Unity's Muscles &amp; Settings sliders), added to the IK result and clamped to -1..1. Rotating the wrist never moves the hand's position, so it can't fight the IK.</summary>
+        public float[] wrist;
         public float? spread;
         /// <summary>Generic bone tracks: local scale multiplier, [x,y,z] or [uniform].</summary>
         public float[] scale;

@@ -94,18 +94,37 @@ public class NewspaperContentsController : MonoBehaviour
         // end) so its TMP text is actually renderable while the camera captures it.
         gameObject.SetActive(true);
 
-        Debug.Log("Populating Newspaper Contents");
-        int index = day - 1;
+        int index = Mathf.Max(0, day - 1);
         string date = LocalizedDate.Format(StartDate.AddDays(index), LocalizedDate.Style.Named);
-        Debug.Log(index);
+        if (dateText != null) dateText.text = date;
 
-        NewspaperContentScriptable newspaperContentScriptable = _newspaperContentScriptables[index];
-        dateText.text = date;
+        // This runs inside ShiftManager.OnShiftReady/OnShiftStart: an exception here aborts the
+        // caller's day-start sequence before OnDayStart fires. Days without authored content
+        // reuse the latest authored paper (with today's date) instead of throwing.
+        NewspaperContentScriptable newspaperContentScriptable = ResolveContentForIndex(index);
+        if (newspaperContentScriptable == null)
+        {
+            Debug.LogWarning($"[NewspaperContentsController] No newspaper content authored for day {day} or earlier — leaving the page text unchanged.");
+            return;
+        }
+
         headerText.text = newspaperContentScriptable.headerText;
         subheaderText.text = newspaperContentScriptable.subheaderText;
         descriptionText.text = newspaperContentScriptable.descriptionText;
         footerText.text = newspaperContentScriptable.footerText;
         ApplyImage(newspaperContentScriptable.image);
+    }
+
+    /// <summary>Content for <paramref name="index"/>, or the nearest earlier authored entry; null if none.</summary>
+    private NewspaperContentScriptable ResolveContentForIndex(int index)
+    {
+        if (_newspaperContentScriptables == null || _newspaperContentScriptables.Length == 0) return null;
+
+        for (int i = Mathf.Min(index, _newspaperContentScriptables.Length - 1); i >= 0; i--)
+            if (_newspaperContentScriptables[i] != null)
+                return _newspaperContentScriptables[i];
+
+        return null;
     }
 
     /// <summary>
@@ -142,9 +161,9 @@ public class NewspaperContentsController : MonoBehaviour
     IEnumerator CameraSnapshot()
     {
         yield return new WaitForEndOfFrame();
-        camera.SetActive(true);
+        if (camera != null) camera.SetActive(true);
         yield return new WaitForEndOfFrame();
-        camera.SetActive(false);
+        if (camera != null) camera.SetActive(false);
         gameObject.SetActive(false);
     }
 }

@@ -500,6 +500,27 @@ public class ShiftManager : NetworkBehaviour
     /// such as the fax machine newspaper spawn. Not fired again when the shift button is pressed.
     /// </summary>
     public Action OnDayStart { get; set; }
+
+    /// <summary>
+    /// Invokes each listener of a day-transition delegate in isolation. A plain multicast
+    /// <c>Invoke()</c> stops at the first throwing listener and the exception also aborts the
+    /// calling coroutine — e.g. a missing newspaper entry in an <see cref="OnShiftReady"/>
+    /// listener used to skip every later listener, <see cref="OnDayStart"/> and the fanfare.
+    /// </summary>
+    private static void RaiseIsolated(Action action, string label)
+    {
+        if (action == null) return;
+        foreach (Delegate listener in action.GetInvocationList())
+        {
+            try { ((Action)listener)(); }
+            catch (Exception e)
+            {
+                Debug.LogError($"[ShiftManager] {label} listener {listener.Method.DeclaringType?.Name}.{listener.Method.Name} threw — continuing with the remaining listeners.");
+                Debug.LogException(e);
+            }
+        }
+    }
+
     /// <summary>Fired when the booth door should force-close and lock. Subscribe in DoorController.</summary>
     public Action OnDoorLock { get; set; }
     /// <summary>Fired after the end-of-shift dialogue finishes, signalling the door should unlock.</summary>
@@ -1575,8 +1596,8 @@ public class ShiftManager : NetworkBehaviour
 
         EnablePlayerControl();
         OnDoorUnlock?.Invoke();
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
         PlayShiftStartFanfare();
 
         _transitionRunningLocally = false;
@@ -1683,8 +1704,8 @@ public class ShiftManager : NetworkBehaviour
                 PlayerInstance.Instance.SetIsOutside(false);
             yield return new WaitForEndOfFrame();
             EnablePlayerControl();
-            OnShiftReady?.Invoke();
-            OnDayStart?.Invoke();
+            RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+            RaiseIsolated(OnDayStart, nameof(OnDayStart));
             PlayShiftStartFanfare();
             yield break;
         }
@@ -1712,8 +1733,8 @@ public class ShiftManager : NetworkBehaviour
         EnablePlayerControl();
 
         // On Day 1 there is no prior night phase, so the shift button is immediately ready.
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
     }
 
     private void ResetSuspectsProcessed()
@@ -2219,8 +2240,8 @@ public class ShiftManager : NetworkBehaviour
         UIController.Instance.ShowPlayerUI();
         EnablePlayerControl();
         GameManager.Instance.OnGameStart?.Invoke();
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
         PlayShiftStartFanfare();
     }
 
@@ -2384,7 +2405,7 @@ public class ShiftManager : NetworkBehaviour
         GameManager.Instance.OnGameStart?.Invoke();
         // OnShiftReady still runs at Dusk (calendar date, fax/newspaper contents, gates); the
         // timecard ignores it outside PreShift so clock-in isn't re-armed after the shift.
-        OnShiftReady?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
         if (atDusk)
         {
             OnDuskBegin?.Invoke();
@@ -2401,7 +2422,7 @@ public class ShiftManager : NetworkBehaviour
         }
         else
         {
-            OnDayStart?.Invoke();
+            RaiseIsolated(OnDayStart, nameof(OnDayStart));
             PlayShiftStartFanfare();
         }
 
@@ -2529,8 +2550,8 @@ public class ShiftManager : NetworkBehaviour
         UIController.Instance.ShowPlayerUI();
         EnablePlayerControl();
         GameManager.Instance.OnGameStart?.Invoke();
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
         PlayShiftStartFanfare();
     }
 
@@ -2574,8 +2595,8 @@ public class ShiftManager : NetworkBehaviour
         UIController.Instance.ShowPlayerUI();
         EnablePlayerControl();
         GameManager.Instance.OnGameStart?.Invoke();
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
         PlayShiftStartFanfare();
     }
 
@@ -2690,8 +2711,8 @@ public class ShiftManager : NetworkBehaviour
 
         UIController.Instance.ShowPlayerUI();
         EnablePlayerControl();
-        OnShiftReady?.Invoke();
-        OnDayStart?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
+        RaiseIsolated(OnDayStart, nameof(OnDayStart));
         PlayShiftStartFanfare();
     }
 
@@ -2748,6 +2769,6 @@ public class ShiftManager : NetworkBehaviour
         PlayerPrefs.SetInt("dayNumber", _currentDay);
 
         EnablePlayerControl();
-        OnShiftReady?.Invoke();
+        RaiseIsolated(OnShiftReady, nameof(OnShiftReady));
     }
 }

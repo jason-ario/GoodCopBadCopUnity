@@ -10,8 +10,8 @@ using UnityEngine;
 /// Take Out Trash task so players must bag up every piece of gore. Each gore piece also drops
 /// a purely cosmetic blood decal — mop-able for the visual, but not tracked by any cleanup task.
 ///
-/// The day's mail delivery ("Sort the mail" task) is skipped entirely for Day 3 (see
-/// <see cref="SortMailTask.SkipDeliveryForDay"/>) — no delivery, no crate, no sorting task —
+/// The day's mail delivery ("Sort the mail" task) is off for Day 3
+/// (<see cref="DayBase.HasMailDelivery"/> unchecked) — no delivery, no crate, no sorting task —
 /// since the mechanic is already established on Day 2 and Day 3 is already carrying the
 /// gore/fence cleanup plus its own mutant breach. The daily prohibited-goods roll still
 /// runs as normal; only the delivery/crate/task is suppressed.
@@ -421,12 +421,7 @@ public class Day_03 : DayBase, IDailyTask
             OchoEatingVladCutscene.Instance?.TriggerTask();
         }
 
-        // Skip the Day 3 mail delivery entirely -- no delivery, no crate, no "Sort the Mail"
-        // task. The mechanic is already established on Day 2; Day 3 is already carrying the
-        // gore/blood/fence cleanup plus the finale breach. Must be set here, before
-        // CampaignManager's OnDayChanged fires. The daily prohibited-goods roll in
-        // SortMailTask.OnDayChanged still runs as normal -- only the delivery is suppressed.
-        SortMailTask.SkipDeliveryForDay = 3;
+        // No Day 3 mail delivery: DayBase.HasMailDelivery is left off on this day.
 
         // Post-shift power outage — armed here (rather than at Dusk) so a re-activation (e.g.
         // debug skip) always starts with a clean subscription, matching the pattern above.

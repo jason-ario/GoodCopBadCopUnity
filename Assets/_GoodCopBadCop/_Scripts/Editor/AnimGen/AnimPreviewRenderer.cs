@@ -65,10 +65,64 @@ namespace GoodCopBadCop.AnimGen
                 }, variant);
         }
 
+        /// <summary>
+        /// Hand close-up: per-frame cameras that follow one hand (centred between the wrist and the middle fingertip, framed on
+        /// the hand plus a little forearm). Views are relative to the character's facing. <paramref name="times"/> (seconds)
+        /// overrides evenly spaced frames when given.
+        /// </summary>
+        public static string RenderHandSheet(string clipPath, string rigPath, bool right, int frameCount, int tileSize, string[] views, float[] times)
+        {
+            if (views == null || views.Length == 0) views = new[] { "front", "side" };
+            var dirs = new List<Vector3>();
+            foreach (var v in views)
+            {
+                string key = v.Trim().ToLowerInvariant();
+                float side = right ? 1f : -1f; // "outside" = the hand's side of the body
+                switch (key)
+                {
+                    case "front": dirs.Add(new Vector3(0f, 0.15f, 1f)); break;
+                    case "back": dirs.Add(new Vector3(0f, 0.15f, -1f)); break;
+                    case "side": case "outside": dirs.Add(new Vector3(side, 0.15f, 0f)); break;
+                    case "inside": dirs.Add(new Vector3(-side, 0.15f, 0.2f)); break;
+                    case "threequarter": dirs.Add(new Vector3(0.75f * side, 0.3f, 0.75f)); break;
+                    case "top": dirs.Add(new Vector3(0f, 1f, 0.15f)); break;
+                    case "bottom": dirs.Add(new Vector3(0f, -1f, 0.15f)); break;
+                    default: throw new ArgumentException($"Unknown hand view '{v}'. Use: front, back, side/outside, inside, threeQuarter, top, bottom");
+                }
+            }
+            if (dirs.Count > 4) throw new ArgumentException("At most 4 views.");
+
+            const float fov = 30f;
+            var bone = right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand;
+            var tip = right ? HumanBodyBones.RightMiddleDistal : HumanBodyBones.LeftMiddleDistal;
+            var elbow = right ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm;
+            return Render(clipPath, rigPath, HumanoidRig.DefaultBodyModelPath, false, frameCount, tileSize, dirs.Count, null,
+                (HumanoidRig rig, int view, out Vector3 pos, out Quaternion rot, out float f) =>
+                {
+                    Transform hand = rig.Animator.GetBoneTransform(bone);
+                    Transform fingertip = rig.Animator.GetBoneTransform(tip);
+                    Transform forearm = rig.Animator.GetBoneTransform(elbow);
+                    Vector3 wrist = hand.position;
+                    float forearmLen = forearm != null ? Vector3.Distance(forearm.position, wrist) : 0.25f;
+                    Vector3 tipPos = fingertip != null ? fingertip.position + (fingertip.position - wrist).normalized * forearmLen * 0.12f
+                                                       : wrist + hand.up * forearmLen * 0.5f;
+                    Vector3 center = Vector3.Lerp(wrist, tipPos, 0.35f);
+                    if (forearm != null) center = Vector3.Lerp(center, forearm.position, 0.08f);
+                    float radius = Mathf.Max(Vector3.Distance(wrist, tipPos), forearmLen * 0.45f) * 1.15f;
+
+                    Vector3 dir = (rig.CharacterRoot.rotation * dirs[view]).normalized;
+                    float dist = radius / Mathf.Sin(fov * 0.5f * Mathf.Deg2Rad);
+                    pos = center + dir * dist;
+                    rot = Quaternion.LookRotation(center - pos, Mathf.Abs(dirs[view].normalized.y) > 0.9f ? rig.CharacterRoot.forward : Vector3.up);
+                    f = fov;
+                }, null, times);
+        }
+
         static string Render(string clipPath, string rigPath, string fallbackRig, bool requireLegs, int frameCount, int tileSize,
-            int rows, Action<HumanoidRig, Bounds> onBounds, CameraForFrame cameraFor, string variant = null)
+            int rows, Action<HumanoidRig, Bounds> onBounds, CameraForFrame cameraFor, string variant = null, float[] explicitTimes = null)
         {
             var clip = HumanoidClipWriter.LoadClip(clipPath) ?? throw new ArgumentException("clipPath is required.");
+            if (explicitTimes != null && explicitTimes.Length > 0) frameCount = explicitTimes.Length;
             frameCount = Mathf.Clamp(frameCount <= 0 ? 6 : frameCount, 1, 12);
             tileSize = Mathf.Clamp(tileSize <= 0 ? 256 : tileSize, 128, 512);
 
@@ -92,7 +146,9 @@ namespace GoodCopBadCop.AnimGen
 
                 var times = new float[frameCount];
                 for (int i = 0; i < frameCount; i++)
-                    times[i] = frameCount == 1 ? 0f : Mathf.Min(clip.length * i / (frameCount - 1), clip.length - 1e-4f);
+                    times[i] = explicitTimes != null && explicitTimes.Length > 0
+                        ? Mathf.Clamp(explicitTimes[i], 0f, clip.length - 1e-4f)
+                        : frameCount == 1 ? 0f : Mathf.Min(clip.length * i / (frameCount - 1), clip.length - 1e-4f);
 
                 if (onBounds != null)
                 {
@@ -133,7 +189,7 @@ namespace GoodCopBadCop.AnimGen
 
                 try
                 {
-                    var scaleFix = new Dictionary<SkinnedMeshRenderer, float>();
+                    var scaleFix = new Dictionary<SkinnedMeshRenderer, Vector3>();
                     for (int i = 0; i < frameCount; i++)
                     {
                         rig.ApplyBase(clip, times[i]);
@@ -259,7 +315,7 @@ namespace GoodCopBadCop.AnimGen
                 Action<PreviewRenderUtility> drawGround = groundMat != null ? p => p.DrawMesh(ground, Matrix4x4.identity, groundMat, 0) : (Action<PreviewRenderUtility>)null;
                 try
                 {
-                    var scaleFix = new Dictionary<SkinnedMeshRenderer, float>();
+                    var scaleFix = new Dictionary<SkinnedMeshRenderer, Vector3>();
                     for (int i = 0; i < frameCount; i++)
                     {
                         rig.ApplyBase(clip, times[i]);
@@ -327,19 +383,15 @@ namespace GoodCopBadCop.AnimGen
         /// Meshes on heavily scaled transforms (e.g. Blender exports at x100) can bake without that scale. Compares the baked
         /// size with the bind mesh size times the transform scale and returns the power-of-ten correction (1 when consistent).
         /// </summary>
-        static float BakeScaleFix(SkinnedMeshRenderer smr, Mesh baked)
-        {
-            Vector3 ls = smr.transform.lossyScale;
-            float expected = smr.sharedMesh.bounds.size.magnitude * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z));
-            float got = baked.bounds.size.magnitude;
-            if (expected <= 1e-6f || got <= 1e-6f) return 1f;
-            float exp10 = Mathf.Round(Mathf.Log10(expected / got));
-            return Mathf.Abs(exp10) >= 1f ? Mathf.Pow(10f, exp10) : 1f;
-        }
+        /// <summary>
+        /// Draw scale for a mesh baked with <c>useScale: true</c>: that bake compensates for the renderer's Transform scale,
+        /// so the draw matrix has to put it back (this also covers 0.01-scaled FBX imports).
+        /// </summary>
+        static Vector3 BakeScaleFix(SkinnedMeshRenderer smr, Mesh baked) => smr.transform.lossyScale;
 
         static void RenderTile(PreviewRenderUtility pru, Texture2D sheet, RenderTexture rt, int tile, int col, int row,
             Vector3 pos, Quaternion rot, float fov, List<(SkinnedMeshRenderer smr, Mesh baked, Material[] mats)> skinned,
-            Dictionary<SkinnedMeshRenderer, float> scaleFix, Action<PreviewRenderUtility> extraDraw = null)
+            Dictionary<SkinnedMeshRenderer, Vector3> scaleFix, Action<PreviewRenderUtility> extraDraw = null)
         {
             pru.BeginStaticPreview(new Rect(0, 0, tile, tile));
             pru.cameraFieldOfView = fov;
@@ -348,8 +400,8 @@ namespace GoodCopBadCop.AnimGen
             extraDraw?.Invoke(pru);
             foreach (var (smr, baked, mats) in skinned)
             {
-                float k = scaleFix != null && scaleFix.TryGetValue(smr, out float f) ? f : 1f;
-                var m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one * k);
+                Vector3 k = scaleFix != null && scaleFix.TryGetValue(smr, out Vector3 f) ? f : Vector3.one;
+                var m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, k);
                 for (int s = 0; s < baked.subMeshCount && s < mats.Length; s++)
                     if (mats[s] != null) pru.DrawMesh(baked, m, mats[s], s);
             }

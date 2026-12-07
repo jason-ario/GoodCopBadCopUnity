@@ -30,6 +30,19 @@ public enum DebugStartPoint
     EndOfDemo,
     // Appended (not inserted) so EditorPrefs names stay valid; order here doesn't affect the window.
     Day5DuskInBooth,
+    /// <summary>Generic "start on Day N" — day and mode come from <c>DebugStartPointPrefs.Day</c>/<c>DayMode</c>.</summary>
+    CustomDay,
+}
+
+/// <summary>Where the player lands when <see cref="DebugStartPoint.CustomDay"/> is selected.</summary>
+public enum DebugDayStartMode
+{
+    /// <summary>Natural start of the day: inside the bunker, door closed (JumpToDay + SkipToInsideBunker).</summary>
+    InsideBunker,
+    /// <summary>In the booth with the shift switch primed, shift not yet started (DebugConsole.SkipToDay).</summary>
+    BoothReady,
+    /// <summary>In the booth with the shift already running and the tool locker unlocked (free play).</summary>
+    ShiftRunning,
 }
 
 #if UNITY_EDITOR
@@ -50,6 +63,27 @@ public static class DebugStartPointPrefs
             return Enum.TryParse(raw, out DebugStartPoint result) ? result : DebugStartPoint.None;
         }
         set => EditorPrefs.SetString(PrefKey, value.ToString());
+    }
+
+    public const string DayPrefKey = "GCBC_DebugStartDay";
+    public const string DayModePrefKey = "GCBC_DebugStartDayMode";
+
+    /// <summary>Day number used by <see cref="DebugStartPoint.CustomDay"/>.</summary>
+    public static int Day
+    {
+        get => Math.Max(1, EditorPrefs.GetInt(DayPrefKey, 1));
+        set => EditorPrefs.SetInt(DayPrefKey, Math.Max(1, value));
+    }
+
+    /// <summary>Landing mode used by <see cref="DebugStartPoint.CustomDay"/>.</summary>
+    public static DebugDayStartMode DayMode
+    {
+        get
+        {
+            var raw = EditorPrefs.GetString(DayModePrefKey, DebugDayStartMode.InsideBunker.ToString());
+            return Enum.TryParse(raw, out DebugDayStartMode result) ? result : DebugDayStartMode.InsideBunker;
+        }
+        set => EditorPrefs.SetString(DayModePrefKey, value.ToString());
     }
 }
 #endif

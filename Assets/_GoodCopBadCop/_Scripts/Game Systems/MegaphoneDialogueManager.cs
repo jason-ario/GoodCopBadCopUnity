@@ -46,6 +46,26 @@ public class MegaphoneDialogueManager : NetworkBehaviour
              "default AudioClips above if left empty.")]
     [SerializeField] private AudioClip[] _alternateVoiceClips;
 
+    /// <summary>
+    /// An additional physical speaker the megaphone voice can be routed through (e.g. the bunker
+    /// speaker), selected at runtime with <see cref="SetSpeakerRouteSynced"/>.
+    /// </summary>
+    [System.Serializable]
+    public class SpeakerRoute
+    {
+        [Tooltip("Key passed to SetSpeakerRouteSynced (case-sensitive), e.g. \"Bunker\".")]
+        public string key;
+        [Tooltip("AudioSource the voice plays from while this route is active.")]
+        public AudioSource audioSource;
+        [Tooltip("Optional speaker Animator whose 'Speaking' bool is driven while this route is active.")]
+        public Animator speakerAnimator;
+    }
+
+    [Header("Alternate Speakers")]
+    [Tooltip("Other speakers the megaphone voice can be routed through (e.g. the bunker speaker). " +
+             "Select one with SetSpeakerRouteSynced(key); ClearSpeakerRouteSynced returns to the default speaker above.")]
+    [SerializeField] private SpeakerRoute[] _alternateSpeakers;
+
     [Header("Settings")]
     [Tooltip("When true, all dialogue output is suppressed.")]
     public bool disabled = true;
@@ -53,6 +73,32 @@ public class MegaphoneDialogueManager : NetworkBehaviour
     private static readonly int SpeakingParam = Animator.StringToHash("Speaking");
 
     private bool _isSpeaking;
+
+    /// <summary>Index into <see cref="_alternateSpeakers"/>, or -1 for the default speaker. Every peer.</summary>
+    private int _activeRouteIndex = -1;
+
+    private SpeakerRoute ActiveRoute =>
+        _alternateSpeakers != null && _activeRouteIndex >= 0 && _activeRouteIndex < _alternateSpeakers.Length
+            ? _alternateSpeakers[_activeRouteIndex]
+            : null;
+
+    private AudioSource ActiveAudioSource
+    {
+        get
+        {
+            SpeakerRoute route = ActiveRoute;
+            return route != null && route.audioSource != null ? route.audioSource : _audioSource;
+        }
+    }
+
+    private Animator ActiveSpeakerAnimator
+    {
+        get
+        {
+            SpeakerRoute route = ActiveRoute;
+            return route != null ? route.speakerAnimator : _speakerAnimator;
+        }
+    }
 
     /// <summary>
     /// Authoritative speaking state replicated to all clients so server-side tutorial
@@ -462,7 +508,53 @@ public class MegaphoneDialogueManager : NetworkBehaviour
     /// The AudioSource used for megaphone speech playback.
     /// Exposed so <see cref="ScriptedDialogueRunner"/> can play audio on the correct source.
     /// </summary>
-    public AudioSource MegaphoneAudioSource => _audioSource;
+    public AudioSource MegaphoneAudioSource => ActiveAudioSource;
+
+    /// <summary>
+    /// Server-only: routes megaphone speech (audio + speaker animation) through the alternate
+    /// speaker whose <see cref="SpeakerRoute.key"/> matches, on every client. Unknown keys fall
+    /// back to the default speaker. Call <see cref="ClearSpeakerRouteSynced"/> when done.
+    /// </summary>
+    public void SetSpeakerRouteSynced(string key)
+    {
+        if (!IsServer) return;
+
+        int index = -1;
+        if (_alternateSpeakers != null && !string.IsNullOrEmpty(key))
+            for (int i = 0; i < _alternateSpeakers.Length; i++)
+                if (_alternateSpeakers[i] != null && _alternateSpeakers[i].key == key) { index = i; break; }
+
+        if (index < 0 && !string.IsNullOrEmpty(key))
+            Debug.LogWarning($"[MegaphoneDialogueManager] No alternate speaker with key '{key}' — using the default speaker.");
+
+        ApplySpeakerRoute(index);
+        SetSpeakerRouteClientRpc(index);
+    }
+
+    /// <summary>Server-only: returns megaphone speech to the default speaker on every client.</summary>
+    public void ClearSpeakerRouteSynced()
+    {
+        if (!IsServer) return;
+        ApplySpeakerRoute(-1);
+        SetSpeakerRouteClientRpc(-1);
+    }
+
+    [ClientRpc]
+    private void SetSpeakerRouteClientRpc(int index)
+    {
+        if (IsServer) return;
+        ApplySpeakerRoute(index);
+    }
+
+    private void ApplySpeakerRoute(int index)
+    {
+        if (index == _activeRouteIndex) return;
+
+        Animator previous = ActiveSpeakerAnimator;
+        if (previous != null) previous.SetBool(SpeakingParam, false);
+
+        _activeRouteIndex = index;
+    }
 
     /// <summary>
     /// Server-only: marks the named <see cref="ShopItem"/> as available on every client and
@@ -546,18 +638,20 @@ public class MegaphoneDialogueManager : NetworkBehaviour
         if (IsServer)
             _isSpeakingNetwork.Value = false;
 
-        if (_speakerAnimator != null)
-            _speakerAnimator.SetBool(SpeakingParam, false);
+        Animator speaker = ActiveSpeakerAnimator;
+        if (speaker != null)
+            speaker.SetBool(SpeakingParam, false);
     }
 
     /// <summary>
-    /// Sets the speaker animator's Speaking bool directly.
+    /// Sets the active speaker animator's Speaking bool directly.
     /// Called by ScriptedDialogueRunner on all clients when a megaphone line starts or ends.
     /// </summary>
     public void SetSpeakerSpeaking(bool speaking)
     {
-        if (_speakerAnimator != null)
-            _speakerAnimator.SetBool(SpeakingParam, speaking);
+        Animator speaker = ActiveSpeakerAnimator;
+        if (speaker != null)
+            speaker.SetBool(SpeakingParam, speaking);
     }
 
     // ---------------------------------------------------------------------------
@@ -570,8 +664,7 @@ public class MegaphoneDialogueManager : NetworkBehaviour
 
         yield return new WaitForSeconds(0.4f);
 
-        if (_speakerAnimator != null)
-            _speakerAnimator.SetBool(SpeakingParam, true);
+        SetSpeakerSpeaking(true);
 
         // Standard dialogue subtitle: same visual style as character dialogue, but shown with
         // waitForInput: false so it cannot be advanced/skipped by player input and instead
@@ -583,13 +676,12 @@ public class MegaphoneDialogueManager : NetworkBehaviour
         // StopDialogueAudio on all clients) cannot cancel this bark mid-speech and
         // leave _isSpeaking stuck true.
         AudioClip[] clips = useAlternateVoice ? AlternateVoiceClips : _audioClips;
-        DialogueManager.Instance.PlayMegaphoneAudio(text, clips, _audioSource, OnSpeakingFinished);
+        DialogueManager.Instance.PlayMegaphoneAudio(text, clips, ActiveAudioSource, OnSpeakingFinished);
     }
 
     private void OnSpeakingFinished()
     {
-        if (_speakerAnimator != null)
-            _speakerAnimator.SetBool(SpeakingParam, false);
+        SetSpeakerSpeaking(false);
 
         _isSpeaking = false;
 
