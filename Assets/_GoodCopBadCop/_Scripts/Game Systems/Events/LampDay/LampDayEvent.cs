@@ -25,9 +25,9 @@ using UnityEngine.Splines;
 /// line, then the march starts.</item>
 /// <item><b>Marching</b>: the crowd walks the spline as a loose flock — each villager trails a
 /// moving lead point on its own NavMeshAgent with a random lane, pace, start delay and slow wander.
-/// Mutant waves spawn beside the
-/// path at set progress points and go for the nearest villager or player. The crowd halts while
-/// attackers are close. Villagers die only from mutant hits.</item>
+/// Single mutants come out of the woods beside the path, one at a time, roughly evenly spaced
+/// over the route, and charge the crowd. The crowd halts until each one is killed.
+/// Villagers die only from mutant hits.</item>
 /// <item><b>Arrived</b>: each survivor walks to a final standing position around the bonfire and
 /// <see cref="OnProcessionArrivedServer"/> fires (hook for the next part of the event).</item>
 /// </list>
@@ -48,14 +48,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         // Appended (not inserted) so existing values keep their numbers.
         FetchKey,   // after HQ's call: take the gate key from the postbox
         UnlockGate, // key in hand: use it on the padlocked gate
-    }
-
-    [Serializable]
-    public class MutantWave
-    {
-        [Tooltip("March progress (0 = start of the spline, 1 = bonfire) at which this wave spawns.")]
-        [Range(0f, 1f)] public float triggerProgress = 0.3f;
-        [Min(1)] public int count = 2;
     }
 
     public static LampDayEvent Instance { get; private set; }
@@ -135,19 +127,33 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     [Header("Mutant Attacks")]
     [SerializeField] private GameObject[] _mutantPrefabs;
-    [SerializeField] private MutantWave[] _mutantWaves =
-    {
-        new MutantWave { triggerProgress = 0.25f, count = 2 },
-        new MutantWave { triggerProgress = 0.55f, count = 3 },
-        new MutantWave { triggerProgress = 0.8f,  count = 2 },
-    };
-    [Tooltip("Spawn this far (m) ahead of the leader along the path...")]
-    [SerializeField] private float _spawnAheadDistance = 18f;
-    [Tooltip("...and this far (m) off to one side of it.")]
-    [SerializeField] private float _spawnSideDistance = 14f;
-    [SerializeField] private float _spawnStaggerSeconds = 0.6f;
+    [Tooltip("How many single mutants attack over the whole march. Each spawns alone, roughly evenly " +
+             "spaced along the route (see the progress range and jitter below).")]
+    [SerializeField, Min(0)] private int _mutantSpawnCount = 6;
+    [Tooltip("March progress (0 = start of the path, 1 = bonfire) of the first and last spawn. Spawns are " +
+             "spread evenly between them.")]
+    [SerializeField] private Vector2 _mutantSpawnProgressRange = new Vector2(0.08f, 0.88f);
+    [Tooltip("Random shift of each spawn point, as a fraction of the even spacing (0 = perfectly even, " +
+             "0.4 = up to 40% of a gap earlier/later).")]
+    [SerializeField, Range(0f, 0.45f)] private float _mutantSpawnJitter = 0.3f;
+    [Tooltip("Spawn this far (m) ahead of the leader along the path, so the mutant comes at the crowd " +
+             "from the front-side rather than from behind.")]
+    [SerializeField] private float _spawnAheadDistance = 14f;
+    [Tooltip("Min/max sideways distance (m) from the path, into the woods.")]
+    [SerializeField] private Vector2 _spawnSideDistanceRange = new Vector2(18f, 28f);
+    [Tooltip("A spawn point must be at least this far (m) from every point of the route, so mutants " +
+             "never appear on the trail itself where it curves back.")]
+    [SerializeField] private float _minSpawnDistanceFromRoute = 12f;
+    [Tooltip("Random positions tried per spawn before the mutant is skipped.")]
+    [SerializeField, Min(1)] private int _spawnPlacementAttempts = 24;
+    [Tooltip("When on, the crowd stays put until every attacking mutant is dead. When off, it only " +
+             "halts while one is within Halt Radius.")]
+    [SerializeField] private bool _haltUntilMutantsDead = true;
     [Tooltip("The crowd stops walking while any attacking mutant is within this radius of it.")]
     [SerializeField] private float _haltRadius = 22f;
+    [Tooltip("Safety net against softlocks: a mutant that has been alive this long (s) and is still " +
+             "outside Halt Radius (e.g. stuck on terrain) is despawned so the march can continue.")]
+    [SerializeField] private float _mutantGiveUpSeconds = 60f;
 
     [Header("HQ Call")]
     [SerializeField] private float _callDelaySeconds = 4f;
@@ -202,7 +208,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     private readonly List<LampDayVillager> _villagers = new List<LampDayVillager>();
     private readonly List<MutantEnemy> _escortMutants = new List<MutantEnemy>();
     private readonly Dictionary<MutantEnemy, Action> _mutantHandlers = new Dictionary<MutantEnemy, Action>();
-    private int _nextWave;
+    private readonly List<float> _mutantSpawnSchedule = new List<float>();
+    private readonly Dictionary<MutantEnemy, float> _mutantSpawnTimes = new Dictionary<MutantEnemy, float>();
+    private int _nextMutantSpawn;
     private float _leaderDistance;
     private float _marchStartTime;
     private bool _startDialogueRunning;
@@ -338,6 +346,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             if (no != null && no.IsSpawned) no.Despawn(true);
         }
         _escortMutants.Clear();
+        _mutantSpawnTimes.Clear();
+        _mutantSpawnSchedule.Clear();
 
         foreach (LampDayVillager v in _villagers)
         {
@@ -356,7 +366,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         _aliveCount.Value = 0;
         _totalCount.Value = 0;
         _mutantsRemaining.Value = 0;
-        _nextWave = 0;
+        _nextMutantSpawn = 0;
         _leaderDistance = 0f;
         _startDialogueRunning = false;
         _phase.Value = LampDayPhase.Idle;
@@ -712,7 +722,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     private void StartMarchServer()
     {
         if (_phase.Value != LampDayPhase.Gathering) return;
-        _nextWave = 0;
+        BuildMutantSpawnSchedule();
         _marchStartTime = Time.time;
         foreach (LampDayVillager v in _villagers)
         {
@@ -732,7 +742,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     private void TickMarchServer(float dt)
     {
-        bool halted = AnyEscortMutantNear();
+        bool halted = MutantsBlockMarchServer();
         float now = Time.time;
 
         // Per-villager flock steering. Also measures how far the crowd lags behind its slots.
@@ -782,11 +792,12 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             _leaderDistance = Mathf.Min(_leaderDistance + _marchSpeed * pace * dt, _pathLength);
 
         float progress = _pathLength > 0.01f ? _leaderDistance / _pathLength : 1f;
-        while (_mutantWaves != null && _nextWave < _mutantWaves.Length &&
-               progress >= _mutantWaves[_nextWave].triggerProgress)
+        // One mutant at a time: the next scheduled spawn waits until the previous one is dead.
+        if (_nextMutantSpawn < _mutantSpawnSchedule.Count && _escortMutants.Count == 0 &&
+            progress >= _mutantSpawnSchedule[_nextMutantSpawn])
         {
-            StartCoroutine(SpawnWaveServer(_mutantWaves[_nextWave].count));
-            _nextWave++;
+            _nextMutantSpawn++;
+            SpawnRouteMutantServer();
         }
 
         if (!halted && _leaderDistance >= _pathLength - 0.01f)
@@ -826,18 +837,50 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         }
     }
 
-    private bool AnyEscortMutantNear()
+    /// <summary>
+    /// Server. True while attacking mutants should hold the crowd in place. With
+    /// <see cref="_haltUntilMutantsDead"/> any living escort mutant blocks the march (players must
+    /// kill it). A mutant that stays out of <see cref="_haltRadius"/> for longer than
+    /// <see cref="_mutantGiveUpSeconds"/> is assumed stuck and despawned, so the march can't softlock.
+    /// </summary>
+    private bool MutantsBlockMarchServer()
     {
-        if (_escortMutants.Count == 0) return false;
+        _escortMutants.RemoveAll(m => m == null || m.IsDead);
+        if (_escortMutants.Count == 0)
+        {
+            if (_mutantsRemaining.Value != 0) _mutantsRemaining.Value = 0;
+            return false;
+        }
 
         LampDayVillager lead = FirstAliveVillager();
         Vector3 centre = lead != null ? lead.transform.position : SampleAtDistance(_leaderDistance, out _);
         float r2 = _haltRadius * _haltRadius;
+        bool anyNear = false;
+        MutantEnemy stuck = null;
 
         foreach (MutantEnemy m in _escortMutants)
-            if (m != null && !m.IsDead && (m.transform.position - centre).sqrMagnitude <= r2)
-                return true;
-        return false;
+        {
+            if ((m.transform.position - centre).sqrMagnitude <= r2)
+            {
+                anyNear = true;
+                continue;
+            }
+
+            if (_mutantGiveUpSeconds > 0f && _mutantSpawnTimes.TryGetValue(m, out float spawnedAt) &&
+                Time.time - spawnedAt > _mutantGiveUpSeconds)
+                stuck = m;
+        }
+
+        if (stuck != null)
+        {
+            Debug.LogWarning($"[LampDayEvent] Procession mutant '{stuck.name}' never reached the crowd in " +
+                             $"{_mutantGiveUpSeconds:0}s — despawning it so the march can continue.", stuck);
+            NetworkObject no = stuck.GetComponent<NetworkObject>();
+            OnEscortMutantRemoved(stuck);
+            if (no != null && no.IsSpawned) no.Despawn(true);
+        }
+
+        return _haltUntilMutantsDead ? _escortMutants.Count > 0 : anyNear;
     }
 
     private void ArriveServer()
@@ -930,69 +973,164 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     // Server: mutants
     // =========================================================================
 
-    private IEnumerator SpawnWaveServer(int count)
+    /// <summary>
+    /// Server. Rolls this march's spawn points: <see cref="_mutantSpawnCount"/> progress values spread
+    /// evenly across <see cref="_mutantSpawnProgressRange"/>, each nudged by up to
+    /// <see cref="_mutantSpawnJitter"/> of the gap so no two runs feel the same.
+    /// </summary>
+    private void BuildMutantSpawnSchedule()
+    {
+        _mutantSpawnSchedule.Clear();
+        _nextMutantSpawn = 0;
+        int n = Mathf.Max(0, _mutantSpawnCount);
+        if (n == 0) return;
+
+        float a = Mathf.Clamp01(Mathf.Min(_mutantSpawnProgressRange.x, _mutantSpawnProgressRange.y));
+        float b = Mathf.Clamp01(Mathf.Max(_mutantSpawnProgressRange.x, _mutantSpawnProgressRange.y));
+        float gap = n > 1 ? (b - a) / (n - 1) : 0f;
+
+        for (int i = 0; i < n; i++)
+        {
+            float p = n > 1 ? a + gap * i : (a + b) * 0.5f;
+            p += UnityEngine.Random.Range(-1f, 1f) * _mutantSpawnJitter * gap;
+            _mutantSpawnSchedule.Add(Mathf.Clamp01(p));
+        }
+        _mutantSpawnSchedule.Sort();
+    }
+
+    /// <summary>
+    /// Server. Spawns ONE mutant in the woods beside the route, a little ahead of the crowd. The
+    /// spot is <see cref="_spawnSideDistanceRange"/> metres to a random side of the path, at least
+    /// <see cref="_minSpawnDistanceFromRoute"/> from every point of the route, on the NavMesh, and
+    /// with a complete NavMesh path to the crowd (no unreachable hill islands). The mutant charges
+    /// the lead villager.
+    /// </summary>
+    private void SpawnRouteMutantServer()
     {
         if (_mutantPrefabs == null || _mutantPrefabs.Length == 0)
         {
-            Debug.LogWarning("[LampDayEvent] No mutant prefabs assigned — skipping a procession attack wave.", this);
-            yield break;
+            Debug.LogWarning("[LampDayEvent] No mutant prefabs assigned — skipping a procession mutant.", this);
+            return;
         }
 
-        float d = Mathf.Min(_leaderDistance + _spawnAheadDistance, _pathLength);
-        Vector3 basePos = SampleAtDistance(d, out Vector3 tangent);
-        Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
-        float side = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+        GameObject prefab = _mutantPrefabs[UnityEngine.Random.Range(0, _mutantPrefabs.Length)];
+        if (prefab == null) return;
 
-        for (int i = 0; i < count; i++)
+        if (!TryFindRouteMutantSpawn(prefab, out Vector3 spawnPos, out Vector3 crowdPos))
         {
-            if (_phase.Value != LampDayPhase.Marching) yield break;
-
-            GameObject prefab = _mutantPrefabs[UnityEngine.Random.Range(0, _mutantPrefabs.Length)];
-            if (prefab == null) continue;
-
-            Vector3 candidate = GroundPoint(basePos + right * side * _spawnSideDistance
-                              + new Vector3(UnityEngine.Random.Range(-3f, 3f), 0f, UnityEngine.Random.Range(-3f, 3f)));
-            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 10f, NavMesh.AllAreas))
-            {
-                Debug.LogWarning($"[LampDayEvent] No NavMesh near {candidate} for a procession mutant — skipped.", this);
-                continue;
-            }
-
-            Vector3 toCrowd = basePos - hit.position;
-            toCrowd.y = 0f;
-            Quaternion rot = toCrowd.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toCrowd.normalized) : Quaternion.identity;
-
-            GameObject instance = Instantiate(prefab, hit.position, rot);
-            NetworkObject netObj = instance.GetComponent<NetworkObject>();
-            MutantEnemy enemy = instance.GetComponent<MutantEnemy>();
-            if (netObj == null || enemy == null)
-            {
-                Debug.LogError($"[LampDayEvent] Mutant prefab '{prefab.name}' needs NetworkObject + MutantEnemy.", this);
-                Destroy(instance);
-                continue;
-            }
-
-            LampDayVillager lead = FirstAliveVillager();
-            if (lead != null)
-            {
-                enemy.SetAggroTarget(lead.transform);
-                enemy.SetForceAggro(true);
-            }
-            enemy.SetBreachChargeMode(true);
-
-            netObj.Spawn(true);
-
-            MutantEnemy captured = enemy;
-            Action handler = null;
-            handler = () => OnEscortMutantRemoved(captured);
-            enemy.OnRemovedFromPlay += handler;
-            _mutantHandlers[enemy] = handler;
-            _escortMutants.Add(enemy);
-            _mutantsRemaining.Value = _escortMutants.Count;
-
-            if (i < count - 1)
-                yield return new WaitForSeconds(_spawnStaggerSeconds);
+            Debug.LogWarning("[LampDayEvent] No valid off-route NavMesh spot found for a procession mutant — skipped.", this);
+            return;
         }
+
+        Vector3 toCrowd = crowdPos - spawnPos;
+        toCrowd.y = 0f;
+        Quaternion rot = toCrowd.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toCrowd.normalized) : Quaternion.identity;
+
+        GameObject instance = Instantiate(prefab, spawnPos, rot);
+        NetworkObject netObj = instance.GetComponent<NetworkObject>();
+        MutantEnemy enemy = instance.GetComponent<MutantEnemy>();
+        if (netObj == null || enemy == null)
+        {
+            Debug.LogError($"[LampDayEvent] Mutant prefab '{prefab.name}' needs NetworkObject + MutantEnemy.", this);
+            Destroy(instance);
+            return;
+        }
+
+        LampDayVillager lead = FirstAliveVillager();
+        if (lead != null)
+        {
+            enemy.SetAggroTarget(lead.transform);
+            enemy.SetForceAggro(true);
+        }
+        enemy.SetBreachChargeMode(true);
+
+        netObj.Spawn(true);
+
+        MutantEnemy captured = enemy;
+        Action handler = null;
+        handler = () => OnEscortMutantRemoved(captured);
+        enemy.OnRemovedFromPlay += handler;
+        _mutantHandlers[enemy] = handler;
+        _escortMutants.Add(enemy);
+        _mutantSpawnTimes[enemy] = Time.time;
+        _mutantsRemaining.Value = _escortMutants.Count;
+
+        Debug.Log($"[LampDayEvent] Procession mutant {_nextMutantSpawn}/{_mutantSpawnSchedule.Count} spawned at {spawnPos} " +
+                  $"({Mathf.Sqrt(DistanceToRouteSqr(spawnPos)):0.0} m from the route).");
+    }
+
+    private bool TryFindRouteMutantSpawn(GameObject prefab, out Vector3 spawnPos, out Vector3 crowdPos)
+    {
+        NavMeshAgent prefabAgent = prefab.GetComponent<NavMeshAgent>();
+        var filter = new NavMeshQueryFilter
+        {
+            agentTypeID = prefabAgent != null ? prefabAgent.agentTypeID : 0,
+            areaMask = prefabAgent != null ? prefabAgent.areaMask : NavMesh.AllAreas,
+        };
+
+        LampDayVillager lead = FirstAliveVillager();
+        Vector3 crowdSource = lead != null ? lead.transform.position : SampleAtDistance(_leaderDistance, out _);
+        crowdPos = crowdSource;
+        bool hasCrowd = NavMesh.SamplePosition(crowdSource, out NavMeshHit crowdHit, _groundSnapDistance * 2f, filter);
+        if (hasCrowd) crowdPos = crowdHit.position;
+
+        float minSide = Mathf.Max(1f, Mathf.Min(_spawnSideDistanceRange.x, _spawnSideDistanceRange.y));
+        float maxSide = Mathf.Max(minSide, Mathf.Max(_spawnSideDistanceRange.x, _spawnSideDistanceRange.y));
+        float minRouteSqr = _minSpawnDistanceFromRoute * _minSpawnDistanceFromRoute;
+        float firstSide = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+        var path = new NavMeshPath();
+
+        bool haveFallback = false;
+        Vector3 fallback = Vector3.zero;
+
+        for (int attempt = 0; attempt < _spawnPlacementAttempts; attempt++)
+        {
+            // Alternate sides so a cliff or lake on one side doesn't eat every attempt.
+            float side = (attempt & 1) == 0 ? firstSide : -firstSide;
+            float along = _leaderDistance + _spawnAheadDistance + UnityEngine.Random.Range(-6f, 6f);
+            Vector3 onRoute = SampleAtDistance(along, out Vector3 tangent);
+            Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
+            Vector3 candidate = GroundPoint(onRoute + right * side * UnityEngine.Random.Range(minSide, maxSide));
+
+            if (DistanceToRouteSqr(candidate) < minRouteSqr) continue;
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3f, filter)) continue;
+            if (DistanceToRouteSqr(hit.position) < minRouteSqr) continue;
+
+            if (!haveFallback)
+            {
+                haveFallback = true;
+                fallback = hit.position;
+            }
+
+            if (hasCrowd &&
+                (!NavMesh.CalculatePath(hit.position, crowdPos, filter, path) || path.status != NavMeshPathStatus.PathComplete))
+                continue;
+
+            spawnPos = hit.position;
+            return true;
+        }
+
+        // Nothing with a complete path: an off-route spot on the NavMesh still beats skipping the
+        // mutant; the give-up timer despawns it if it can't reach the crowd.
+        spawnPos = fallback;
+        return haveFallback;
+    }
+
+    /// <summary>Squared horizontal distance from <paramref name="p"/> to the nearest point of the route polyline.</summary>
+    private float DistanceToRouteSqr(Vector3 p)
+    {
+        Vector2 q = new Vector2(p.x, p.z);
+        float best = float.MaxValue;
+        for (int i = 0; i < PathSamples; i++)
+        {
+            Vector2 a = new Vector2(_samplePos[i].x, _samplePos[i].z);
+            Vector2 b = new Vector2(_samplePos[i + 1].x, _samplePos[i + 1].z);
+            Vector2 ab = b - a;
+            float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / ab.sqrMagnitude) : 0f;
+            float d = (a + ab * t - q).sqrMagnitude;
+            if (d < best) best = d;
+        }
+        return best;
     }
 
     private void OnEscortMutantRemoved(MutantEnemy enemy)
@@ -1003,6 +1141,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             _mutantHandlers.Remove(enemy);
         }
         _escortMutants.Remove(enemy);
+        if (enemy != null) _mutantSpawnTimes.Remove(enemy);
         _escortMutants.RemoveAll(m => m == null || m.IsDead);
         _mutantsRemaining.Value = _escortMutants.Count;
     }
