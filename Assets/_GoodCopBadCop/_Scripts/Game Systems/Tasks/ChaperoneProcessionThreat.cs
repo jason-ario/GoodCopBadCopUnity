@@ -18,13 +18,15 @@ public class ChaperoneProcessionThreat : ISystemicThreat
     private int _total;
     private int _mutantsRemaining;
 
-    public string ThreatName => Loc.N("Chaperone the Procession");
+    public string ThreatName => _step == Step.MeetProcession
+        ? Loc.N("Go to the Lamp Day Festival")
+        : Loc.N("Chaperone the Procession");
 
     // English text (translated at display time); counts use "{0}" source rows so
     // Loc.TranslateFormatted can still match them once the live numbers are filled in.
     public string ThreatDescription => _step switch
     {
-        Step.MeetProcession => Loc.N("Meet the lantern procession gathered at the edge of the woods and talk to one of the villagers."),
+        Step.MeetProcession => Loc.N("Go to the Lamp Day festival at the edge of the woods and talk to one of the villagers."),
         Step.Escort when _mutantsRemaining > 0 => string.Format(
             Loc.N("Mutants are attacking the procession! Kill them. Villagers alive: {0}/{1}"), _alive, _total),
         Step.Escort => string.Format(

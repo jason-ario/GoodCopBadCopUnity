@@ -119,6 +119,19 @@ public class PickableObject : Interactable
 
     public bool CanPickUpManually { get; set; } = true;
 
+    // ── Player release rules ──────────────────────────────────────────────────
+    // Per-instance versions of the PickableItemData flags. Input/HUD code asks these instead of the
+    // asset so a subclass can lock one specific item in hand (e.g. KeyController's "must be used").
+
+    /// <summary>Whether the holder may throw this item (MMB / ThrowObject).</summary>
+    public virtual bool CanBeThrownByPlayer => ItemData == null || ItemData.canBeThrown;
+
+    /// <summary>Whether this item may go into a hotbar slot / on the body. False keeps the hotbar locked while held.</summary>
+    public virtual bool CanBeStowedByPlayer => ItemData == null || ItemData.canBeStowed;
+
+    /// <summary>Whether the holder may put this item down with the placer (RMB / aim-ghost placement).</summary>
+    public virtual bool CanBePlacedByPlayer => ItemData == null || !ItemData.cantUsePlacementBoard;
+
     /// <summary>
     /// When true, colliders are permanently disabled regardless of holder network-variable
     /// changes. Use <see cref="LockInteractable"/> / <see cref="UnlockInteractable"/> to

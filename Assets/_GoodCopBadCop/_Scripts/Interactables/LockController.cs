@@ -74,6 +74,48 @@ public class LockController : Interactable
     /// <summary>Whether this padlock is currently locked.</summary>
     public bool IsLocked => !_despawnedAsUnlocked && _isLocked.Value;
 
+    /// <summary>Save/key ID of this padlock (empty = not persisted, no ID-matched keys).</summary>
+    public string LockId => _lockId;
+
+    /// <summary>The ILockable this padlock guards (e.g. a <see cref="GateController"/>).</summary>
+    public MonoBehaviour LockableTarget => lockableTarget;
+
+    /// <summary>
+    /// Whether <paramref name="item"/> opens this padlock. A <see cref="KeyController"/> with a
+    /// Lock ID only fits the padlock with the same ID; any other item (including ID-less keys)
+    /// falls back to the <c>itemsThatCanInteractWith</c> list.
+    /// </summary>
+    public bool KeyFits(PickableObject item)
+    {
+        if (item == null) return false;
+
+        if (item is KeyController key && !string.IsNullOrEmpty(key.LockId))
+            return !string.IsNullOrEmpty(_lockId) && key.LockId == _lockId;
+
+        return itemsThatCanInteractWith != null
+            && System.Array.IndexOf(itemsThatCanInteractWith, item.ItemData) >= 0;
+    }
+
+    /// <summary>
+    /// Server-only: scripted unlock by Lock ID, for sequences that don't hold a direct reference.
+    /// Finds despawned (hidden) padlocks too, so the target's unlock is still re-asserted.
+    /// Returns false if no padlock with that ID exists in the loaded scenes.
+    /// </summary>
+    public static bool ForceUnlockById(string lockId)
+    {
+        if (string.IsNullOrEmpty(lockId)) return false;
+
+        foreach (LockController padlock in FindObjectsByType<LockController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (padlock._lockId != lockId) continue;
+            padlock.ForceUnlock();
+            return true;
+        }
+
+        Debug.LogWarning($"[LockController] ForceUnlockById — no padlock with ID '{lockId}'.");
+        return false;
+    }
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     private void Awake()
@@ -130,6 +172,12 @@ public class LockController : Interactable
 
     public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) => Loc.N("Unlock");
 
+    /// <summary>Only a locked padlock takes a key, and only one that fits (see <see cref="KeyFits"/>).</summary>
+    public override bool CanInteractWithItem(PickableObject item) => IsLocked && KeyFits(item);
+
+    /// <summary>A locked padlock reports "Not compatible" for a wrong key instead of ignoring it.</summary>
+    public override bool AcceptsHeldItems => IsLocked;
+
     /// <summary>
     /// Called when the player interacts with the padlock without holding the required key.
     /// Plays the locked-shake feedback.
@@ -149,7 +197,7 @@ public class LockController : Interactable
     /// </summary>
     public override void InteractWithItem(PlayerInteractionController player, PickableObject item)
     {
-        if (!_isLocked.Value) return;
+        if (!_isLocked.Value || !KeyFits(item)) return;
         UnlockServerRpc(item.NetworkObject);
     }
 
@@ -216,6 +264,12 @@ public class LockController : Interactable
     {
         if (!_isLocked.Value) return;
 
+        // Server-authoritative key check: the client's KeyFits() is only a prompt filter.
+        if (!keyRef.TryGet(out NetworkObject keyObj)
+            || !keyObj.TryGetComponent(out PickableObject keyItem)
+            || !KeyFits(keyItem))
+            return;
+
         if (!string.IsNullOrEmpty(_lockId) && SaveDataManager.Instance != null)
             SaveDataManager.Instance.SaveUnlockedLock(_lockId);
 
@@ -223,8 +277,7 @@ public class LockController : Interactable
         _lockable?.Unlock();
 
         // Consume the key — it is a one-use item.
-        if (keyRef.TryGet(out NetworkObject keyObj))
-            NetworkHelper.Despawn(keyObj);
+        NetworkHelper.Despawn(keyObj);
     }
 
     /// <summary>

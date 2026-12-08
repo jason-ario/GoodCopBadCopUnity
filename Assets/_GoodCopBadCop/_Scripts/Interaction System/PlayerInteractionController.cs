@@ -1176,6 +1176,7 @@ public class PlayerInteractionController : NetworkBehaviour
     private bool TryPlaceHeldObjectAtGhost()
     {
         if (!_playerPickupController.IsHoldingObject) return false;
+        if (!_playerPickupController.HeldObject.CanBePlacedByPlayer) return false;
         if (!ObjectPlacer.Instance.IsActive || !ObjectPlacer.Instance.IsInRange) return false;
 
         PlacementBoard board = ObjectPlacer.Instance.PlacementBoard;
@@ -1198,7 +1199,7 @@ public class PlayerInteractionController : NetworkBehaviour
         if (!_playerPickupController.IsHoldingObject) return;
 
         // Per-item opt-out
-        if (_playerPickupController.HeldObject.ItemData.cantUsePlacementBoard == true)
+        if (!_playerPickupController.HeldObject.CanBePlacedByPlayer)
         {
             reticle.SetInteractState(false);
             if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();

@@ -77,8 +77,7 @@ public class ThrowController : MonoBehaviour
     {
         if (!_pickupController.IsHoldingObject) return;
 
-        PickableItemData heldItemData = _pickupController.HeldObject.ItemData;
-        if (heldItemData != null && !heldItemData.canBeThrown) return;
+        if (!_pickupController.HeldObject.CanBeThrownByPlayer) return;
 
         _isAiming = true;
         if (throwArcLine != null) throwArcLine.gameObject.SetActive(true);

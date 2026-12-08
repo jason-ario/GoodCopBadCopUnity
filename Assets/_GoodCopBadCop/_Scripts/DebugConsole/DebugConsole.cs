@@ -62,6 +62,10 @@ public class DebugConsole : MonoBehaviour
     [Tooltip("How many suspects the 'Day 3 Power Station + Full Mutants' skip turns into full mutants and spawns at the power plant.")]
     [SerializeField, Min(1)] private int _powerPlantFullMutantCount = 6;
 
+    [Header("Lamp Day Debug")]
+    [Tooltip("Where the 'Day 5 — Lamp Day Procession' skip places the local player. Assign the scene's 'Lamp day pos skip'. If empty, it's found by name at runtime.")]
+    [SerializeField] private Transform _lampDayProcessionSpawnPoint;
+
     [Header("Gate Debug")]
     [Tooltip("Start Shift Gate — forced into post-intro state by the F12 skip so interactions toggle it instead of opening the start-shift screen.")]
     [SerializeField] private GateStartShiftController _startShiftGate;
@@ -438,6 +442,9 @@ public class DebugConsole : MonoBehaviour
                 break;
             case DebugStartPoint.Day5DuskInBooth:
                 EnsureGameStartedThen(SkipToDay5DuskBooth);
+                break;
+            case DebugStartPoint.Day5LampDayProcession:
+                EnsureGameStartedThen(SkipToDay5LampDayProcession);
                 break;
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
@@ -1320,34 +1327,57 @@ public class DebugConsole : MonoBehaviour
     /// <see cref="Day_05"/> spawns the Lamp Day procession and HQ's call rings. Everything a
     /// Day 5 player would have access to is unlocked: booth door and every other door, the
     /// exterior gates and their padlocks, the Start Shift Gate, the tool locker, stamps and folders.
-    /// Mirrors <see cref="SkipToDay3PostShiftBooth"/>.
+    /// Mirrors <see cref="SkipToDay3PostShiftBooth"/>. The Day 5 morning beats (bunker megaphone
+    /// announcement, cult gate disturbance) and the "Process residents" task are suppressed.
     /// </summary>
-    public void SkipToDay5DuskBooth()
+    public void SkipToDay5DuskBooth() => SkipToDay5Dusk(atLampDayProcession: false);
+
+    /// <summary>
+    /// Same Dusk setup as <see cref="SkipToDay5DuskBooth"/>, but HQ's call and the gate key are
+    /// skipped — the procession is left gathered at the start of its path (talk to a villager
+    /// to start the march) — and the local player is placed at
+    /// <see cref="_lampDayProcessionSpawnPoint"/> ("Lamp day pos skip", by the bridge).
+    /// </summary>
+    public void SkipToDay5LampDayProcession() => SkipToDay5Dusk(atLampDayProcession: true);
+
+    private void SkipToDay5Dusk(bool atLampDayProcession)
     {
+        string label = atLampDayProcession ? nameof(SkipToDay5LampDayProcession) : nameof(SkipToDay5DuskBooth);
         if (CampaignManager.Instance == null)
         {
-            Debug.LogWarning("[DebugConsole] SkipToDay5DuskBooth: CampaignManager not available — start the game first.");
+            Debug.LogWarning($"[DebugConsole] {label}: CampaignManager not available — start the game first.");
             return;
         }
 
         SkipToDay(5);
-        StartCoroutine(SkipToDay5DuskBoothAfterDelay());
+
+        // SkipToBoothReady raises OnDayStart at the end of THIS frame, so the morning beats must be
+        // suppressed now — the one-frame-delayed coroutine below would already be too late.
+        Day_05 day5 = CampaignManager.Instance.GetDay<Day_05>();
+        if (day5 != null)
+            day5.DebugSkipMorningEvents();
+        else
+            Debug.LogWarning($"[DebugConsole] {label}: Day_05 not found — morning announcement/cult gate not suppressed.");
+
+        StartCoroutine(SkipToDay5DuskAfterDelay(atLampDayProcession, label));
     }
 
-    private IEnumerator SkipToDay5DuskBoothAfterDelay()
+    private IEnumerator SkipToDay5DuskAfterDelay(bool atLampDayProcession, string label)
     {
         // Wait one frame for Day_05 to activate and subscribe to OnLastSuspectProcessed.
         yield return null;
 
         if (Day_05.Instance == null)
         {
-            Debug.LogWarning("[DebugConsole] SkipToDay5DuskBooth: Day_05.Instance not found after SkipToDay(5).");
+            Debug.LogWarning($"[DebugConsole] {label}: Day_05.Instance not found after SkipToDay(5).");
             yield break;
         }
 
         _startShiftGate?.ForceIntroComplete();
 
-        // No suspects will arrive, so the lineup can never exhaust on its own.
+        // No suspects will arrive, so the lineup can never exhaust on its own — and the
+        // "Process residents" row would otherwise sit in the HUD at 0/N for the whole Dusk.
+        ProcessResidentsTask.SuppressNextShiftStart = true;
         ShiftManager.OverrideFirstArrivalInterval = new Vector2(9999f, 9999f);
         ShiftManager.Instance?.TryStartShift();
 
@@ -1359,12 +1389,45 @@ public class DebugConsole : MonoBehaviour
         ShiftManager.Instance?.MarkSuspectsComplete();
         UnlockEverythingForDebugSkip(5);
 
+        if (atLampDayProcession)
+        {
+            LampDayEvent.Instance?.DebugSkipToGathering();
+            TeleportLocalPlayerToLampDayProcession();
+        }
+
         // The shift-start sequence can still lock "lock during shift" doors ~3 s after
         // TryStartShift; re-apply once it has finished.
         yield return new WaitForSeconds(4f);
         UnlockEverythingForDebugSkip(5);
 
-        Debug.Log("[DebugConsole] Skipped to Day 5 Dusk — player in booth, all suspects processed, doors/gates/locker unlocked, Lamp Day procession started.");
+        Debug.Log(atLampDayProcession
+            ? "[DebugConsole] Skipped to Day 5 Lamp Day — procession gathered at the bridge, player at 'Lamp day pos skip', doors/gates unlocked."
+            : "[DebugConsole] Skipped to Day 5 Dusk — player in booth, all suspects processed, doors/gates/locker unlocked, Lamp Day procession started.");
+    }
+
+    private void TeleportLocalPlayerToLampDayProcession()
+    {
+        Transform point = _lampDayProcessionSpawnPoint;
+        if (point == null)
+        {
+            GameObject found = GameObject.Find("Lamp day pos skip");
+            if (found != null) point = found.transform;
+        }
+
+        if (point == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5LampDayProcession: no spawn point — assign _lampDayProcessionSpawnPoint ('Lamp day pos skip').");
+            return;
+        }
+
+        if (PlayerInstance.Instance == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5LampDayProcession: PlayerInstance.Instance not found.");
+            return;
+        }
+
+        PlayerInstance.Instance.SetPosition(point);
+        PlayerInstance.Instance.SetIsOutside(true);
     }
 
     /// <summary>

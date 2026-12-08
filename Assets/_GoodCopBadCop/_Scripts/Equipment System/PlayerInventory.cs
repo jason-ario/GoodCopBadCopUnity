@@ -108,9 +108,9 @@ public class PlayerInventory : NetworkBehaviour
     /// </summary>
     public bool IsHandLocked => _unslottedHeld != null;
 
-    /// <summary>Non-stowable items are carried outside the hotbar entirely.</summary>
+    /// <summary>Non-stowable items (asset flag or per-instance, e.g. a must-use key) are carried outside the hotbar entirely.</summary>
     private static bool IsStowable(PickableObject obj) =>
-        obj == null || obj.ItemData == null || obj.ItemData.canBeStowed;
+        obj == null || obj.CanBeStowedByPlayer;
 
     /// <summary>Fired when a slot's item reference changes. <c>item</c> is <c>null</c> when cleared.</summary>
     public event System.Action<int, PickableObject> OnSlotChanged;

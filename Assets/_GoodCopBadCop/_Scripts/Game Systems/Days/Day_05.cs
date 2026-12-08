@@ -232,6 +232,31 @@ public class Day_05 : DayBase
         Event?.DebugStartProcession();
     }
 
+    /// <summary>
+    /// Debug skips that jump straight to Dusk: suppress the morning beats (bunker megaphone
+    /// announcement → cult gate disturbance). Must be called right after
+    /// <see cref="CampaignManager.JumpToDay"/> activates Day 5 and before
+    /// <see cref="ShiftManager.OnDayStart"/> fires (SkipToBoothReady raises it at the end of the
+    /// same frame). Server-only.
+    /// </summary>
+    public void DebugSkipMorningEvents()
+    {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+
+        if (ShiftManager.Instance != null)
+            ShiftManager.Instance.OnDayStart -= OnDayStart_Day5;
+        _openingStartedThisDay = true;
+
+        if (_openingRoutine != null)
+        {
+            StopCoroutine(_openingRoutine);
+            _openingRoutine = null;
+        }
+
+        MegaphoneDialogueManager.Instance?.ClearSpeakerRouteSynced();
+        CultGate?.ResetEventServer();
+    }
+
     /// <summary>Debug: play the bunker announcement now (it starts the gate disturbance when done). Server-only.</summary>
     public void DebugTriggerOpeningAnnouncement()
     {

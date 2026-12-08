@@ -202,6 +202,31 @@ public class GateController : Interactable, IMutantPassable, ILockable
         return _gateOpen.Value ? Loc.N("Close") : Loc.N("Open");
     }
 
+    // ── Keys (forwarded to the padlock so the whole gate is a key target) ──────
+
+    /// <summary>The padlock guarding this gate, if any.</summary>
+    public LockController Padlock => _lockController;
+
+    private bool PadlockAccepts(PickableObject item) =>
+        _lockController != null && _lockController.IsSpawned && _lockController.CanInteractWithItem(item);
+
+    public override bool CanInteractWithItem(PickableObject item) =>
+        PadlockAccepts(item) || base.CanInteractWithItem(item);
+
+    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) =>
+        PadlockAccepts(item) ? _lockController.GetItemUseVerb(player, item) : base.GetItemUseVerb(player, item);
+
+    public override void InteractWithItem(PlayerInteractionController player, PickableObject item)
+    {
+        if (PadlockAccepts(item))
+        {
+            _lockController.InteractWithItem(player, item);
+            return;
+        }
+
+        base.InteractWithItem(player, item);
+    }
+
     public override void Interact(PlayerInteractionController player)
     {
         // A locked gate that a mutant forced open can still be shut; the lock only blocks opening

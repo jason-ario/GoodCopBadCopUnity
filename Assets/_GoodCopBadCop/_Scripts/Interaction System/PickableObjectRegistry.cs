@@ -253,7 +253,9 @@ public class PickableObjectRegistry : MonoBehaviour
     /// runtime save identity, spawns it, and wires ExamNotebook pages. Every runtime spawn of an
     /// <see cref="ItemDatabase"/> item should go through here so it survives save/load.
     /// </summary>
-    public static NetworkObject SpawnRuntimeItemServer(PickableItemData itemData, Vector3 position, Quaternion rotation, string saveId = null)
+    /// <param name="configureBeforeSpawn">Optional server-side setup run on the instance right before
+    /// Spawn (e.g. writing NetworkVariables so they arrive in the spawn message).</param>
+    public static NetworkObject SpawnRuntimeItemServer(PickableItemData itemData, Vector3 position, Quaternion rotation, string saveId = null, Action<GameObject> configureBeforeSpawn = null)
     {
         if (itemData == null || itemData.PickUpPrefab == null)
         {
@@ -273,6 +275,8 @@ public class PickableObjectRegistry : MonoBehaviour
         // Must happen before Spawn: OnNetworkSpawn registers the item under its SaveId.
         if (instance.TryGetComponent(out PickableObject pickable))
             pickable.AssignRuntimeItemIdentity(itemData, saveId);
+
+        configureBeforeSpawn?.Invoke(instance);
 
         networkObject.Spawn(true);
 

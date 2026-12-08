@@ -88,6 +88,12 @@ public enum HighlightHold
     /// first time (see <see cref="SupplyBox.MarkAwaitingFirstPickupServer"/>).
     /// </summary>
     SupplyDelivery = 1 << 5,
+
+    /// <summary>
+    /// Held on the <see cref="PostBox"/> while a scripted item (e.g. the Day 5 gate key) waits in
+    /// it; released when a player takes it (see <see cref="PostBox.PlaceScriptedItemServer"/>).
+    /// </summary>
+    MailboxScriptedItem = 1 << 6,
 }
 
 [RequireComponent(typeof(HighlightEffect))]

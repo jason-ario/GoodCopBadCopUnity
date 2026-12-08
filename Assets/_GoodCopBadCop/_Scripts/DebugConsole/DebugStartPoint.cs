@@ -32,6 +32,8 @@ public enum DebugStartPoint
     Day5DuskInBooth,
     /// <summary>Generic "start on Day N" — day and mode come from <c>DebugStartPointPrefs.Day</c>/<c>DayMode</c>.</summary>
     CustomDay,
+    /// <summary>Day 5 Dusk, Lamp Day procession gathered at the bridge, player at "Lamp day pos skip".</summary>
+    Day5LampDayProcession,
 }
 
 /// <summary>Where the player lands when <see cref="DebugStartPoint.CustomDay"/> is selected.</summary>

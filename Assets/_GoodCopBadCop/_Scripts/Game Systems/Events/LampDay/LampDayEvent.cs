@@ -15,8 +15,13 @@ using UnityEngine.Splines;
 /// <list type="number">
 /// <item><b>Dusk</b>: <see cref="IDailyTask.TriggerDailyTask"/> spawns N living residents at the
 /// start of <see cref="_path"/> (torches in hand), then rings HQ's call after a short delay.</item>
-/// <item><b>Ringing → CallActive</b>: answering plays HQ's "chaperone the procession" call.</item>
-/// <item><b>Gathering</b>: "Chaperone the Procession" task. Talking to any villager plays a short
+/// <item><b>Ringing → CallActive</b>: answering plays HQ's "chaperone the procession" call, which
+/// mentions the gate key left in the postbox.</item>
+/// <item><b>FetchKey</b>: "Get the Gate Key" task, arrow on the postbox. Interacting with it puts a
+/// must-use key (can't be thrown, placed or stowed) in the player's hands.</item>
+/// <item><b>UnlockGate</b>: "Use Key on Gate" task, arrow on the padlocked gate. Unlocking it (key or
+/// any scripted unlock) moves on. If the key is lost, it goes back in the postbox.</item>
+/// <item><b>Gathering</b>: "Go to the Lamp Day Festival" task. Talking to any villager plays a short
 /// line, then the march starts.</item>
 /// <item><b>Marching</b>: the crowd walks the spline as a loose flock — each villager trails a
 /// moving lead point on its own NavMeshAgent with a random lane, pace, start delay and slow wander.
@@ -40,6 +45,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         Marching,
         Arrived,
         Failed,
+        // Appended (not inserted) so existing values keep their numbers.
+        FetchKey,   // after HQ's call: take the gate key from the postbox
+        UnlockGate, // key in hand: use it on the padlocked gate
     }
 
     [Serializable]
@@ -147,11 +155,21 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private ScriptedDialogue _hqCallDialogue;
     [SerializeField, LocalizeField, TextArea(2, 4)] private string[] _hqCallLines =
     {
-        "Inspector, HQ. The villagers are holding their Lamp Day procession tonight.",
-        "They're gathering at the edge of the woods. Go and walk with them to the [[bonfire]].",
-        "Mutants are active out there. Make sure every one of them gets there alive.",
+        "Inspector, HQ. Tonight is Lamp Day. The villagers are holding their lantern procession to the [[bonfire]].",
+        "Mutants are active out there. We need you to go and chaperone them, and make sure they're safe from any threats.",
+        "The back gate is padlocked. We left the key in the [[postbox]] outside. Grab it and let yourself out.",
     };
     [SerializeField] private float _phoneMarkerClearance = 0.2f;
+
+    [Header("Gate Key")]
+    [Tooltip("Mailbox HQ leaves the gate key in after the call. Leave empty (or the lock below) to skip the key steps.")]
+    [SerializeField] private PostBox _keyPostBox;
+    [Tooltip("Key item spawned from the postbox (e.g. _Data/Pickups/Key.asset).")]
+    [SerializeField] private PickableItemData _gateKeyItem;
+    [Tooltip("Padlock on the gate out to the festival. The key is given this padlock's Lock ID.")]
+    [SerializeField] private LockController _gateLock;
+    [SerializeField] private float _postBoxMarkerClearance = 0.2f;
+    [SerializeField] private float _gateMarkerClearance = 0.3f;
 
     [Header("Start Of March")]
     [Tooltip("Optional authored line the talked-to villager says before the march. Leave empty to use the lines below.")]
@@ -190,6 +208,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     private bool _startDialogueRunning;
     private ScriptedDialogue _runtimeHqCall;
     private ScriptedDialogue _runtimeStartMarch;
+    private ulong _gateKeyNetId;
 
     // Arc-length lookup table for the spline (world space), rebuilt on spawn.
     private const int PathSamples = 256;
@@ -200,6 +219,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     // ── Local (every peer) state ─────────────────────────────────────────────
 
     private AnswerPhoneThreat _answerPhoneThreat;
+    private ScriptedObjectiveThreat _fetchKeyThreat;
+    private ScriptedObjectiveThreat _unlockGateThreat;
     private ChaperoneProcessionThreat _chaperoneThreat;
     private Transform _markedTarget;
     private bool _villagerSetupDirty;
@@ -263,6 +284,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
         switch (_phase.Value)
         {
+            case LampDayPhase.FetchKey:   TickFetchKeyServer(); break;
+            case LampDayPhase.UnlockGate: TickUnlockGateServer(); break;
             case LampDayPhase.Marching: TickMarchServer(Time.deltaTime); break;
             case LampDayPhase.Arrived:  TickArrivalServer(Time.deltaTime); break;
         }
@@ -324,6 +347,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             if (no != null && no.IsSpawned) no.Despawn(true);
         }
         _villagers.Clear();
+
+        _keyPostBox?.ClearScriptedItemServer();
+        DespawnGateKeyServer();
 
         _villagerIds.Clear();
         _deadVillagerIds.Clear();
@@ -525,7 +551,90 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         }
 
         if (_phase.Value == LampDayPhase.CallActive || _phase.Value == LampDayPhase.Ringing)
+            BeginGateKeyStepsServer();
+    }
+
+    // =========================================================================
+    // Server: gate key (postbox → padlocked gate)
+    // =========================================================================
+
+    private bool GateNeedsKey => _keyPostBox != null && _gateKeyItem != null && _gateLock != null && _gateLock.IsLocked;
+
+    /// <summary>Server. After HQ's call: key in the postbox, or straight to the festival if the gate is already open.</summary>
+    private void BeginGateKeyStepsServer()
+    {
+        if (!GateNeedsKey)
+        {
             _phase.Value = LampDayPhase.Gathering;
+            return;
+        }
+
+        PlaceGateKeyInPostBoxServer();
+    }
+
+    private void PlaceGateKeyInPostBoxServer()
+    {
+        _gateKeyNetId = 0;
+        _keyPostBox.PlaceScriptedItemServer(_gateKeyItem, Loc.N("Take key"), ConfigureGateKeyServer, OnGateKeyTakenServer);
+        _phase.Value = LampDayPhase.FetchKey;
+    }
+
+    /// <summary>Pre-spawn: the key opens this gate's padlock and must be used (no throw/place/stow).</summary>
+    private void ConfigureGateKeyServer(GameObject key)
+    {
+        if (key.TryGetComponent(out KeyController keyController))
+            keyController.ConfigureServer(_gateLock != null ? _gateLock.LockId : null, mustBeUsed: true);
+        else
+            Debug.LogWarning($"[LampDayEvent] Gate key item '{_gateKeyItem.name}' has no KeyController — it won't open the padlock.", this);
+    }
+
+    private void OnGateKeyTakenServer(NetworkObject key)
+    {
+        _gateKeyNetId = key != null ? key.NetworkObjectId : 0;
+        if (_phase.Value == LampDayPhase.FetchKey)
+            _phase.Value = LampDayPhase.UnlockGate;
+    }
+
+    /// <summary>Gate unlocked some other way (scripted/debug) while the key is still in the box.</summary>
+    private void TickFetchKeyServer()
+    {
+        if (GateNeedsKey) return;
+        _keyPostBox?.ClearScriptedItemServer();
+        _phase.Value = LampDayPhase.Gathering;
+    }
+
+    private void TickUnlockGateServer()
+    {
+        if (!GateNeedsKey)
+        {
+            Debug.Log("[LampDayEvent] Gate unlocked — on to the Lamp Day festival.");
+            DespawnGateKeyServer();
+            _phase.Value = LampDayPhase.Gathering;
+            return;
+        }
+
+        // Key gone without unlocking the gate (despawned somehow): put a fresh one back in the box.
+        if (!TryGetGateKey(out _))
+        {
+            Debug.LogWarning("[LampDayEvent] Gate key lost before the gate was unlocked — returning it to the postbox.");
+            PlaceGateKeyInPostBoxServer();
+        }
+    }
+
+    private bool TryGetGateKey(out NetworkObject key)
+    {
+        key = null;
+        var spawn = NetworkManager != null ? NetworkManager.SpawnManager : null;
+        return _gateKeyNetId != 0 && spawn != null
+            && spawn.SpawnedObjects.TryGetValue(_gateKeyNetId, out key) && key != null && key.IsSpawned;
+    }
+
+    /// <summary>Server. Removes a leftover gate key (reset / gate opened by script while it was held).</summary>
+    private void DespawnGateKeyServer()
+    {
+        if (TryGetGateKey(out NetworkObject key))
+            NetworkHelper.Despawn(key);
+        _gateKeyNetId = 0;
     }
 
     private static ScriptedDialogue BuildRuntimeDialogue(ref ScriptedDialogue cache, string[] lines, string assetName)
@@ -1195,6 +1304,14 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             _answerPhoneThreat = null;
         }
 
+        // Gate key steps.
+        SetObjectiveLocal(ref _fetchKeyThreat, phase == LampDayPhase.FetchKey,
+            Loc.N("Get the Gate Key"),
+            Loc.N("HQ left the key to the back gate in the postbox outside. Take it."));
+        SetObjectiveLocal(ref _unlockGateThreat, phase == LampDayPhase.UnlockGate,
+            Loc.N("Use Key on Gate"),
+            Loc.N("Use the key on the padlocked gate to get out to the Lamp Day festival."));
+
         // Chaperone task from Gathering onward.
         switch (phase)
         {
@@ -1249,7 +1366,25 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         _chaperoneThreat.SetState(step, _aliveCount.Value, _totalCount.Value, _mutantsRemaining.Value);
     }
 
-    /// <summary>Phone arrow while ringing; arrow over one villager while the crowd waits to be met.</summary>
+    /// <summary>Adds/removes a simple task row so it exists exactly while <paramref name="active"/>.</summary>
+    private static void SetObjectiveLocal(ref ScriptedObjectiveThreat threat, bool active, string name, string description)
+    {
+        if (active && threat == null)
+        {
+            threat = new ScriptedObjectiveThreat(name, description);
+            TaskRegistry.Instance?.AddThreat(threat);
+        }
+        else if (!active && threat != null)
+        {
+            TaskRegistry.Instance?.RemoveThreat(threat);
+            threat = null;
+        }
+    }
+
+    /// <summary>
+    /// One arrow per step: phone while ringing, postbox while the key waits, gate while the key is
+    /// held, then one villager while the crowd waits to be met. Arrowed interactables are also highlighted.
+    /// </summary>
     private void RefreshMarkersLocal()
     {
         Transform want = null;
@@ -1259,6 +1394,16 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         {
             want = Telephone.Instance.transform;
             height = GetMarkerHoverHeight(want, _phoneMarkerClearance);
+        }
+        else if (_phase.Value == LampDayPhase.FetchKey && _keyPostBox != null)
+        {
+            want = _keyPostBox.transform;
+            height = GetMarkerHoverHeight(want, _postBoxMarkerClearance);
+        }
+        else if (_phase.Value == LampDayPhase.UnlockGate && GateTransform != null)
+        {
+            want = GateTransform;
+            height = GetMarkerHoverHeight(want, _gateMarkerClearance);
         }
         else if (_phase.Value == LampDayPhase.Gathering)
         {
@@ -1271,6 +1416,10 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         _markedTarget = want;
         if (_markedTarget != null) TutorialMarkerManager.Instance?.Mark(_markedTarget, height);
     }
+
+    /// <summary>The gate the padlock guards (arrow + highlight target for "Use Key on Gate").</summary>
+    private Transform GateTransform =>
+        _gateLock != null && _gateLock.LockableTarget != null ? _gateLock.LockableTarget.transform : null;
 
     private Transform FirstLocalVillagerTransform()
     {
@@ -1293,6 +1442,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             TaskRegistry.Instance?.RemoveThreat(_answerPhoneThreat);
             _answerPhoneThreat = null;
         }
+        SetObjectiveLocal(ref _fetchKeyThreat, false, null, null);
+        SetObjectiveLocal(ref _unlockGateThreat, false, null, null);
         if (_chaperoneThreat != null)
         {
             TaskRegistry.Instance?.RemoveThreat(_chaperoneThreat);
@@ -1338,6 +1489,24 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         BeginServer();
     }
 
+    /// <summary>
+    /// Server. Debug skip: skip HQ's call and the gate key and leave the crowd waiting at the
+    /// start of the path (Gathering — talk to any villager to start the march). Spawns the
+    /// procession first if Dusk hasn't already done so.
+    /// </summary>
+    public void DebugSkipToGathering()
+    {
+        if (!IsServer) return;
+        if (_phase.Value == LampDayPhase.Idle && _villagers.Count == 0) DebugStartProcession();
+
+        StopAllCoroutines();
+        if (Telephone.Instance != null)
+            Telephone.Instance.CancelScriptedCall();
+        _keyPostBox?.ClearScriptedItemServer();
+        DespawnGateKeyServer();
+        _phase.Value = LampDayPhase.Gathering;
+    }
+
     /// <summary>Server. F12 cheat: skip the phone call and the talk step, start marching now.</summary>
     public void DebugSkipToMarch()
     {
@@ -1348,6 +1517,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         {
             Telephone.Instance.CancelScriptedCall();
         }
+        _keyPostBox?.ClearScriptedItemServer();
+        DespawnGateKeyServer();
         _phase.Value = LampDayPhase.Gathering;
         StartMarchServer();
     }

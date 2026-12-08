@@ -39,6 +39,7 @@ public class DebugStartPointWindow : EditorWindow
         (DebugStartPoint.FreePlayDay4Booth, 4, "Free Play — Booth"),
         (DebugStartPoint.FreePlayDay5Booth, 5, "Free Play — Booth"),
         (DebugStartPoint.Day5DuskInBooth, 5, "Dusk In Booth (Lamp Day Procession)"),
+        (DebugStartPoint.Day5LampDayProcession, 5, "Lamp Day Procession (At The Bridge)"),
         (DebugStartPoint.EndOfDemo, int.MaxValue, "End of Demo (Thanks For Playing)"),
     };
 
