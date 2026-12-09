@@ -375,6 +375,11 @@ public class MutantEnemy : NetworkBehaviour
              "Intended for fully-mutated civilian variants that cannot be permanently killed in the world.")]
     [SerializeField] private bool fleeInsteadOfDie = false;
 
+    [Tooltip("Only used with fleeInsteadOfDie. When true (default), a killing blow from fire (flamethrower / " +
+             "SetOnFire) is a permanent death. Disable for story mutants (e.g. Ocho) that must always flee, " +
+             "even when burned.")]
+    [SerializeField] private bool fireKillsPermanently = true;
+
     [Tooltip("NavMesh movement speed during the flee phase. Should be noticeably faster than normal move speed.")]
     [Min(1f)]
     [SerializeField] private float fleeSpeed = 12f;
@@ -3036,7 +3041,8 @@ public class MutantEnemy : NetworkBehaviour
     /// <param name="isFireDamage">
     /// True when this damage tick came from <see cref="SetOnFire"/>. Fire damage always kills
     /// permanently, even on units with <see cref="fleeInsteadOfDie"/> enabled — it's the only
-    /// way to finish off a fully-mutated resident for good.
+    /// way to finish off a fully-mutated resident for good. Exception: units with
+    /// <see cref="fireKillsPermanently"/> disabled (e.g. Ocho) still flee.
     /// </param>
     /// <param name="knockbackDirection">
     /// When provided (non-null, non-zero), shoves the mutant this direction on a survived hit.
@@ -3666,7 +3672,8 @@ public class MutantEnemy : NetworkBehaviour
     /// <summary>
     /// Resolves the killing blow. Fire damage (<paramref name="killedByFire"/>) always results in a
     /// permanent death, even when <see cref="fleeInsteadOfDie"/> is set — otherwise a
-    /// fleeInsteadOfDie unit flees and survives to be re-encountered later.
+    /// fleeInsteadOfDie unit flees and survives to be re-encountered later. Units with
+    /// <see cref="fireKillsPermanently"/> disabled always flee, fire or not.
     /// </summary>
     private void Die(bool killedByFire)
     {
@@ -3685,7 +3692,7 @@ public class MutantEnemy : NetworkBehaviour
         });
         _networkSpeed.Value = 0f;
 
-        bool permanentDeath = !fleeInsteadOfDie || killedByFire;
+        bool permanentDeath = !fleeInsteadOfDie || (killedByFire && fireKillsPermanently);
         DiedPermanently = permanentDeath;
 
         if (!permanentDeath)

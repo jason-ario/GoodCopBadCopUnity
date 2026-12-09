@@ -41,6 +41,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2867343745489107827}
     - target: {fileID: 382862180593633284, guid: ed7046db0448a1b44a713eb49a097e81, type: 3}
+      propertyPath: fireKillsPermanently
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 382862180593633284, guid: ed7046db0448a1b44a713eb49a097e81, type: 3}
       propertyPath: secondAttackHitDelay
       value: 0.53
       objectReference: {fileID: 0}
@@ -5054,6 +5058,10 @@ MonoBehaviour:
   activateOnAwake: 0
   maxDepenetrationVelocity: 1
   continuousCollisionOnActivate: 1
+  freezeWhenSettled: 1
+  freezeDelay: 3
+  settleSpeedThreshold: 0.2
+  maxSettleWait: 5
   headTransform: {fileID: 139888931819108268}
   bodyArmsMesh: {fileID: 0}
   firstPersonArms: {fileID: 0}

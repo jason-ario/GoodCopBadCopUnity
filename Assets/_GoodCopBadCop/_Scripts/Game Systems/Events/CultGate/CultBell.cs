@@ -43,6 +43,7 @@ public class CultBell : MonoBehaviour
     private Transform _pivot;
     private Quaternion _pivotRest;
     private Vector3 _restCenterLocal;
+    private Vector3 _restSizeLocal;
     private bool _hasCenter;
     private float _angle;
     private float _velocity;
@@ -56,6 +57,18 @@ public class CultBell : MonoBehaviour
             BuildPivot();
             return _hasCenter ? transform.TransformPoint(_restCenterLocal) : transform.position;
         }
+    }
+
+    /// <summary>
+    /// The swinging bell's resting bounds in this object's local space (centre and size).
+    /// Used by <see cref="CultBellInteractable"/> to fit its interact collider. False if no swing renderers.
+    /// </summary>
+    public bool TryGetRestBoundsLocal(out Vector3 center, out Vector3 size)
+    {
+        BuildPivot();
+        center = _restCenterLocal;
+        size = _restSizeLocal;
+        return _hasCenter;
     }
 
     private void Awake() => BuildPivot();
@@ -84,6 +97,8 @@ public class CultBell : MonoBehaviour
         }
 
         _restCenterLocal = transform.InverseTransformPoint(bounds.center);
+        Vector3 localSize = transform.InverseTransformVector(bounds.size);
+        _restSizeLocal = new Vector3(Mathf.Abs(localSize.x), Mathf.Abs(localSize.y), Mathf.Abs(localSize.z));
         _hasCenter = true;
 
         var pivotGo = new GameObject("Bell Swing Pivot");

@@ -946,6 +946,12 @@ public class PlayerInteractionController : NetworkBehaviour
         Interactable crossedContainer = null;
         RaycastHit containerHit = default;
 
+        // Set once the ray has been let through the checkpoint gate's colliders (see
+        // IsCheckpointGate). Like glass, nothing is restricted behind it — it only supplies a
+        // fallback hit (treating the gate as solid) if nothing interactable is back there.
+        bool crossedGate = false;
+        RaycastHit gateHit = default;
+
         // First hit that isn't the local player's own held item (see the skip in the loop).
         int firstEligibleHit = -1;
 
@@ -1030,9 +1036,22 @@ public class PlayerInteractionController : NetworkBehaviour
                     continue;
                 }
 
+                // The checkpoint gate's tall movement-blocker box (and its boom) would otherwise
+                // swallow the ray for anything standing beside it, e.g. the gate bell post.
+                if (!crossedFence && crossedContainer == null && IsCheckpointGate(collider))
+                {
+                    if (!crossedGate)
+                    {
+                        crossedGate = true;
+                        gateHit = hits[i];
+                    }
+                    continue;
+                }
+
                 bestHit = crossedFence ? fenceHit
                         : crossedContainer != null ? containerHit
-                        : (crossedGlass ? glassHit : hits[i]);
+                        : crossedGlass ? glassHit
+                        : (crossedGate ? gateHit : hits[i]);
                 return true;
             }
 
@@ -1043,6 +1062,7 @@ public class PlayerInteractionController : NetworkBehaviour
         if (crossedFence) { bestHit = fenceHit; return true; }
         if (crossedContainer != null) { bestHit = containerHit; return true; }
         if (crossedGlass) { bestHit = glassHit; return true; }
+        if (crossedGate) { bestHit = gateHit; return true; }
         if (firstEligibleHit < 0)
         {
             // Only the held item was hit: report nothing so free placement falls back to its own
@@ -1104,6 +1124,17 @@ public class PlayerInteractionController : NetworkBehaviour
     private static bool IsGlassBarrier(Collider collider)
     {
         return collider.GetComponentInParent<BreakableGlassController>() != null;
+    }
+
+    /// <summary>
+    /// True when <paramref name="collider"/> belongs to the <see cref="CheckpointGateController"/>
+    /// (its root movement-blocker box or the boom on a child). The gate is not interactable itself,
+    /// so the interaction ray passes through it to reach whatever is behind or beside it (e.g. the
+    /// gate bell post); it still blocks movement and is the fallback aim hit when nothing is there.
+    /// </summary>
+    private static bool IsCheckpointGate(Collider collider)
+    {
+        return collider.GetComponentInParent<CheckpointGateController>() != null;
     }
 
     /// <summary>

@@ -126,7 +126,15 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private Vector3 _torchGripOffset = Vector3.zero;
 
     [Header("Mutant Attacks")]
+    [Tooltip("General mutant pool (no rats or cockroaches): Mutant, Mutant_Horse Variant, Mutant_Man Variant. " +
+             "Each needs NetworkObject + MutantEnemy.")]
     [SerializeField] private GameObject[] _mutantPrefabs;
+    [Tooltip("Also roll for fully turned characters: residents who escaped a full-mutant encounter " +
+             "(SuspectRunRecords legacy mutants) and story NPCs who turned (NpcMutantPool, e.g. the postman).")]
+    [SerializeField] private bool _includeTurnedMutants = true;
+    [Tooltip("Chance (0-1) that each spawn is a fully turned character instead of a general-pool prefab. " +
+             "Falls back to the general pool when no turned character is available.")]
+    [SerializeField, Range(0f, 1f)] private float _turnedMutantChance = 0.35f;
     [Tooltip("How many single mutants attack over the whole march. Each spawns alone, roughly evenly " +
              "spaced along the route (see the progress range and jitter below).")]
     [SerializeField, Min(0)] private int _mutantSpawnCount = 6;
@@ -342,6 +350,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         foreach (MutantEnemy m in _escortMutants)
         {
             if (m == null) continue;
+            SuspectCharacter turnedCharacter = m.GetComponent<SuspectCharacter>();
+            if (turnedCharacter != null && turnedCharacter.Data != null)
+                SuspectRunRecords.Instance?.UnregisterActiveFullMutant(turnedCharacter.Data);
             NetworkObject no = m.GetComponent<NetworkObject>();
             if (no != null && no.IsSpawned) no.Despawn(true);
         }
@@ -877,6 +888,11 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                              $"{_mutantGiveUpSeconds:0}s — despawning it so the march can continue.", stuck);
             NetworkObject no = stuck.GetComponent<NetworkObject>();
             OnEscortMutantRemoved(stuck);
+            // A plain despawn skips OnRemovedFromPlay, so a turned resident would stay flagged as live
+            // and could never spawn again this session. They stay a legacy mutant (they got away).
+            SuspectCharacter turnedCharacter = stuck.GetComponent<SuspectCharacter>();
+            if (turnedCharacter != null && turnedCharacter.Data != null)
+                SuspectRunRecords.Instance?.UnregisterActiveFullMutant(turnedCharacter.Data);
             if (no != null && no.IsSpawned) no.Despawn(true);
         }
 
@@ -1007,14 +1023,11 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     /// </summary>
     private void SpawnRouteMutantServer()
     {
-        if (_mutantPrefabs == null || _mutantPrefabs.Length == 0)
+        if (!TryPickRouteMutant(out GameObject prefab, out SuspectRecord turnedRecord, out string npcMutantId))
         {
-            Debug.LogWarning("[LampDayEvent] No mutant prefabs assigned — skipping a procession mutant.", this);
+            Debug.LogWarning("[LampDayEvent] No mutant prefabs assigned and no turned mutants available — skipping a procession mutant.", this);
             return;
         }
-
-        GameObject prefab = _mutantPrefabs[UnityEngine.Random.Range(0, _mutantPrefabs.Length)];
-        if (prefab == null) return;
 
         if (!TryFindRouteMutantSpawn(prefab, out Vector3 spawnPos, out Vector3 crowdPos))
         {
@@ -1029,22 +1042,39 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         GameObject instance = Instantiate(prefab, spawnPos, rot);
         NetworkObject netObj = instance.GetComponent<NetworkObject>();
         MutantEnemy enemy = instance.GetComponent<MutantEnemy>();
-        if (netObj == null || enemy == null)
+        bool turned = turnedRecord != null || npcMutantId != null;
+        SuspectCharacter turnedCharacter = turned ? instance.GetComponent<SuspectCharacter>() : null;
+        if (netObj == null || enemy == null || (turned && turnedCharacter == null))
         {
-            Debug.LogError($"[LampDayEvent] Mutant prefab '{prefab.name}' needs NetworkObject + MutantEnemy.", this);
+            Debug.LogError($"[LampDayEvent] Mutant prefab '{prefab.name}' needs NetworkObject + MutantEnemy" +
+                           (turned ? " + SuspectCharacter." : "."), this);
             Destroy(instance);
             return;
         }
 
         LampDayVillager lead = FirstAliveVillager();
-        if (lead != null)
-        {
-            enemy.SetAggroTarget(lead.transform);
-            enemy.SetForceAggro(true);
-        }
+        Transform target = lead != null ? lead.transform : null;
         enemy.SetBreachChargeMode(true);
 
-        netObj.Spawn(true);
+        if (turned)
+        {
+            // Same activation as MutantSpawner's legacy path: full-mutant form, MutantEnemy initialised
+            // after the spawn, unique-instance registration, and escaped/killed bookkeeping.
+            netObj.Spawn(true);
+            turnedCharacter.ActivateAsLegacyMutant(target);
+            if (npcMutantId != null) NpcMutantPool.TrackInstance(npcMutantId, turnedCharacter);
+            Debug.Log($"[LampDayEvent] Procession mutant is turned character " +
+                      $"'{(npcMutantId ?? turnedRecord.SuspectData.name)}'.", this);
+        }
+        else
+        {
+            if (target != null)
+            {
+                enemy.SetAggroTarget(target);
+                enemy.SetForceAggro(true);
+            }
+            netObj.Spawn(true);
+        }
 
         MutantEnemy captured = enemy;
         Action handler = null;
@@ -1057,6 +1087,57 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
         Debug.Log($"[LampDayEvent] Procession mutant {_nextMutantSpawn}/{_mutantSpawnSchedule.Count} spawned at {spawnPos} " +
                   $"({Mathf.Sqrt(DistanceToRouteSqr(spawnPos)):0.0} m from the route).");
+    }
+
+    /// <summary>
+    /// Server. Picks the next procession mutant: with <see cref="_turnedMutantChance"/> a fully turned
+    /// character (escaped resident or turned story NPC, equal share each, same as MutantSpawner),
+    /// otherwise a random general-pool prefab. Rats and cockroaches are never picked.
+    /// </summary>
+    private bool TryPickRouteMutant(out GameObject prefab, out SuspectRecord turnedRecord, out string npcMutantId)
+    {
+        prefab = null;
+        turnedRecord = null;
+        npcMutantId = null;
+
+        var general = new List<GameObject>();
+        if (_mutantPrefabs != null)
+            foreach (GameObject p in _mutantPrefabs)
+                if (p != null && !IsVerminMutant(p)) general.Add(p);
+
+        if (_includeTurnedMutants && (general.Count == 0 || UnityEngine.Random.value < _turnedMutantChance))
+        {
+            SuspectRunRecords records = SuspectRunRecords.Instance;
+            int residents = records != null ? records.LegacyMutantCandidateCount : 0;
+            int npcs = NpcMutantPool.EligibleCount;
+
+            if (npcs > 0 && UnityEngine.Random.Range(0, residents + npcs) < npcs &&
+                NpcMutantPool.TryGetRandomEligible(out npcMutantId, out prefab))
+                return true;
+
+            npcMutantId = null;
+            prefab = null;
+            if (residents > 0)
+            {
+                turnedRecord = records.GetRandomLegacyMutantRecord();
+                if (turnedRecord != null)
+                {
+                    prefab = turnedRecord.SuspectData.CharacterPrefab.gameObject;
+                    return true;
+                }
+            }
+        }
+
+        if (general.Count == 0) return false;
+        prefab = general[UnityEngine.Random.Range(0, general.Count)];
+        return true;
+    }
+
+    private static bool IsVerminMutant(GameObject prefab)
+    {
+        string n = prefab.name;
+        return n.IndexOf("Roach", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^A-Za-z])Rats?([^A-Za-z]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     private bool TryFindRouteMutantSpawn(GameObject prefab, out Vector3 spawnPos, out Vector3 crowdPos)
