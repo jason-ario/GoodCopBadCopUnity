@@ -20,6 +20,10 @@ namespace GoodCopBadCop.EnvironmentSystem
         [Tooltip("The camera to track. Falls back to Camera.main if not assigned.")]
         [SerializeField] private Camera targetCamera;
 
+        [Tooltip("Optional compound shape (Water/Void boxes). When set it replaces this object's BoxCollider " +
+                 "for the inside test, and the Volume is made global with its weight driven by this zone.")]
+        [SerializeField] private WaterVolume waterVolume;
+
         [Header("Splash")]
         [Tooltip("Particle prefab to spawn at the water surface when the player enters or exits the zone.")]
         [SerializeField] private ParticleSystem splashEffectPrefab;
@@ -46,18 +50,26 @@ namespace GoodCopBadCop.EnvironmentSystem
         public static event Action<bool> OnPlayerBodyUnderwaterStateChanged;
 
         private static Transform _playerBodyTransform;
+        private static Camera _playerCamera;
 
         /// <summary>
-        /// Register the local player's root transform so all zones track body position independently.
+        /// Register the local player's root transform (and its own camera) so all zones track
+        /// body and head position independently.
         /// Call from <c>PlayerMovementController.OnNetworkSpawn</c> for the local player only.
         /// </summary>
-        public static void RegisterPlayerBody(Transform t) => _playerBodyTransform = t;
+        public static void RegisterPlayerBody(Transform t, Camera playerCamera = null)
+        {
+            _playerBodyTransform = t;
+            if (playerCamera != null)
+                _playerCamera = playerCamera;
+        }
 
-        /// <summary>Unregister the body transform on despawn.</summary>
+        /// <summary>Unregister the body transform (and its camera) on despawn.</summary>
         public static void UnregisterPlayerBody(Transform t)
         {
-            if (_playerBodyTransform == t)
-                _playerBodyTransform = null;
+            if (_playerBodyTransform != t) return;
+            _playerBodyTransform = null;
+            _playerCamera = null;
         }
 
         private Volume _volume;
@@ -73,27 +85,44 @@ namespace GoodCopBadCop.EnvironmentSystem
         {
             _volume = GetComponent<Volume>();
             _collider = GetComponent<BoxCollider>();
-            _volume.isGlobal = false;
+            // A compound shape can't be expressed by the Volume's own colliders, so the Volume goes
+            // global and this zone's weight (0 outside, 1 inside) alone decides where it applies.
+            _volume.isGlobal = waterVolume != null;
             _volume.weight = 0f;
         }
 
+        private bool IsInside(Vector3 worldPoint) =>
+            waterVolume != null ? waterVolume.Contains(worldPoint) : _collider.bounds.Contains(worldPoint);
+
         private void Start()
         {
-            if (targetCamera == null)
-                targetCamera = Camera.main;
-
             RefreshAudioFilterTarget();
+        }
+
+        /// <summary>
+        /// Picks the camera to test against this frame. Never caches a camera that has since been
+        /// deactivated: the scene-placed Player's camera is Camera.main at scene load but is disabled
+        /// once the real (prefab-spawned) local player takes over, and a disabled camera is not null.
+        /// Order: inspector override (if live) → registered local player camera (if live) → Camera.main.
+        /// </summary>
+        private Camera ResolveCamera()
+        {
+            if (targetCamera != null && targetCamera.isActiveAndEnabled)
+                return targetCamera;
+
+            if (_playerCamera != null && _playerCamera.isActiveAndEnabled)
+                return _playerCamera;
+
+            return Camera.main;
         }
 
         private void Update()
         {
-            if (targetCamera == null)
-            {
-                targetCamera = Camera.main;
+            Camera cam = ResolveCamera();
+            if (cam == null)
                 return;
-            }
 
-            bool inside = _collider.bounds.Contains(targetCamera.transform.position);
+            bool inside = IsInside(cam.transform.position);
 
             // Transition volume weight
             float targetWeight = inside ? 1f : 0f;
@@ -109,7 +138,7 @@ namespace GoodCopBadCop.EnvironmentSystem
             // Broadcast body state change (drives movement + ragdoll)
             if (_playerBodyTransform != null)
             {
-                bool bodyInside = _collider.bounds.Contains(_playerBodyTransform.position);
+                bool bodyInside = IsInside(_playerBodyTransform.position);
                 if (bodyInside != _isPlayerBodyUnderwater)
                 {
                     _isPlayerBodyUnderwater = bodyInside;
@@ -149,7 +178,9 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private void SpawnSplash(Vector3 bodyPosition)
         {
-            float surfaceY = _collider.bounds.max.y;
+            float surfaceY = waterVolume != null
+                ? waterVolume.GetSurfaceY(bodyPosition, _collider.bounds.max.y)
+                : _collider.bounds.max.y;
             Vector3 splashPos = new Vector3(bodyPosition.x, surfaceY, bodyPosition.z);
 
             if (splashEffectPrefab != null)
@@ -212,6 +243,7 @@ namespace GoodCopBadCop.EnvironmentSystem
 #if UNITY_EDITOR
         private void OnDrawGizmosSelected()
         {
+            if (waterVolume != null) return; // the WaterVolumeBox pieces draw their own gizmos
             BoxCollider col = GetComponent<BoxCollider>();
             if (col == null) return;
 

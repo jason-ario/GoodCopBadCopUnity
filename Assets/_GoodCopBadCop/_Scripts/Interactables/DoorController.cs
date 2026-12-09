@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshObstacle))]
-public class DoorController : Interactable, IMutantPassable
+public class DoorController : Interactable, IMutantPassable, ILockable
 {
     private NetworkVariable<bool> _doorOpen = new NetworkVariable<bool>(
         false,
@@ -53,6 +53,8 @@ public class DoorController : Interactable, IMutantPassable
     [SerializeField, LocalizeField] private string[] _tryToLeaveTutorialText;
     [Tooltip("When enabled, this door automatically locks when the shift starts and unlocks when it ends.")]
     [SerializeField] private bool _lockDuringShift = false;
+    [Tooltip("Optional LockController padlock on this door (add one with the inspector's Add Padlock button).")]
+    [SerializeField] private LockController _lockController;
 
     [Header("Unlock")]
     [SerializeField] private AudioClip _unlockSound;
@@ -85,6 +87,11 @@ public class DoorController : Interactable, IMutantPassable
             ShiftManager.Instance.OnDoorLock += ForceCloseAndLock;
             ShiftManager.Instance.OnDoorUnlock += Unlock;
         }
+
+        // In-scene NetworkObjects spawn in no guaranteed order: if the padlock spawned first, its
+        // Lock()/Unlock() call here was a no-op, so adopt its state (see GateController).
+        if (IsServer && _lockController != null)
+            _isLocked.Value = _lockController.IsLocked;
 
         // Sync visual state on late join
         ApplyDoorVisuals(_doorOpen.Value, _openedIn.Value);
@@ -142,6 +149,31 @@ public class DoorController : Interactable, IMutantPassable
     {
         if (!string.IsNullOrEmpty(interactVerb)) return interactVerb;
         return _doorOpen.Value ? Loc.N("Close") : Loc.N("Open");
+    }
+
+    // ── Keys (forwarded to the padlock so the whole door is a key target) ──────
+
+    /// <summary>The padlock guarding this door, if any.</summary>
+    public LockController Padlock => _lockController;
+
+    private bool PadlockAccepts(PickableObject item) =>
+        _lockController != null && _lockController.IsSpawned && _lockController.CanInteractWithItem(item);
+
+    public override bool CanInteractWithItem(PickableObject item) =>
+        PadlockAccepts(item) || base.CanInteractWithItem(item);
+
+    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) =>
+        PadlockAccepts(item) ? _lockController.GetItemUseVerb(player, item) : base.GetItemUseVerb(player, item);
+
+    public override void InteractWithItem(PlayerInteractionController player, PickableObject item)
+    {
+        if (PadlockAccepts(item))
+        {
+            _lockController.InteractWithItem(player, item);
+            return;
+        }
+
+        base.InteractWithItem(player, item);
     }
 
     public override void Interact(PlayerInteractionController player)

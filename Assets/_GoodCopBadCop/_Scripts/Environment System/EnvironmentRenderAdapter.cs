@@ -26,16 +26,30 @@ namespace GoodCopBadCop.EnvironmentSystem
         public void Initialize()
         {
             model.CurrentPreset
-                .Subscribe(ApplyPreset)
+                .Subscribe(preset => ApplyPreset(preset, instantGroundFog: false))
                 .AddTo(ref disposables);
+
+            EnvironmentPreset.EditedInPlayMode += OnPresetEdited;
         }
 
         public void Dispose()
         {
+            EnvironmentPreset.EditedInPlayMode -= OnPresetEdited;
             disposables.Dispose();
         }
 
-        private void ApplyPreset(EnvironmentPreset dayPreset)
+        // Live-tweak support: re-apply the active preset when it is edited in the Inspector during Play Mode.
+        private void OnPresetEdited(EnvironmentPreset preset)
+        {
+            if (preset == null || preset != model.CurrentPreset.CurrentValue)
+            {
+                return;
+            }
+
+            ApplyPreset(preset, instantGroundFog: true);
+        }
+
+        private void ApplyPreset(EnvironmentPreset dayPreset, bool instantGroundFog)
         {
             if (dayPreset == null)
             {
@@ -50,6 +64,13 @@ namespace GoodCopBadCop.EnvironmentSystem
             RenderSettings.skybox = dayPreset.Skybox;
 
             ApplyVolumetricFog(dayPreset);
+            ApplyGroundFog(dayPreset, instantGroundFog);
+        }
+
+        private static void ApplyGroundFog(EnvironmentPreset dayPreset, bool instant)
+        {
+            GroundFogPresetSettings settings = dayPreset.groundFog ?? new GroundFogPresetSettings();
+            GroundFogVolume.SetEnvironmentLook(settings.Resolve(dayPreset), instant);
         }
 
         private void ApplyVolumetricFog(EnvironmentPreset dayPreset)

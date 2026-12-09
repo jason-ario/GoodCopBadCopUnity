@@ -62,6 +62,10 @@ public class DebugConsole : MonoBehaviour
     [Tooltip("How many suspects the 'Day 3 Power Station + Full Mutants' skip turns into full mutants and spawns at the power plant.")]
     [SerializeField, Min(1)] private int _powerPlantFullMutantCount = 6;
 
+    [Header("Lamp Day Debug")]
+    [Tooltip("Where the 'Day 5 — Lamp Day Procession' skip places the local player. Assign the scene's 'Lamp day pos skip'. If empty, it's found by name at runtime.")]
+    [SerializeField] private Transform _lampDayProcessionSpawnPoint;
+
     [Header("Gate Debug")]
     [Tooltip("Start Shift Gate — forced into post-intro state by the F12 skip so interactions toggle it instead of opening the start-shift screen.")]
     [SerializeField] private GateStartShiftController _startShiftGate;
@@ -82,6 +86,16 @@ public class DebugConsole : MonoBehaviour
         // The "Game Start Point" editor window jumps straight into gameplay — the main menu
         // screen must never be shown, same as cutsceneMode.
         hideMainMenu |= DebugStartPointPrefs.Selected != DebugStartPoint.None;
+
+        // The "Quick Play" window also skips straight to gameplay. Clear every serialized skip
+        // flag on this runtime instance so ShiftManager/PlayerTutorialUI don't run their own
+        // skip sequences on top of it (play-mode only; the scene asset is untouched).
+        if (QuickPlaySession.IsActive)
+        {
+            hideMainMenu = true;
+            skipMainMenu = skipLobby = skipInitialShiftTransition = cutsceneMode = false;
+            skipToBoothReady = skipToDay1Booth = skipToAfterShift = autoStart = false;
+        }
 #endif
 
         if (hideMainMenu)
@@ -98,6 +112,14 @@ public class DebugConsole : MonoBehaviour
     private async void Start()
     {
 #if UNITY_EDITOR
+        // Editor-only "Good Cop Bad Cop > Quick Play" window: highest priority. Spawns the player
+        // at the scene's Quick Play marker with no campaign/day activation at all.
+        if (QuickPlaySession.IsActive)
+        {
+            StartQuickPlay();
+            return;
+        }
+
         // Editor-only override set by the "Good Cop Bad Cop > Game Start Point" window.
         // Takes priority over every other skip flag below — it bootstraps a host session
         // and jumps straight to the chosen point, skipping the main menu and lobby flow.
@@ -418,13 +440,142 @@ public class DebugConsole : MonoBehaviour
             case DebugStartPoint.FreePlayDay5Booth:
                 EnsureGameStartedThen(StartFreePlayDay5);
                 break;
+            case DebugStartPoint.Day5DuskInBooth:
+                EnsureGameStartedThen(SkipToDay5DuskBooth);
+                break;
+            case DebugStartPoint.Day5LampDayProcession:
+                EnsureGameStartedThen(SkipToDay5LampDayProcession);
+                break;
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
                 break;
+            case DebugStartPoint.CustomDay:
+            {
+                int day = DebugStartPointPrefs.Day;
+                DebugDayStartMode mode = DebugStartPointPrefs.DayMode;
+                Debug.Log($"[DebugConsole] Game Start Point — Day {day} ({mode}).");
+                EnsureGameStartedThen(() => StartOnDay(day, mode));
+                break;
+            }
             case DebugStartPoint.None:
             default:
                 break;
         }
+    }
+
+    /// <summary>
+    /// "Quick Play" window entry: hosts an offline session (UnityTransport, no Steam lobby wait),
+    /// spawns the local player at the <see cref="QuickPlaySpawnMarker"/> and hands over control.
+    /// Deliberately never calls <see cref="GameManager.TryStartGame"/>, so
+    /// <see cref="CampaignManager.StartCampaign"/> never runs: no day is activated and no
+    /// DayActivated scripts, day pop-ups, tutorials, intro cinematic or bus cutscene play.
+    /// </summary>
+    private async void StartQuickPlay()
+    {
+        Vector3 position;
+        Quaternion rotation;
+        bool outside;
+
+        QuickPlaySpawnMarker marker = QuickPlaySpawnMarker.Find();
+        if (marker != null)
+        {
+            // Small lift so the CharacterController never starts intersecting the floor.
+            position = marker.transform.position + Vector3.up * 0.05f;
+            rotation = marker.SpawnRotation;
+            outside = marker.SpawnOutside;
+        }
+        else
+        {
+            Transform fallback = PlayerSpawner.Instance != null ? PlayerSpawner.Instance.GetBoothSpawnPoint(0) : null;
+            if (fallback == null)
+            {
+                Debug.LogError("[QuickPlay] No Quick Play Spawn marker and no booth spawn point — cannot spawn the player.");
+                return;
+            }
+
+            Debug.LogWarning("[QuickPlay] No Quick Play Spawn marker in the scene — using the booth spawn point. " +
+                             "Drag one in from Good Cop Bad Cop > Quick Play.");
+            position = fallback.position;
+            rotation = fallback.rotation;
+            outside = false;
+        }
+
+        UseOfflineTransportForQuickPlay();
+
+        if (!await LobbyManager.Instance.CreateLobby())
+        {
+            Debug.LogError("[QuickPlay] Failed to start a host session.");
+            return;
+        }
+
+        GameManager.Instance.StartQuickPlayServer(position, rotation, outside);
+        StartCoroutine(QuickPlayEnterGameplayRoutine());
+    }
+
+    /// <summary>Switches the NetworkManager to its UnityTransport (same as Tools > Quick Connect) so hosting is instant and works without Steam.</summary>
+    private static void UseOfflineTransportForQuickPlay()
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null) return;
+
+        var unityTransport = nm.GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>();
+        if (unityTransport == null)
+        {
+            Debug.LogWarning("[QuickPlay] No UnityTransport on the NetworkManager — hosting through the configured transport instead.");
+            return;
+        }
+
+        unityTransport.SetConnectionData("127.0.0.1", 7777);
+        nm.NetworkConfig.NetworkTransport = unityTransport;
+
+        var facepunch = nm.GetComponent<Netcode.Transports.Facepunch.FacepunchTransport>();
+        if (facepunch != null)
+            facepunch.enabled = false;
+
+        unityTransport.enabled = true;
+    }
+
+    private IEnumerator QuickPlayEnterGameplayRoutine()
+    {
+        const float timeout = 10f;
+        float waited = 0f;
+        while (PlayerInstance.Instance == null && waited < timeout)
+        {
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (PlayerInstance.Instance == null)
+        {
+            Debug.LogError("[QuickPlay] Local player never spawned.");
+            yield break;
+        }
+
+        // Tear down the main menu presentation (menu canvas, menu cutscene camera/music).
+        _mainMenuController.TransitionToGameplay();
+        _mainMenuController.StopMainMenuMusic();
+        _mainMenuController.FadeOutCutsceneMusic(0f);
+
+        // Start Shift Gates would otherwise open the start-shift screen on interact.
+        foreach (GateStartShiftController gate in FindObjectsByType<GateStartShiftController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            gate.ForceIntroComplete();
+
+        UIController.Instance?.ShowPlayerUI();
+        AudioManager.Instance?.StartAmbientAudio();
+
+        PlayerInstance player = PlayerInstance.Instance;
+        player.CanControl = true;
+        player.SetCanInteract(true);
+        player.SetCanMove(true);
+        player.EnableReticle();
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        // Restores gameplay-only scene state (vignette, breakable glass). No day logic listens to it.
+        GameManager.Instance.OnGameStart?.Invoke();
+
+        Debug.Log($"[QuickPlay] Spawned at {player.transform.position} — no day active, campaign not started.");
     }
 #endif
 
@@ -538,24 +689,7 @@ public class DebugConsole : MonoBehaviour
     /// </summary>
     public void StartFreePlay()
     {
-        if (CampaignManager.Instance == null)
-        {
-            Debug.LogWarning("[DebugConsole] StartFreePlay: CampaignManager not available — start the game first.");
-            return;
-        }
-
-        SkipToDay(4);
-        StartCoroutine(StartFreePlayAfterDayLoad());
-    }
-
-    private IEnumerator StartFreePlayAfterDayLoad()
-    {
-        // Let CampaignManager activate Day 4 and apply its normal setup (including power on).
-        yield return null;
-
-        FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
-        ShiftManager.Instance?.TryStartShift();
-        Debug.Log("[DebugConsole] Free Play started — Day 4 shift is running, the tool locker is unlocked, and regular suspects will arrive.");
+        StartFreePlayOnDay(4);
     }
 
     /// <summary>
@@ -564,25 +698,69 @@ public class DebugConsole : MonoBehaviour
     /// </summary>
     public void StartFreePlayDay5()
     {
+        StartFreePlayOnDay(5);
+    }
+
+    /// <summary>
+    /// Generic free play: skips to <paramref name="day"/> in the booth, then (one frame later,
+    /// once the day has activated) unlocks the tool locker and starts the shift so regular
+    /// suspects arrive. Used by the Day 4/Day 5 free-play entries and the "Game Start Point"
+    /// window's Day Start selector.
+    /// </summary>
+    public void StartFreePlayOnDay(int day)
+    {
         if (CampaignManager.Instance == null)
         {
-            Debug.LogWarning("[DebugConsole] StartFreePlayDay5: CampaignManager not available — start the game first.");
+            Debug.LogWarning($"[DebugConsole] StartFreePlayOnDay({day}): CampaignManager not available — start the game first.");
             return;
         }
 
-        SkipToDay(5);
-        StartCoroutine(StartFreePlayDay5AfterDayLoad());
+        SkipToDay(day);
+        StartCoroutine(StartFreePlayAfterDayLoad(day));
     }
 
-    private IEnumerator StartFreePlayDay5AfterDayLoad()
+    private IEnumerator StartFreePlayAfterDayLoad(int day)
     {
-        // Let CampaignManager activate Day 5 and apply its normal setup.
+        // Let CampaignManager activate the day and apply its normal setup (including power on).
         // UnlockTutorialGatedItemsAfterDelay (launched by SkipToDay) also runs this frame.
         yield return null;
 
         FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
         ShiftManager.Instance?.TryStartShift();
-        Debug.Log("[DebugConsole] Free Play Day 5 started — shift is running, tool locker unlocked, stamps interactable.");
+        Debug.Log($"[DebugConsole] Free Play Day {day} started — shift is running, tool locker unlocked, stamps interactable.");
+    }
+
+    /// <summary>
+    /// Generic "start on Day N" used by the "Game Start Point" window's Day Start selector.
+    /// <see cref="DebugDayStartMode.InsideBunker"/> mirrors <see cref="SkipToStartOfDay2"/>
+    /// (natural start-of-day position), <see cref="DebugDayStartMode.BoothReady"/> mirrors
+    /// <see cref="SkipToDay"/>, and <see cref="DebugDayStartMode.ShiftRunning"/> mirrors free play.
+    /// Expects the game to already be started (call via <see cref="EnsureGameStartedThen"/>).
+    /// </summary>
+    public void StartOnDay(int day, DebugDayStartMode mode)
+    {
+        if (CampaignManager.Instance == null)
+        {
+            Debug.LogWarning($"[DebugConsole] StartOnDay({day}): CampaignManager not available — start the game first.");
+            return;
+        }
+
+        switch (mode)
+        {
+            case DebugDayStartMode.BoothReady:
+                SkipToDay(day);
+                break;
+            case DebugDayStartMode.ShiftRunning:
+                StartFreePlayOnDay(day);
+                break;
+            case DebugDayStartMode.InsideBunker:
+            default:
+                CampaignManager.Instance.JumpToDay(day);
+                ShiftManager.Instance.SkipToInsideBunker();
+                if (day != 1)
+                    StartCoroutine(UnlockTutorialGatedItemsAfterDelay());
+                break;
+        }
     }
 
     /// <summary>
@@ -1141,6 +1319,149 @@ public class DebugConsole : MonoBehaviour
         ShiftManager.Instance?.MarkSuspectsComplete();
 
         Debug.Log("[DebugConsole] Skipped to Day 3 — player in booth, all suspects marked processed (post-shift/Dusk).");
+    }
+
+    /// <summary>
+    /// Skips to Day 5 at Dusk with the player in the booth: every suspect is marked processed,
+    /// which fires <see cref="ShiftManager.OnLastSuspectProcessed"/> exactly like live play, so
+    /// <see cref="Day_05"/> spawns the Lamp Day procession and HQ's call rings. Everything a
+    /// Day 5 player would have access to is unlocked: booth door and every other door, the
+    /// exterior gates and their padlocks, the Start Shift Gate, the tool locker, stamps and folders.
+    /// Mirrors <see cref="SkipToDay3PostShiftBooth"/>. The Day 5 morning beats (bunker megaphone
+    /// announcement, cult gate disturbance) and the "Process residents" task are suppressed.
+    /// </summary>
+    public void SkipToDay5DuskBooth() => SkipToDay5Dusk(atLampDayProcession: false);
+
+    /// <summary>
+    /// Same Dusk setup as <see cref="SkipToDay5DuskBooth"/>, but HQ's call and the gate key are
+    /// skipped — the procession is left gathered at the start of its path (talk to a villager
+    /// to start the march) — and the local player is placed at
+    /// <see cref="_lampDayProcessionSpawnPoint"/> ("Lamp day pos skip", by the bridge).
+    /// </summary>
+    public void SkipToDay5LampDayProcession() => SkipToDay5Dusk(atLampDayProcession: true);
+
+    private void SkipToDay5Dusk(bool atLampDayProcession)
+    {
+        string label = atLampDayProcession ? nameof(SkipToDay5LampDayProcession) : nameof(SkipToDay5DuskBooth);
+        if (CampaignManager.Instance == null)
+        {
+            Debug.LogWarning($"[DebugConsole] {label}: CampaignManager not available — start the game first.");
+            return;
+        }
+
+        SkipToDay(5);
+
+        // SkipToBoothReady raises OnDayStart at the end of THIS frame, so the morning beats must be
+        // suppressed now — the one-frame-delayed coroutine below would already be too late.
+        Day_05 day5 = CampaignManager.Instance.GetDay<Day_05>();
+        if (day5 != null)
+            day5.DebugSkipMorningEvents();
+        else
+            Debug.LogWarning($"[DebugConsole] {label}: Day_05 not found — morning announcement/cult gate not suppressed.");
+
+        StartCoroutine(SkipToDay5DuskAfterDelay(atLampDayProcession, label));
+    }
+
+    private IEnumerator SkipToDay5DuskAfterDelay(bool atLampDayProcession, string label)
+    {
+        // Wait one frame for Day_05 to activate and subscribe to OnLastSuspectProcessed.
+        yield return null;
+
+        if (Day_05.Instance == null)
+        {
+            Debug.LogWarning($"[DebugConsole] {label}: Day_05.Instance not found after SkipToDay(5).");
+            yield break;
+        }
+
+        _startShiftGate?.ForceIntroComplete();
+
+        // No suspects will arrive, so the lineup can never exhaust on its own — and the
+        // "Process residents" row would otherwise sit in the HUD at 0/N for the whole Dusk.
+        ProcessResidentsTask.SuppressNextShiftStart = true;
+        ShiftManager.OverrideFirstArrivalInterval = new Vector2(9999f, 9999f);
+        ShiftManager.Instance?.TryStartShift();
+
+        // Let the shift ClientRpc and shiftStarted NetworkVariable propagate.
+        yield return null;
+        yield return null;
+
+        // Dusk: OnLastSuspectProcessed → Day_05 starts the procession + HQ call.
+        ShiftManager.Instance?.MarkSuspectsComplete();
+        UnlockEverythingForDebugSkip(5);
+
+        if (atLampDayProcession)
+        {
+            LampDayEvent.Instance?.DebugSkipToGathering();
+            TeleportLocalPlayerToLampDayProcession();
+        }
+
+        // The shift-start sequence can still lock "lock during shift" doors ~3 s after
+        // TryStartShift; re-apply once it has finished.
+        yield return new WaitForSeconds(4f);
+        UnlockEverythingForDebugSkip(5);
+
+        Debug.Log(atLampDayProcession
+            ? "[DebugConsole] Skipped to Day 5 Lamp Day — procession gathered at the bridge, player at 'Lamp day pos skip', doors/gates unlocked."
+            : "[DebugConsole] Skipped to Day 5 Dusk — player in booth, all suspects processed, doors/gates/locker unlocked, Lamp Day procession started.");
+    }
+
+    private void TeleportLocalPlayerToLampDayProcession()
+    {
+        Transform point = _lampDayProcessionSpawnPoint;
+        if (point == null)
+        {
+            GameObject found = GameObject.Find("Lamp day pos skip");
+            if (found != null) point = found.transform;
+        }
+
+        if (point == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5LampDayProcession: no spawn point — assign _lampDayProcessionSpawnPoint ('Lamp day pos skip').");
+            return;
+        }
+
+        if (PlayerInstance.Instance == null)
+        {
+            Debug.LogWarning("[DebugConsole] SkipToDay5LampDayProcession: PlayerInstance.Instance not found.");
+            return;
+        }
+
+        PlayerInstance.Instance.SetPosition(point);
+        PlayerInstance.Instance.SetIsOutside(true);
+    }
+
+    /// <summary>
+    /// Server-only debug helper: unlocks every door, exterior gate, day-gated padlock, the tool
+    /// locker, ink stamps and folder stacks, and flips every Start Shift Gate to post-intro.
+    /// </summary>
+    private void UnlockEverythingForDebugSkip(int day)
+    {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+
+        ShiftManager.Instance?.OnDoorUnlock?.Invoke();
+
+        foreach (DoorController door in FindObjectsByType<DoorController>(FindObjectsSortMode.None))
+        {
+            door.SetInteractionBlocked(false);
+            if (door.IsLocked) door.Unlock();
+        }
+
+        foreach (LockController padlock in FindObjectsByType<LockController>(FindObjectsSortMode.None))
+            padlock.TryAutoUnlockForDay(day);
+
+        foreach (GateController gate in FindObjectsByType<GateController>(FindObjectsSortMode.None))
+            gate.Unlock();
+
+        foreach (GateStartShiftController startGate in FindObjectsByType<GateStartShiftController>(FindObjectsSortMode.None))
+            startGate.ForceIntroComplete();
+
+        FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
+
+        foreach (InkStamp stamp in FindObjectsByType<InkStamp>(FindObjectsSortMode.None))
+            stamp.SetSlotInteractable(true);
+
+        foreach (StackOfFolders stack in FindObjectsByType<StackOfFolders>(FindObjectsSortMode.None))
+            stack.SetInteractable(true);
     }
 
     /// <summary>

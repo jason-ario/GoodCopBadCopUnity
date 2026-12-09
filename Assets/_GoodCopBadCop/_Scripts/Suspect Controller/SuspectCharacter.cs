@@ -600,7 +600,17 @@ public class SuspectCharacter : Interactable
 
         // Settle beat — character finishes facing the player before the first line plays.
         // Matches the 1-second wait used by SuspectEncounterManager.PlayIntroDialogue.
-        yield return new WaitForSeconds(1f);
+        // The window may be closed (or the booth emptied) during the beat, so re-check after it;
+        // if not ready, wait until it is and give a fresh settle beat before starting.
+        while (true)
+        {
+            yield return new WaitForSeconds(1f);
+            if (!IsSpawned) yield break;
+            if (SuspectController.IsBoothReadyForDialogue()) break;
+
+            yield return new WaitUntil(() => !IsSpawned || SuspectController.IsBoothReadyForDialogue());
+            if (!IsSpawned) yield break;
+        }
 
         Debug.Log($"[SuspectCharacter] '{name}': starting full-mutant cutscene '{cutscene.name}'.");
         ScriptedDialogueRunner.Instance.PlayDialogue(this, cutscene, onComplete: BeginMutantBehavior);
@@ -2873,8 +2883,188 @@ public class SuspectCharacter : Interactable
         }
     }
 
+    // Proximity Look (local, cosmetic)
+
+    [Header("Proximity Look")]
+    [Tooltip("When enabled, this character's head turns to look at the local player's camera " +
+             "whenever it comes within Proximity Look Range, and stops looking while walking/running. " +
+             "Purely local: each client sees characters look at their own camera.")]
+    [SerializeField] private bool _proximityLookEnabled = true;
+
+    [Tooltip("Distance (meters, flat XZ) at which the character starts looking at the player.")]
+    [SerializeField, Min(0f)] private float _proximityLookRange = 4f;
+
+    [Tooltip("Extra distance beyond the range before the character stops looking, so the look " +
+             "doesn't flicker on/off at the edge.")]
+    [SerializeField, Min(0f)] private float _proximityLookExitBuffer = 1f;
+
+    [Tooltip("Horizontal speed (m/s) above which the character counts as walking, as well as " +
+             "the Walking/Running animator bools.")]
+    [SerializeField, Min(0f)] private float _proximityLookWalkSpeedThreshold = 0.35f;
+
+    [Tooltip("How fast (amount per second) the look fades out when the character starts walking, " +
+             "and back in when they stop.")]
+    [SerializeField, Min(0.01f)] private float _proximityLookBlendSpeed = 3f;
+
+    private FLookAnimator[] _proximityLookAnimators;
+    private float[] _proximityLookBaseAmounts;
+    private float _proximityLookBlend = 1f;
+    private bool _proximityLookAssigned;
+    private Transform _proximityLookTarget;
+    private bool _proximityLookSuspended;
+    private Vector3 _proximityLookLastPos;
+    private bool _proximityLookHasLastPos;
+    private float _proximityLookSpeed;
+    private bool _proximityLookParamsCached;
+    private bool _hasWalkingParam, _hasRunningParam, _hasRunningHumanParam;
+
+    /// <summary>
+    /// Local-only. Points <see cref="lookAnimator"/> at this client's camera while the player is
+    /// within <see cref="_proximityLookRange"/>, and fades every FLookAnimator on the character out
+    /// while it is walking or running. Never steals a look target another system assigned
+    /// (dialogue, cutscenes, mutant chase). It only clears a target it set itself.
+    /// </summary>
+    private void UpdateProximityLook()
+    {
+        if (lookAnimator == null) return;
+
+        if (_proximityLookAnimators == null)
+        {
+            _proximityLookAnimators = GetComponentsInChildren<FLookAnimator>(true);
+            _proximityLookBaseAmounts = new float[_proximityLookAnimators.Length];
+            for (int i = 0; i < _proximityLookAnimators.Length; i++)
+                _proximityLookBaseAmounts[i] = _proximityLookAnimators[i].LookAnimatorAmount;
+        }
+
+        Camera cam = Camera.main;
+        Transform camT = cam != null ? cam.transform : null;
+
+        // Walking state: replicated locomotion bools plus measured speed, so any movement driver
+        // (DOTween, NavMeshAgent, NetworkTransform on clients, scripted fallbacks) counts.
+        Vector3 pos = transform.position;
+        float dt = Time.deltaTime;
+        if (_proximityLookHasLastPos && dt > 0f)
+        {
+            Vector3 delta = pos - _proximityLookLastPos;
+            delta.y = 0f;
+            float instSpeed = delta.magnitude / dt;
+            _proximityLookSpeed = Mathf.Lerp(_proximityLookSpeed, instSpeed, 1f - Mathf.Exp(-10f * dt));
+        }
+        _proximityLookLastPos = pos;
+        _proximityLookHasLastPos = true;
+
+        bool walking = _proximityLookSpeed > _proximityLookWalkSpeedThreshold || AnimatorSaysMoving();
+
+        // Fade look out while walking, but only when the current target is the player camera
+        // (ours or SuspectController.EnableLook's). Scripted non-camera targets stay untouched.
+        Transform current = lookAnimator.ObjectToFollow;
+        bool targetIsPlayerCam = current == null || current == camT || current == _proximityLookTarget;
+        float desiredBlend = walking && targetIsPlayerCam ? 0f : 1f;
+        _proximityLookBlend = Mathf.MoveTowards(_proximityLookBlend, desiredBlend, _proximityLookBlendSpeed * dt);
+        ApplyProximityLookBlend(_proximityLookBlend);
+
+        // Someone else cleared the target: our claim is gone. If they merely overrode it
+        // (e.g. a dialogue that saves and later restores the previous target), keep the claim so
+        // we can release it once it comes back and the player is out of range.
+        if (_proximityLookAssigned && current == null)
+        {
+            _proximityLookAssigned = false;
+            _proximityLookTarget = null;
+        }
+
+        bool owned = _proximityLookAssigned && current == _proximityLookTarget;
+
+        if (camT == null) return;
+
+        Vector3 toCam = camT.position - pos;
+        toCam.y = 0f;
+        float dist = toCam.magnitude;
+
+        float range = owned ? _proximityLookRange + _proximityLookExitBuffer : _proximityLookRange;
+        bool inRange = dist <= range;
+
+        if (inRange && !walking)
+        {
+            if (!_proximityLookAssigned && current == null)
+            {
+                lookAnimator.ObjectToFollow = camT;
+                _proximityLookTarget = camT;
+                _proximityLookAssigned = true;
+            }
+        }
+        else if (owned && !inRange)
+        {
+            // Walking alone only fades the look (blend above). The target is released when the
+            // player leaves range, so it resumes smoothly if they stop nearby.
+            ReleaseProximityLook();
+        }
+    }
+
+    private bool AnimatorSaysMoving()
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return false;
+
+        if (!_proximityLookParamsCached)
+        {
+            _proximityLookParamsCached = true;
+            foreach (AnimatorControllerParameter p in animator.parameters)
+            {
+                if (p.type != AnimatorControllerParameterType.Bool) continue;
+                if (p.name == "Walking") _hasWalkingParam = true;
+                else if (p.name == "Running") _hasRunningParam = true;
+                else if (p.name == "RunningHuman") _hasRunningHumanParam = true;
+            }
+        }
+
+        return (_hasWalkingParam && animator.GetBool("Walking"))
+            || (_hasRunningParam && animator.GetBool("Running"))
+            || (_hasRunningHumanParam && animator.GetBool("RunningHuman"));
+    }
+
+    private void ApplyProximityLookBlend(float blend)
+    {
+        if (_proximityLookAnimators == null) return;
+        for (int i = 0; i < _proximityLookAnimators.Length; i++)
+        {
+            FLookAnimator look = _proximityLookAnimators[i];
+            if (look != null) look.LookAnimatorAmount = _proximityLookBaseAmounts[i] * blend;
+        }
+    }
+
+    private void ReleaseProximityLook()
+    {
+        if (_proximityLookAssigned && lookAnimator != null && lookAnimator.ObjectToFollow == _proximityLookTarget)
+            lookAnimator.ObjectToFollow = null;
+        _proximityLookAssigned = false;
+        _proximityLookTarget = null;
+    }
+
+    /// <summary>
+    /// Hands look control back to whoever owns it next (mutant chase, corpse, disabled feature):
+    /// releases our target and restores the original look amounts once.
+    /// </summary>
+    private void SuspendProximityLook()
+    {
+        if (_proximityLookSuspended) return;
+        _proximityLookSuspended = true;
+        ReleaseProximityLook();
+        _proximityLookBlend = 1f;
+        ApplyProximityLookBlend(1f);
+    }
+
     private void Update()
     {
+        bool proximityLookActive = _proximityLookEnabled && !_suspectUpdateDisabled && !_isDead && !_deathVisualsApplied;
+        if (proximityLookActive)
+        {
+            _proximityLookSuspended = false;
+            UpdateProximityLook();
+        }
+        else
+        {
+            SuspendProximityLook();
+        }
+
         if (_suspectUpdateDisabled) return;
 
         if (_facingPlayer)

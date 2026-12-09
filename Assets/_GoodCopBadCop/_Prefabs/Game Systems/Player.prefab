@@ -7861,6 +7861,7 @@ GameObject:
   - component: {fileID: 2732058897910838061}
   - component: {fileID: 5725641034825503028}
   - component: {fileID: 3554805936280056238}
+  - component: {fileID: 5446364961185354074}
   m_Layer: 14
   m_Name: Player
   m_TagString: Player
@@ -8063,6 +8064,21 @@ MonoBehaviour:
   camLeftArmIKTarget: {fileID: 368350669728821417}
   useStableLeftElbowPole: 1
   leftElbowPoleDirection: {x: -0.5, y: -1, z: 0}
+  armsViewReference: {fileID: 7342743542733398178}
+  swimArmsRotationOffset: {x: -50, y: 0, z: 0}
+  swimArmsPositionOffset: {x: 0, y: -0.2, z: -0.05}
+  anchorSwimArmsToChest: 1
+  swimBackArmsRotationOffset: {x: -35, y: 0, z: 0}
+  swimBackArmsPositionOffset: {x: 0, y: 0.05, z: 0.1}
+  treadArmsRotationOffset: {x: 0, y: 0, z: 0}
+  treadArmsPositionOffset: {x: 0, y: 0, z: -0.2}
+  armsWaterOffsetBlendSpeed: 6
+  releaseBodyWhileSwimming: 1
+  swimBodyReleaseBlendSpeed: 6
+  swimBodyBackOffset: 0.45
+  swimBodyPitchFollow: 1
+  swimBodyPitchMax: 80
+  proxySwimPoseSmoothing: 15
   headPitchWeight: 0.1
   neckPitchWeight: 0.1
   spinePitchWeight: 0.2
@@ -8733,6 +8749,22 @@ MonoBehaviour:
       NameHash: 1170693662
       Synchronize: 1
       ParameterType: 1
+    - name: DrinkingVodka
+      NameHash: -1508323463
+      Synchronize: 1
+      ParameterType: 4
+    - name: InWater
+      NameHash: -2100212419
+      Synchronize: 1
+      ParameterType: 4
+    - name: IsSwimming
+      NameHash: 1389764929
+      Synchronize: 1
+      ParameterType: 4
+    - name: SwimBackward
+      NameHash: -1457029436
+      Synchronize: 1
+      ParameterType: 4
   AnimatorParametersExpanded: 0
 --- !u!114 &5788097999620647467
 MonoBehaviour:
@@ -8991,6 +9023,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerDrunkState
   ShowTopMostFoldoutHeaderGroup: 1
+  drinksToGetDrunk: 3
+  soberUpSeconds: 30
 --- !u!114 &7121558160857744628
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9207,6 +9241,7 @@ MonoBehaviour:
   _footstepReferenceSpeed: 3.5
   _isOutside: 1
   fleeInsteadOfDie: 1
+  fireKillsPermanently: 1
   fleeSpeed: 12
   fleeDespawnTimeout: 8
   fleeBreakoutDoorRadius: 8
@@ -10082,7 +10117,7 @@ MonoBehaviour:
   seeThroughTextureUVSpace: 0
   seeThroughTextureScale: 1
   seeThroughChildrenSortingMode: 0
-  rmsCount: 899
+  rmsCount: 903
   hitFxInitialIntensity: 0
   hitFxMode: 0
   hitFXTriggerMode: 0
@@ -10117,6 +10152,24 @@ MonoBehaviour:
   _destroyOnCollect: 0
   _kickable: 0
   _burnable: 0
+--- !u!114 &5446364961185354074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2953290070593623070}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c0d23b36c81644446a9c8344824124cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GroundFogInteractor
+  radius: 1.4
+  idleClear: 0.536
+  movingClear: 1
+  fullSpeed: 6
+  pushMultiplier: 1
+  maxHeightAboveGround: 2
 --- !u!1 &3028353245222770677
 GameObject:
   m_ObjectHideFlags: 0
@@ -14095,6 +14148,10 @@ PrefabInstance:
       propertyPath: rmsCount
       value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 3371570976702362017, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3481964291864159199, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.00040433794
@@ -15334,6 +15391,10 @@ PrefabInstance:
     - target: {fileID: 5277111936511558933, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
       propertyPath: m_LocalRotation.z
       value: -0.00045481324
+      objectReference: {fileID: 0}
+    - target: {fileID: 5414845852277158024, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 2441882298
       objectReference: {fileID: 0}
     - target: {fileID: 5435518684700577242, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
       propertyPath: m_Data.m_WorldUpObject
@@ -18423,6 +18484,10 @@ PrefabInstance:
       propertyPath: m_Data.m_SourceObjects.m_Item0.transform
       value: 
       objectReference: {fileID: 7634414149529840893}
+    - target: {fileID: 9149870948967350991, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1863102689
+      objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 7860748926864030804, guid: 6bbb0d6d43f6d39459511df2d07d9ee0, type: 3}
     m_RemovedGameObjects:
@@ -19146,6 +19211,10 @@ PrefabInstance:
     - target: {fileID: 652880582603315699, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: InScenePlacedSourceGlobalObjectIdHash
       value: 2146751676
+      objectReference: {fileID: 0}
+    - target: {fileID: 720519126753744180, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 938630633403992990, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: rmsCount
@@ -20121,7 +20190,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4450952287966688868, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: itemsHeld.Array.size
-      value: 54
+      value: 56
       objectReference: {fileID: 0}
     - target: {fileID: 4450952287966688868, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: 'itemsHeld.Array.data[52]'
@@ -20131,6 +20200,14 @@ PrefabInstance:
       propertyPath: 'itemsHeld.Array.data[53]'
       value: 
       objectReference: {fileID: 7663523310165545983}
+    - target: {fileID: 4450952287966688868, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+      propertyPath: 'itemsHeld.Array.data[54]'
+      value: 
+      objectReference: {fileID: 8919957662855297292}
+    - target: {fileID: 4450952287966688868, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+      propertyPath: 'itemsHeld.Array.data[55]'
+      value: 
+      objectReference: {fileID: 5069109624843290716}
     - target: {fileID: 4456272616299398466, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: GlobalObjectIdHash
       value: 1267377038
@@ -21047,6 +21124,10 @@ PrefabInstance:
       propertyPath: 'itemsHeld.Array.data[5]'
       value: 
       objectReference: {fileID: 4445574639622682338}
+    - target: {fileID: 6471437930753287770, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 2468618619
+      objectReference: {fileID: 0}
     - target: {fileID: 6509094410459940034, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: GlobalObjectIdHash
       value: 3482329557
@@ -21318,6 +21399,10 @@ PrefabInstance:
     - target: {fileID: 7717211661259219720, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0.00023896992
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786882333418607645, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 55819844
       objectReference: {fileID: 0}
     - target: {fileID: 7829164735242457419, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
       propertyPath: GlobalObjectIdHash
@@ -21720,6 +21805,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8764360632493934981, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
   m_PrefabInstance: {fileID: 4866153738986798312}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &5069109624843290716 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 419139689215390900, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+  m_PrefabInstance: {fileID: 4866153738986798312}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 029c24d9c8fbe144d918bf29f9aef434, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KeyController
 --- !u!1 &5624978964386822968 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 975026690737375184, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
@@ -21746,6 +21842,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4287094895024622540, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
   m_PrefabInstance: {fileID: 4866153738986798312}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &8919957662855297292 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4053806150028379620, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}
+  m_PrefabInstance: {fileID: 4866153738986798312}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4d105511a25f1b47be899034cc8e75e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VodkaBottle
 --- !u!114 &9100922232536320652 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4450952287966688868, guid: bb965bc3c61d1fc46be8a0ddaa39d5a2, type: 3}

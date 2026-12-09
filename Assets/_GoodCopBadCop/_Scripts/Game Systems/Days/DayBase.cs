@@ -100,6 +100,13 @@ public abstract class DayBase : MonoBehaviour
              "until every triggered task reports complete. Each entry must implement IDailyTask.")]
     public MonoBehaviour[] PostShiftTasks;
 
+    [Header("Mail Delivery")]
+    [Tooltip("When true, SortMailTask sends the mail shipment (truck, crate, packages and the " +
+             "'Sort the mail' task) when this day starts. Off by default — enable per day. A day " +
+             "can still postpone its delivery to a scripted moment with " +
+             "SortMailTask.DeferAutoTriggerForDay (e.g. Day 2, Day 4).")]
+    public bool HasMailDelivery;
+
     [Header("Door")]
     [Tooltip("Lock the exit door for the entire shift on this day. Use for tutorial days.")]
     public bool LockDoorDuringShift;
@@ -133,9 +140,10 @@ public abstract class DayBase : MonoBehaviour
              "normal campaign days; use only to showcase full mutants earlier for a demo/build.")]
     public bool ForceEarlyFullMutants;
 
-    [Tooltip("How many previously-seen, never-quarantined suspects to force into full-mutant form " +
-             "this day (1 or 2). Ignored when ForceEarlyFullMutants is false, or if fewer eligible " +
-             "candidates exist.")]
+    [Tooltip("Target number of full mutants in today's lineup (1 or 2). Full mutants already drawn " +
+             "naturally count toward it — the override only forces the shortfall, and fills any " +
+             "unneeded forced slot with a regular suspect so the lineup length never shrinks. " +
+             "Ignored when ForceEarlyFullMutants is false.")]
     [Range(1, 2)]
     public int ForcedFullMutantCount = 1;
 

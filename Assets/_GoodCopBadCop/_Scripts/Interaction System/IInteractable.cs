@@ -82,6 +82,18 @@ public enum HighlightHold
     /// moment a player takes the paper out (see <see cref="PostBox.PlaceNewspaperServer"/>).
     /// </summary>
     MailboxNewspaper = 1 << 4,
+
+    /// <summary>
+    /// Held on a freshly delivered <see cref="SupplyBox"/> until a player picks it up for the
+    /// first time (see <see cref="SupplyBox.MarkAwaitingFirstPickupServer"/>).
+    /// </summary>
+    SupplyDelivery = 1 << 5,
+
+    /// <summary>
+    /// Held on the <see cref="PostBox"/> while a scripted item (e.g. the Day 5 gate key) waits in
+    /// it; released when a player takes it (see <see cref="PostBox.PlaceScriptedItemServer"/>).
+    /// </summary>
+    MailboxScriptedItem = 1 << 6,
 }
 
 [RequireComponent(typeof(HighlightEffect))]

@@ -159,7 +159,29 @@ public class PlayerSpawner : NetworkBehaviour
             replaceExistingPlayerObject: true) != null;
     }
 
+    /// <summary>
+    /// Spawns the player prefab for the given client at an arbitrary world pose. Unlike
+    /// <see cref="SpawnPlayerAtLobby"/>, this does NOT raise <see cref="OnPlayerSpawnedAtLobby"/>,
+    /// so no lobby-arrival sequences (e.g. the bus cutscene) start. Used by editor Quick Play.
+    /// SERVER ONLY.
+    /// </summary>
+    public NetworkObject SpawnPlayerAtPose(ulong clientId, Vector3 position, Quaternion rotation, bool isOutside)
+    {
+        return SpawnPlayerCore(clientId, position, rotation, "Quick Play Spawn", isOutside, replaceExistingPlayerObject: false);
+    }
+
     private NetworkObject SpawnPlayerAtPoint(ulong clientId, Transform spawnPoint, bool isOutside, bool replaceExistingPlayerObject = false)
+    {
+        if (spawnPoint == null)
+        {
+            Debug.LogError($"[PlayerSpawner] No spawn point is configured for client {clientId}.");
+            return null;
+        }
+
+        return SpawnPlayerCore(clientId, spawnPoint.position, spawnPoint.rotation, spawnPoint.name, isOutside, replaceExistingPlayerObject);
+    }
+
+    private NetworkObject SpawnPlayerCore(ulong clientId, Vector3 position, Quaternion rotation, string spawnLabel, bool isOutside, bool replaceExistingPlayerObject)
     {
         if (!NetworkManager.Singleton.IsServer)
         {
@@ -188,13 +210,7 @@ public class PlayerSpawner : NetworkBehaviour
             return null;
         }
 
-        if (spawnPoint == null)
-        {
-            Debug.LogError($"[PlayerSpawner] No spawn point is configured for client {clientId}.");
-            return null;
-        }
-
-        var go = Instantiate(playerPrefab, spawnPoint.position, spawnPoint.rotation);
+        var go = Instantiate(playerPrefab, position, rotation);
         var networkObject = go.GetComponent<NetworkObject>();
         if (networkObject == null)
         {
@@ -221,7 +237,7 @@ public class PlayerSpawner : NetworkBehaviour
         if (playerInstance != null)
             playerInstance.SetIsOutside(isOutside);
 
-        Debug.Log($"[PlayerSpawner] Spawned player for client {clientId} at {spawnPoint.name} (isOutside: {isOutside})");
+        Debug.Log($"[PlayerSpawner] Spawned player for client {clientId} at {spawnLabel} (isOutside: {isOutside})");
         return networkObject;
     }
 

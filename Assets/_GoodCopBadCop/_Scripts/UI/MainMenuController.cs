@@ -108,6 +108,8 @@ public class MainMenuController : MonoBehaviour
 
     private void Start()
     {
+        Debug.Log($"[LogoDiag] MainMenuController.Start frame={Time.frameCount} invitePending={LobbyManager.IsLaunchInviteJoinPending} " +
+                  $"splash={(splashScreen != null)} UIController={(UIController.Instance != null)} settingsView={(settingsMenuView != null)}", this);
         UIController.Instance.ClosePlayerUI();
         settingsMenuView.SetVisible(false);
 
@@ -156,6 +158,7 @@ public class MainMenuController : MonoBehaviour
                 onLogosFinished: ShowMainMenu,
                 onComplete: () => SetMenuInteractable(true));
 
+            Debug.Log($"[LogoDiag] MainMenuController splash TryPlay -> {playing}", this);
             if (playing)
                 return;
 
@@ -299,6 +302,7 @@ public class MainMenuController : MonoBehaviour
 
     private void SwitchToScreen(GameObject target)
     {
+        Debug.Log($"[LogoDiag] MainMenuController.SwitchToScreen '{(target != null ? target.name : "null")}' frame={Time.frameCount}", this);
         if (target == null)
             return;
 
@@ -372,12 +376,13 @@ public class MainMenuController : MonoBehaviour
         BackToHomeScreen();
     }
 
-    /// <summary>Returns to the multiplayer hub from the join screen. Backing out while a
-    /// cold-launch Steam invite is still connecting cancels that join.</summary>
+    /// <summary>Returns to the multiplayer hub from the join screen. Backing out cancels any join
+    /// still in progress (code search, browser/invite join, cold-launch invite), so it can't pull
+    /// the player into a lobby after they left the screen.</summary>
     public void BackToMultiplayerScreen()
     {
-        if (LobbyManager.IsLaunchInviteJoinPending)
-            LobbyManager.Instance?.CancelLaunchInviteJoin();
+        if (LobbyManager.Instance != null)
+            LobbyManager.Instance.CancelPendingJoin();
 
         SwitchToScreen(multiplayerScreen);
     }
@@ -621,8 +626,8 @@ public class MainMenuController : MonoBehaviour
         }
 
         quitConfirmationDialog.Show(
-            title: "Quit Game",
-            body: "Are you sure you want to quit?",
+            title: Loc.T("Leaving so soon?"),
+            body: Loc.T("Please make sure to <b>WISHLIST</b> the game on Steam"),
             confirmText: "Yes",
             cancelText: "No",
             confirmCallback: () => Application.Quit(),
@@ -632,6 +637,7 @@ public class MainMenuController : MonoBehaviour
 
     public void HideAllMenus()
     {
+        Debug.Log($"[LogoDiag] MainMenuController.HideAllMenus frame={Time.frameCount}\n{Environment.StackTrace}", this);
         foreach (var screen in _allScreens)
         {
             if (screen != null)

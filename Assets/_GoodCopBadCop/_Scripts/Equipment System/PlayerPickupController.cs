@@ -328,7 +328,7 @@ public class PlayerPickupController : NetworkBehaviour
                     return;
                 }
 
-                if (HeldObject.ItemData.cantUsePlacementBoard == true)
+                if (!HeldObject.CanBePlacedByPlayer)
                 {
                     Debug.Log("Can't use placement board");
                     return;
@@ -1576,7 +1576,7 @@ public class PlayerPickupController : NetworkBehaviour
         // Items flagged canBeStowed == false (e.g. the supply box) can never go on the body.
         // PlayerInventory already locks the hotbar while one is held; this is the last-line guard
         // so any other caller can't silently make the item vanish onto the stow point.
-        if (_heldObject.ItemData != null && !_heldObject.ItemData.canBeStowed) return null;
+        if (!_heldObject.CanBeStowedByPlayer) return null;
 
         IsStowingHeldItem = true;
         try

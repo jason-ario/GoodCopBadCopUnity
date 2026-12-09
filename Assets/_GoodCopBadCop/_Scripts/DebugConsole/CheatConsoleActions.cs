@@ -57,6 +57,12 @@ public static class CheatConsoleActions
         cheats.Add(("Free Play — Day 5 Booth", () =>
             DebugConsole.Instance.EnsureGameStartedThen(() => DebugConsole.Instance.StartFreePlayDay5())));
 
+        cheats.Add(("Skip to Day 5 — Dusk In Booth (Lamp Day Procession)", () =>
+            DebugConsole.Instance.EnsureGameStartedThen(() => DebugConsole.Instance.SkipToDay5DuskBooth())));
+
+        cheats.Add(("Skip to Day 5 — Lamp Day Procession (At The Bridge)", () =>
+            DebugConsole.Instance.EnsureGameStartedThen(() => DebugConsole.Instance.SkipToDay5LampDayProcession())));
+
         cheats.Add(("Skip to End of Demo (Thanks For Playing)", () =>
             DebugConsole.Instance.EnsureGameStartedThen(() => DebugConsole.Instance.SkipToEndOfDemo())));
 
@@ -87,6 +93,11 @@ public static class CheatConsoleActions
 
         cheats.Add(("Trigger Day 3 Power Outage (Fuse Box)", () =>
             DebugConsole.Instance.TriggerDay3PowerOutage()));
+
+        cheats.Add(("Trigger Day 5 Lamp Day Procession (HQ Call)", () =>
+            LampDayEvent.Instance?.DebugStartProcession()));
+
+        cheats.Add(("Day 5 Procession: Skip To March", () => LampDayEvent.Instance?.DebugSkipToMarch()));
 
         cheats.Add(("Force Next Civilian Suspect — Full Mutant (M)", () =>
             DebugConsole.Instance.EnsureGameStartedThen(DebugConsole.Instance.ForceNextSuspectFullMutant)));

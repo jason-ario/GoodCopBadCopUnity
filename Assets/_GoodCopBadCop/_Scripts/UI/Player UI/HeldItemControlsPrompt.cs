@@ -107,9 +107,9 @@ public class HeldItemControlsPrompt : MonoBehaviour, IIconPromptDriver
                 return !held.IsBeingUsed || zoomable.InspectWhileZoomed;
             }
             case Control.Place:
-                return data == null || !data.cantUsePlacementBoard;
+                return held.CanBePlacedByPlayer;
             case Control.Throw:
-                return data == null || data.canBeThrown;
+                return held.CanBeThrownByPlayer;
             default:
                 return false;
         }

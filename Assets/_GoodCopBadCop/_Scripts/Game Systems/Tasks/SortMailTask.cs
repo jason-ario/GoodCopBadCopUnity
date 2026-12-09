@@ -39,8 +39,9 @@ using Random = UnityEngine.Random;
 /// such as the prohibited-goods sign can display them for all clients.
 ///
 /// Unlike <see cref="TakeOutTrashTask"/>, this task is NOT drawn from the
-/// <see cref="DailyTaskScheduler"/> pool — it fires automatically and unconditionally every day
-/// after Day 1, directly off <see cref="CampaignManager.OnDayChanged"/>, so it never competes
+/// <see cref="DailyTaskScheduler"/> pool — it fires automatically on every day whose
+/// <see cref="DayBase.HasMailDelivery"/> is enabled, directly off
+/// <see cref="CampaignManager.OnDayChanged"/>, so it never competes
 /// with other daily tasks for that day's single scheduler slot.
 ///
 /// Scene setup:
@@ -204,20 +205,9 @@ public class SortMailTask : NetworkBehaviour, ISystemicThreat, IDailyTask
     /// Day 2, where the mail delivery must not appear until Vlad's tool locker dialogue finishes.
     /// Reset to -1 automatically once consumed. Must be set before the day actually changes
     /// (e.g. in a day script's DayActivated, which CampaignManager calls before OnDayChanged).
+    /// Only relevant on days with <see cref="DayBase.HasMailDelivery"/> enabled.
     /// </summary>
     public static int DeferAutoTriggerForDay = -1;
-
-    /// <summary>
-    /// When set to a day number, <see cref="OnDayChanged"/> skips its normal automatic delivery
-    /// trigger for that specific day entirely — no delivery, no crate, no "Sort the Mail" task —
-    /// and does NOT expect a later manual <see cref="TriggerDeferredDelivery"/> call. Unlike
-    /// <see cref="DeferAutoTriggerForDay"/>, the day is simply skipped rather than postponed.
-    /// The daily prohibited-goods roll (<see cref="ChooseTodaysProhibitedGoods"/>) still runs as
-    /// normal since it is independent of whether a delivery happens. Reset to -1 automatically
-    /// once consumed. Must be set before the day actually changes (e.g. in a day script's
-    /// DayActivated, which CampaignManager calls before OnDayChanged).
-    /// </summary>
-    public static int SkipDeliveryForDay = -1;
 
     // ── ISystemicThreat ──────────────────────────────────────────────────────
 
@@ -571,14 +561,16 @@ public class SortMailTask : NetworkBehaviour, ISystemicThreat, IDailyTask
         if (day <= 1) return;
         if (day == _lastTriggeredDay) return;
 
-        _lastTriggeredDay = day;
-
-        if (day == SkipDeliveryForDay)
+        // Opt-in per day: only days with DayBase.HasMailDelivery get a shipment.
+        // CampaignManager sets ActiveDay before raising OnDayChanged.
+        DayBase activeDay = CampaignManager.Instance != null ? CampaignManager.Instance.ActiveDay : null;
+        if (activeDay == null || !activeDay.HasMailDelivery)
         {
-            SkipDeliveryForDay = -1;
-            Debug.Log($"[SortMailTask] Day {day} delivery skipped entirely — no delivery will occur today.");
+            Debug.Log($"[SortMailTask] Day {day} has HasMailDelivery off — no delivery today.");
             return;
         }
+
+        _lastTriggeredDay = day;
 
         if (day == DeferAutoTriggerForDay)
         {

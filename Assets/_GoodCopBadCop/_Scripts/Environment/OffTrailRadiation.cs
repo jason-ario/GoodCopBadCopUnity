@@ -82,7 +82,7 @@ public class OffTrailRadiation : MonoBehaviour
         float dt = Time.deltaTime;
         foreach (PlayerRadiation player in _players)
         {
-            if (player == null || player.IsInvincible) continue;
+            if (player == null || player.IsInvincible || DebugGodMode.Enabled) continue;
             if (IsInAnySafeZone(player)) continue;
 
             float dist = GetDistanceToSpline(player.transform.position);

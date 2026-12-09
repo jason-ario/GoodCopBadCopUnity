@@ -42,7 +42,12 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     [SerializeField] private float _minVelocityRatio = 0.05f;
 
     [Tooltip("Maximum flame reach in metres at full fuel, used for enemy hit detection.")]
-    [SerializeField] private float _maxFlameRange = 4f;
+    [SerializeField] private float _maxFlameRange = 6f;
+
+    [Tooltip("Flame reach (m) the stock flame VFX covers at a velocity-Z multiplier of 1. The VFX " +
+             "stream is stretched by _maxFlameRange / this value so the visible flame matches the hit range.")]
+    [Min(0.1f)]
+    [SerializeField] private float _visualReferenceRange = 4f;
 
     [Tooltip("Spherecast radius for enemy hit detection — controls how wide the flame cone feels.")]
     [SerializeField] private float _flameWidth = 0.5f;
@@ -310,7 +315,8 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
         if (_flameVFX == null) return;
 
         ParticleSystem.VelocityOverLifetimeModule vel = _flameVFX.velocityOverLifetime;
-        vel.zMultiplier = Mathf.Lerp(_minVelocityRatio, 1f, Mathf.Clamp01(fuelRatio));
+        float rangeScale = _maxFlameRange / Mathf.Max(_visualReferenceRange, 0.1f);
+        vel.zMultiplier = Mathf.Lerp(_minVelocityRatio, 1f, Mathf.Clamp01(fuelRatio)) * rangeScale;
     }
 
     // ── Server RPCs ────────────────────────────────────────────────────────────

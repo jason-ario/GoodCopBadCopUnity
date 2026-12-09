@@ -76,6 +76,7 @@ public class Day_04 : DayBase
         // usage (see Day_02.DayActivated) — so it never appears before the player has actually
         // clocked in. Released in OnPlayerClockedInServer below. Must be set here rather than later,
         // since CampaignManager calls DayActivated before OnDayChanged.
+        // Requires DayBase.HasMailDelivery to be enabled on this day's inspector.
         SortMailTask.DeferAutoTriggerForDay = 4;
 
         // Day 4 exception: hold the daily fax (normally delivered on clock-in) until the new
