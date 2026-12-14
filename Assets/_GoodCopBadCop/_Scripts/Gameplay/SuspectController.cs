@@ -299,12 +299,16 @@ public class SuspectController : NetworkBehaviour
     {
         _paperworkGateSuspect = suspectCharacter;
         _paperworkHandedOverTime = Time.time;
+        _documentsTakenReported = false;
         _paperworkAwaitingPickup.Clear();
         foreach (PickableObject doc in documents)
         {
             if (doc != null) _paperworkAwaitingPickup.Add(doc);
         }
     }
+
+    // Server-only. True once the current suspect has reacted to their paperwork being taken.
+    private bool _documentsTakenReported;
 
     /// <summary>Server-only. Evaluates the verdict gate directly (no replication lag).</summary>
     private bool EvaluateVerdictReadyServer()
@@ -319,6 +323,12 @@ public class SuspectController : NetworkBehaviour
             if (doc == null || !doc.IsSpawned || doc.IsHeld ||
                 (doc is FolderItem filed && filed.insideThisFolder != null))
             {
+                // First handed-over document taken by a player → booth reaction stimulus.
+                if (!_documentsTakenReported && doc != null && doc.IsSpawned && doc.IsHeld)
+                {
+                    _documentsTakenReported = true;
+                    suspectCharacter.GetComponent<SuspectReactionController>()?.HandleStimulus(SuspectStimulus.DocumentsTaken);
+                }
                 _paperworkAwaitingPickup.RemoveAt(i);
             }
         }
@@ -1144,6 +1154,10 @@ public class SuspectController : NetworkBehaviour
                 DialogueManager.Instance.SayDialogue(suspectCharacter, entryDialogue);
             suspectCharacter.GetComponent<SuspectBarkController>()?.BeginBarkSchedule();
         }
+
+        // Booth reactions run for every non-mutant suspect that reaches this point, including
+        // forced-skip entries; they gate themselves on scripted sequences and IsAtBooth.
+        suspectCharacter.GetComponent<SuspectReactionController>()?.BeginReactions();
 
         bool givesPaperwork = suspectCharacter.Data.GivesPaperwork && !ForceNextSuspectNoPaperwork;
         ForceNextSuspectNoPaperwork = false;
@@ -2218,6 +2232,7 @@ public class SuspectController : NetworkBehaviour
     private IEnumerator KilledByPlayerSequence(SuspectCharacter killed)
     {
         killed.GetComponent<SuspectBarkController>()?.StopBarks();
+        killed.GetComponent<SuspectReactionController>()?.StopReactions();
 
         // Give the death animation time to play before cleaning up.
         yield return new WaitForSeconds(3f);
@@ -2249,6 +2264,7 @@ public class SuspectController : NetworkBehaviour
     private IEnumerator FledFromWoundsSequence(SuspectCharacter fled)
     {
         fled.GetComponent<SuspectBarkController>()?.StopBarks();
+        fled.GetComponent<SuspectReactionController>()?.StopReactions();
 
         // Give the flee animation time to play before cleaning up.
         yield return new WaitForSeconds(1.5f);
@@ -2552,6 +2568,7 @@ public class SuspectController : NetworkBehaviour
         ForceExitDialogueForVerdictClientRpc(suspectCharacter.NetworkObject);
 
         suspectCharacter?.GetComponent<SuspectBarkController>()?.StopBarks();
+        suspectCharacter?.GetComponent<SuspectReactionController>()?.StopReactions();
 
         spawnedFolder = folder;
         accuracyOfLastSuspectFolder = CalculateCategoryScores(folder, suspectCharacter);

@@ -165,6 +165,8 @@ public class AnomalyUnlockManager : MonoBehaviour
     /// <see cref="AnomalyUnlockProgressionSO.AnomalyCategoryData.CategoryName"/>, case-insensitive),
     /// in checklist order (top → bottom). Used by <see cref="ExamPage.BuildChecklistFromCategory"/>
     /// to auto-populate a notebook page's checklist items at runtime.
+    /// A category may appear in the progression asset more than once (e.g. Behavior split across
+    /// Day 5 and Day 9); every matching entry is concatenated in asset order with duplicates removed.
     /// Returns an empty array if no progression asset is assigned or no category matches.
     /// </summary>
     public string[] GetAnomalyTypeNamesForCategory(string categoryName)
@@ -172,15 +174,29 @@ public class AnomalyUnlockManager : MonoBehaviour
         if (_progression == null || string.IsNullOrEmpty(categoryName))
             return Array.Empty<string>();
 
+        var result = new List<string>();
+        var seen = new HashSet<string>();
+        bool anyMatch = false;
+
         foreach (AnomalyUnlockProgressionSO.AnomalyCategoryData category in _progression.AllCategories)
         {
             if (category == null) continue;
-            if (string.Equals(category.CategoryName, categoryName, StringComparison.OrdinalIgnoreCase))
-                return category.AnomalyTypeNames ?? Array.Empty<string>();
+            if (!string.Equals(category.CategoryName, categoryName, StringComparison.OrdinalIgnoreCase)) continue;
+
+            anyMatch = true;
+            if (category.AnomalyTypeNames == null) continue;
+
+            foreach (string typeName in category.AnomalyTypeNames)
+            {
+                if (string.IsNullOrEmpty(typeName)) continue;
+                if (seen.Add(typeName)) result.Add(typeName);
+            }
         }
 
-        Debug.LogWarning($"[AnomalyUnlockManager] GetAnomalyTypeNamesForCategory: no category named '{categoryName}' found in the progression asset.");
-        return Array.Empty<string>();
+        if (!anyMatch)
+            Debug.LogWarning($"[AnomalyUnlockManager] GetAnomalyTypeNamesForCategory: no category named '{categoryName}' found in the progression asset.");
+
+        return result.ToArray();
     }
 
     /// <summary>

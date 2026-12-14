@@ -16,7 +16,8 @@ using UnityEngine;
 /// the lantern procession at the start of its spline and HQ phones the booth asking the
 /// inspectors to chaperone it. Talking to any villager starts the march; mutants attack along the
 /// way. The event is registered as a pending post-shift daily task, so clock-out/sleep stays
-/// blocked until it completes.
+/// blocked until the procession reaches the bonfire; the villagers then hang out around the fire
+/// and can each be talked to.
 /// </summary>
 public class Day_05 : DayBase
 {

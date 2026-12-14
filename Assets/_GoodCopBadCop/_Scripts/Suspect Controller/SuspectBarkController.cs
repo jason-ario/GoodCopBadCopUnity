@@ -15,15 +15,28 @@ using UnityEngine;
 public class SuspectBarkController : NetworkBehaviour
 {
     private const float EntryCooldownSeconds = 20f;
+    private const float SpokeCooldownSeconds = 15f;
     private static readonly Vector2 BarkIntervalRange = new Vector2(20f, 60f);
 
     private SuspectCharacter _suspect;
     private Coroutine _barkCoroutine;
     private bool _verdictGiven;
+    private float _nextAllowedBarkTime;
 
     private void Awake()
     {
         _suspect = GetComponent<SuspectCharacter>();
+    }
+
+    /// <summary>
+    /// Pushes the next ambient bark at least <see cref="SpokeCooldownSeconds"/> out. Called by
+    /// <see cref="SuspectReactionController"/> after a reaction line so barks don't stack on it.
+    /// Server only.
+    /// </summary>
+    public void MarkSpoke()
+    {
+        if (!IsServer) return;
+        _nextAllowedBarkTime = Mathf.Max(_nextAllowedBarkTime, Time.time + SpokeCooldownSeconds);
     }
 
     /// <summary>
@@ -69,6 +82,7 @@ public class SuspectBarkController : NetworkBehaviour
             yield return new WaitForSeconds(delay);
 
             if (_verdictGiven) yield break;
+            if (Time.time < _nextAllowedBarkTime) continue;
             if (DialogueManager.Instance == null) continue;
             if (DialogueManager.Instance.IsSpeaking) continue;
 

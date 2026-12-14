@@ -220,6 +220,7 @@ public class HeartRateScanner : PickableObject
         {
             UpdateReadingDisplay(sampledBpm);
             hasCompletedReading = true;
+            SuspectReactionController.Report(scanTarget, SuspectStimulus.HeartRateScanned);
         }
 
         readingCoroutine = null;

@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 
 namespace GoodCopBadCop.Editor
 {
-    public sealed class AnomalyPreviewWindow : EditorWindow
+    public sealed partial class AnomalyPreviewWindow : EditorWindow
     {
         private readonly struct ActiveState
         {
@@ -59,7 +59,7 @@ namespace GoodCopBadCop.Editor
             public bool CanSpawn => Data != null && CharacterPrefab != null;
         }
 
-        private const string SuspectDataSearchRoot = "Assets/_GoodCopBadCop/_Data/Suspects";
+        internal const string SuspectDataSearchRoot = "Assets/_GoodCopBadCop/_Data/Suspects";
         private const string SandboxScenePath = "Assets/_GoodCopBadCop/_Scenes/AnomalyPreviewSandbox.unity";
         private const string PreviewRootPrefix = "[Anomaly Preview]";
         private const string PreviewDocumentPrefix = "[Anomaly Preview Document]";
@@ -530,7 +530,7 @@ namespace GoodCopBadCop.Editor
             return $"{displayName} - {System.IO.Path.GetFileNameWithoutExtension(assetPath)}{suffix}";
         }
 
-        private static string BuildSuspectDisplayName(global::SuspectData data)
+        internal static string BuildSuspectDisplayName(global::SuspectData data)
         {
             if (data == null)
                 return "Missing SuspectData";
@@ -1500,7 +1500,7 @@ namespace GoodCopBadCop.Editor
                 child.gameObject.hideFlags = hideFlags;
         }
 
-        private static string GetCategoryLabel(Anomaly anomaly)
+        internal static string GetCategoryLabel(Anomaly anomaly)
         {
             if (anomaly is DocumentationAnomaly) return "Documentation";
             if (anomaly is VitalsAnomaly) return "Vitals";
@@ -1510,7 +1510,7 @@ namespace GoodCopBadCop.Editor
             return "Other";
         }
 
-        private static int GetCategorySortOrder(Anomaly anomaly)
+        internal static int GetCategorySortOrder(Anomaly anomaly)
         {
             if (anomaly is DocumentationAnomaly) return 0;
             if (anomaly is VitalsAnomaly) return 1;

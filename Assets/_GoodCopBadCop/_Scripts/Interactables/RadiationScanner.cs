@@ -5,6 +5,9 @@ using UnityEngine.Animations;
 [RequireComponent(typeof(InternalBattery))]
 public class RadiationScanner : PickableObject
 {
+    /// <summary>Seconds the scanner must stay on a suspect before a reaction stimulus is reported.</summary>
+    private const float ReactionReportAimSeconds = 1f;
+
     private Coroutine readingCoroutine;
 
     [SerializeField] private float maxDistance = 3f;
@@ -103,6 +106,8 @@ public class RadiationScanner : PickableObject
         currentReading = baselineRadiation;
         geigerNeedle.SetRadiationValue(currentReading);
         chaosRerollTimer = 0f;
+        float aimedAtSuspectSeconds = 0f;
+        bool reportedReaction = false;
 
         while (isUsing)
         {
@@ -124,9 +129,18 @@ public class RadiationScanner : PickableObject
                         targetReading,
                         rampUpSpeed * Time.deltaTime
                     );
+
+                    // Report once per use, after the needle has had time to settle on the suspect.
+                    aimedAtSuspectSeconds += rereadInterval;
+                    if (!reportedReaction && aimedAtSuspectSeconds >= ReactionReportAimSeconds)
+                    {
+                        reportedReaction = true;
+                        SuspectReactionController.Report(suspect, SuspectStimulus.RadiationScanned);
+                    }
                 }
                 else
                 {
+                    aimedAtSuspectSeconds = 0f;
                     currentReading = Mathf.MoveTowards(
                         currentReading,
                         baselineRadiation,

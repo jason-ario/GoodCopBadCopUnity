@@ -1,0 +1,830 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1671589639a37374a9cf26bc14833f51, type: 3}
+  m_Name: SuspectReactionLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::SuspectReactionLibrary
+  enableBenignReactions: 1
+  benign:
+  - stimulus: 0
+    lineChance: 0
+    lines: []
+    oneShots:
+    - {fileID: 11400000, guid: 4df73c6e4fac6114e9b143487b7d72a7, type: 2}
+    - {fileID: 11400000, guid: 84c48848b53eff5459ce3f348398e200, type: 2}
+    - {fileID: 11400000, guid: 2b7e9e1902d0380458f13ac1677b10bb, type: 2}
+    animChance: 0.7
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 10
+  - stimulus: 1
+    lineChance: 0.35
+    lines:
+    - Is that thing even clean?
+    - I feel fine, honestly.
+    - Am I running a fever?
+    - That's cold.
+    oneShots: []
+    animChance: 0
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 15
+  - stimulus: 2
+    lineChance: 0.35
+    lines:
+    - Is that ticking normal?
+    - Should I be worried about that noise?
+    - I haven't been anywhere near the zone.
+    oneShots: []
+    animChance: 0
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 15
+  - stimulus: 3
+    lineChance: 0.35
+    lines:
+    - I just had coffee, that's all.
+    - Is my pulse okay?
+    - Lines like this always make me nervous.
+    oneShots: []
+    animChance: 0
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 15
+  - stimulus: 4
+    lineChance: 0.4
+    lines:
+    - Ow, my eyes!
+    - Do you mind?
+    - Lower that thing, please.
+    oneShots:
+    - {fileID: 11400000, guid: 3dc4f5f9ebe1832489ad808c1c3a37ef, type: 2}
+    animChance: 0.6
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 12
+  - stimulus: 5
+    lineChance: 0.35
+    lines:
+    - What kind of light is that?
+    - That purple light is giving me a headache.
+    oneShots:
+    - {fileID: 11400000, guid: 3dc4f5f9ebe1832489ad808c1c3a37ef, type: 2}
+    animChance: 0.4
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 12
+  - stimulus: 6
+    lineChance: 0.4
+    lines:
+    - It's all in order.
+    - Everything should be there.
+    - Take your time, it's all correct.
+    oneShots: []
+    animChance: 0
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 30
+  - stimulus: 7
+    lineChance: 0.6
+    lines:
+    - Hey! What was that for?
+    - Whoa, easy!
+    - I'm not doing anything!
+    oneShots:
+    - {fileID: 11400000, guid: 65a7a624d507f4a49bc9da3dcb407edd, type: 2}
+    animChance: 0.8
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 8
+  - stimulus: 8
+    lineChance: 0.8
+    lines:
+    - Is there a problem, officer?
+    - Is something wrong?
+    - How much longer is this going to take?
+    oneShots:
+    - {fileID: 11400000, guid: cc15fc295b680fe4c93c5d868e9a1696, type: 2}
+    animChance: 0.7
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 0
+  - stimulus: 9
+    lineChance: 0.9
+    lines:
+    - I've been standing here forever.
+    - Can we please move this along?
+    - My feet are killing me here.
+    oneShots:
+    - {fileID: 11400000, guid: cc15fc295b680fe4c93c5d868e9a1696, type: 2}
+    animChance: 0.7
+    animatorTrigger: 
+    animatorTriggerDuration: 1.2
+    perStimulusCooldown: 0
+  behaviorProfiles:
+  - anomalyTypeName: ViolentAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.5
+      lines:
+      - What are you looking at?
+      - Hurry it up!
+      - I don't have all day!
+      oneShots: []
+      animChance: 1
+      animatorTrigger: BangOnShutters
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 25
+    - stimulus: 1
+      lineChance: 0.7
+      lines:
+      - Get that thing away from me!
+      - Touch me with that again and see what happens.
+      - Back off!
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.85
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 2
+      lineChance: 0.7
+      lines:
+      - Get that thing away from me!
+      - Touch me with that again and see what happens.
+      - Back off!
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.85
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 3
+      lineChance: 0.7
+      lines:
+      - Get that thing away from me!
+      - Touch me with that again and see what happens.
+      - Back off!
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.85
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 4
+      lineChance: 0.7
+      lines:
+      - Get that light out of my face!
+      - Point that at me again, I dare you.
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.85
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 5
+      lineChance: 0.7
+      lines:
+      - Get that light out of my face!
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.85
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 6
+      lineChance: 0.6
+      lines:
+      - Just read the damn papers.
+      - It's all there. Quit stalling.
+      oneShots:
+      - {fileID: 11400000, guid: f957e14e8d2e22648b2a3ba0ef74bc64, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.8
+      lines:
+      - Try that again!
+      - You think that scares me?
+      oneShots: []
+      animChance: 1
+      animatorTrigger: BangOnShutters
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.9
+      lines:
+      - Open the gate already!
+      - I'm losing my patience!
+      oneShots: []
+      animChance: 1
+      animatorTrigger: BangOnShutters
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.9
+      lines:
+      - Let me through or I swear...
+      - This is a joke!
+      oneShots: []
+      animChance: 1
+      animatorTrigger: BangOnShutters
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 30, y: 45}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  - anomalyTypeName: FearfulAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.4
+      lines:
+      - Did you hear that?
+      - I need to get out of here.
+      - Please, just let me through.
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 20
+    - stimulus: 1
+      lineChance: 0.6
+      lines:
+      - Please don't hurt me.
+      - What is that? What are you doing?
+      - Is it going to hurt?
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      - {fileID: 11400000, guid: 65a7a624d507f4a49bc9da3dcb407edd, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 2
+      lineChance: 0.6
+      lines:
+      - Please don't hurt me.
+      - What is that? What are you doing?
+      - Is it going to hurt?
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      - {fileID: 11400000, guid: 65a7a624d507f4a49bc9da3dcb407edd, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 3
+      lineChance: 0.6
+      lines:
+      - Please don't hurt me.
+      - What is that? What are you doing?
+      - Is it going to hurt?
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      - {fileID: 11400000, guid: 65a7a624d507f4a49bc9da3dcb407edd, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 4
+      lineChance: 0.6
+      lines:
+      - No, no, please!
+      - Don't, please don't!
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 5
+      lineChance: 0.6
+      lines:
+      - What is that light? Stop!
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 6
+      lineChance: 0.5
+      lines:
+      - Is something wrong with them? Please say no.
+      - I didn't do anything, I swear.
+      oneShots:
+      - {fileID: 11400000, guid: 65a7a624d507f4a49bc9da3dcb407edd, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.8
+      lines:
+      - Please! I'm sorry!
+      - Don't hurt me!
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 1
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.8
+      lines:
+      - Am I in trouble?
+      - Why is this taking so long? What did I do?
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.9
+      lines:
+      - Please, I just want to go home.
+      - Something is out there, please hurry.
+      oneShots:
+      - {fileID: 11400000, guid: 3677c9baefd2bef49b618c0794082d9e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 30, y: 45}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  - anomalyTypeName: ParanoidAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.45
+      lines:
+      - Did someone follow me here?
+      - Are those cameras recording?
+      - Don't look now, but someone's watching us.
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 15
+    - stimulus: 1
+      lineChance: 0.6
+      lines:
+      - Who are you reporting to?
+      - What's that really measuring?
+      - They sent you, didn't they?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 2
+      lineChance: 0.6
+      lines:
+      - Who are you reporting to?
+      - What's that really measuring?
+      - They sent you, didn't they?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 3
+      lineChance: 0.6
+      lines:
+      - Who are you reporting to?
+      - What's that really measuring?
+      - They sent you, didn't they?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 4
+      lineChance: 0.6
+      lines:
+      - Why are you lighting me up? Who's watching?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 5
+      lineChance: 0.6
+      lines:
+      - What are you looking for? What did they tell you?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 6
+      lineChance: 0.6
+      lines:
+      - Where are you taking those? Who sees them?
+      - You're copying them, aren't you?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.6
+      lines:
+      - I knew it. I knew they'd send someone.
+      - Is this a setup?
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.8
+      lines:
+      - Why the delay? Who are you waiting for?
+      - You're stalling until they get here.
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.9
+      lines:
+      - They're coming, aren't they?
+      - I'm not staying here. It's not safe.
+      oneShots:
+      - {fileID: 11400000, guid: cb7d465891f410c42ae47983e5ea7940, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 30, y: 45}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  - anomalyTypeName: HyperactiveAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.4
+      lines:
+      - So! Nice booth! Big window! Love it!
+      - Can we go? Can we go now?
+      - I could run a lap around this place.
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 1
+      lineChance: 0.6
+      lines:
+      - Okay okay okay, done yet? Done yet?
+      - Beep beep, love it, what's it say, what's it say?
+      - Fast, fast, I've got places to be!
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 2
+      lineChance: 0.6
+      lines:
+      - Okay okay okay, done yet? Done yet?
+      - Beep beep, love it, what's it say, what's it say?
+      - Fast, fast, I've got places to be!
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 3
+      lineChance: 0.6
+      lines:
+      - Okay okay okay, done yet? Done yet?
+      - Beep beep, love it, what's it say, what's it say?
+      - Fast, fast, I've got places to be!
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 4
+      lineChance: 0.6
+      lines:
+      - Whoa, bright! Again! No wait, don't.
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 5
+      lineChance: 0.6
+      lines:
+      - Purple! Cool! What's it for? What's it for?
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 6
+      lineChance: 0.6
+      lines:
+      - All there, all good, all done, right?
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.6
+      lines:
+      - Whoa! Haha! Do it again!
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.8
+      lines:
+      - Come on come on come on!
+      - Is it done? It's done. Is it?
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.9
+      lines:
+      - I can't stand still any longer!
+      - My legs are buzzing, officer!
+      oneShots:
+      - {fileID: 11400000, guid: 681f173dac82cc74c8dfeacf5980847e, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 20, y: 30}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  - anomalyTypeName: DistractedAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.35
+      lines:
+      - Is it Tuesday?
+      - I think I left the stove on.
+      - Look at that bird.
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 15
+    - stimulus: 1
+      lineChance: 0.5
+      lines:
+      - Sorry, did you say something?
+      - Hm? Oh. Right. Go ahead.
+      - My cat would hate that thing.
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 2
+      lineChance: 0.5
+      lines:
+      - Sorry, did you say something?
+      - Hm? Oh. Right. Go ahead.
+      - My cat would hate that thing.
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 3
+      lineChance: 0.5
+      lines:
+      - Sorry, did you say something?
+      - Hm? Oh. Right. Go ahead.
+      - My cat would hate that thing.
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 4
+      lineChance: 0.5
+      lines:
+      - Oh. Hello. Was I talking?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 5
+      lineChance: 0.5
+      lines:
+      - Pretty color. Where was I?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 12
+    - stimulus: 6
+      lineChance: 0.5
+      lines:
+      - Papers? Oh, right, those.
+      - Did I give you the right ones?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.6
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.5
+      lines:
+      - Hm? Did something fall?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.7
+      lines:
+      - Sorry, what are we waiting for again?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.8
+      lines:
+      - Have we met before?
+      - What was I here for?
+      oneShots:
+      - {fileID: 11400000, guid: f63b4d9421714184b8cd2d5064ca0235, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 30, y: 45}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  - anomalyTypeName: LaughingAnomaly
+    entries:
+    - stimulus: 0
+      lineChance: 0.35
+      lines:
+      - Heh. Hehehe.
+      - Sorry, I just remembered something funny.
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 15
+    - stimulus: 1
+      lineChance: 0.6
+      lines:
+      - Hah! That tickles.
+      - Heh heh, sorry, sorry.
+      - Ha! Is that a toy?
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 2
+      lineChance: 0.6
+      lines:
+      - Hah! That tickles.
+      - Heh heh, sorry, sorry.
+      - Ha! Is that a toy?
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 3
+      lineChance: 0.6
+      lines:
+      - Hah! That tickles.
+      - Heh heh, sorry, sorry.
+      - Ha! Is that a toy?
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 4
+      lineChance: 0.6
+      lines:
+      - Hahaha! Stop, stop!
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 5
+      lineChance: 0.6
+      lines:
+      - Hah! I look like a disco!
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 10
+    - stimulus: 6
+      lineChance: 0.5
+      lines:
+      - Heh, that photo, right? Haha.
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.7
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 30
+    - stimulus: 7
+      lineChance: 0.6
+      lines:
+      - Haha! You missed! Wait, did you?
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.9
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 8
+    - stimulus: 8
+      lineChance: 0.7
+      lines:
+      - Hehe, take your time, hahaha.
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    - stimulus: 9
+      lineChance: 0.8
+      lines:
+      - Hahaha, I can't stop, I'm sorry!
+      oneShots:
+      - {fileID: 11400000, guid: c0d0371ef13052c4f8ae2c36aab2e6e9, type: 2}
+      animChance: 0.8
+      animatorTrigger: 
+      animatorTriggerDuration: 1.2
+      perStimulusCooldown: 0
+    outburstInterval: {x: 30, y: 45}
+    outburstStimulus: 0
+    benignBlend: 0.25
+  globalCooldown: 6
+  idleFidgetInterval: {x: 12, y: 25}
+  takingTooLongSeconds: 75
+  takingWayTooLongSeconds: 150

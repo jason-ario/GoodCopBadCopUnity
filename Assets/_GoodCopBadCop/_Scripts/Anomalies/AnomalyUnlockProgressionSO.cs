@@ -5,10 +5,11 @@ using UnityEngine;
 /// <summary>
 /// Data asset that drives the day-by-day anomaly unlock progression displayed on exam-page checklists.
 ///
-/// Anomalies are grouped into categories (e.g. "Documentation", "Physical", "Vitals"). Each category
-/// has a single <see cref="AnomalyCategoryData.UnlockDay"/> — on that campaign day, every anomaly in
-/// the category unlocks at once and stays unlocked. There is no partial or random per-day trickling
-/// within a category.
+/// Anomalies are grouped into categories (e.g. "Documentation", "Physical", "Vitals", "Behavior").
+/// Each entry has a single <see cref="AnomalyCategoryData.UnlockDay"/> — on that campaign day, every
+/// anomaly in the entry unlocks at once and stays unlocked. A category may appear in more than one
+/// entry with different unlock days (e.g. Behavior on Day 5 and Day 9) to stagger its anomalies;
+/// exam-page checklists merge every entry sharing the same CategoryName, in asset order.
 ///
 /// All anomaly type names are the C# class names (e.g. "FearfulAnomaly") matching
 /// <see cref="ChecklistItem.AnomalyTypeName"/>.
@@ -23,7 +24,8 @@ public class AnomalyUnlockProgressionSO : ScriptableObject
     [Serializable]
     public class AnomalyCategoryData
     {
-        [Tooltip("Human-readable label used only for the Inspector (e.g. 'Documentation').")]
+        [Tooltip("Category label matched (case-insensitive) against the exam notebook's categoryName (e.g. 'Documentation'). " +
+                 "The same category may appear in multiple entries with different UnlockDays.")]
         public string CategoryName;
 
         [Tooltip("1-based campaign day on which every anomaly in this category unlocks at once.")]
@@ -40,7 +42,8 @@ public class AnomalyUnlockProgressionSO : ScriptableObject
 
     [Header("All Anomalies by Category")]
     [Tooltip("Every anomaly in the game grouped by exam category and listed in checklist order. " +
-             "Each category unlocks in full on its configured UnlockDay.")]
+             "Each entry unlocks in full on its configured UnlockDay. A category may appear more than once " +
+             "with different days; checklists merge all entries of the same category in this order.")]
     [SerializeField] private AnomalyCategoryData[] _allCategories = new AnomalyCategoryData[0];
 
     // -------------------------------------------------------------------------

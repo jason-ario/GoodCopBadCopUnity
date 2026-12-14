@@ -91,6 +91,15 @@ public class ShutterController : MonoBehaviour
     public void OnHitByPlayerWeapon()
     {
         PlayHitFeedback(shakeOnWeaponHit);
+
+        // Every peer receives exactly one call per hit (attacker locally, others via the weapon's
+        // ClientRpc), so the server/host handles the suspect reaction from its own call.
+        if (Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsServer)
+        {
+            SuspectCharacter suspect = SuspectController.Instance != null ? SuspectController.Instance.CurrentSuspect : null;
+            if (suspect != null)
+                suspect.GetComponent<SuspectReactionController>()?.HandleStimulus(SuspectStimulus.WindowHit);
+        }
     }
 
     private void PlayHitFeedback(bool shake)

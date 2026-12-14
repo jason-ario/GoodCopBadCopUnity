@@ -52,7 +52,7 @@ public class InsectSwarmAnomaly : SupernaturalAnomaly
     {
         // Unsubscribe immediately — the swarm fires exactly once per visit.
         SuspectController.OnSuspectArrived -= OnSuspectArrived;
-        _swarmCoroutine = StartCoroutine(TriggerSwarmAfterDelay());
+        _swarmCoroutine = AnomalyRoutines.Start(this, TriggerSwarmAfterDelay());
     }
 
     private IEnumerator TriggerSwarmAfterDelay()
@@ -76,7 +76,7 @@ public class InsectSwarmAnomaly : SupernaturalAnomaly
 
         if (_swarmCoroutine != null)
         {
-            StopCoroutine(_swarmCoroutine);
+            AnomalyRoutines.Stop(this, _swarmCoroutine);
             _swarmCoroutine = null;
         }
 

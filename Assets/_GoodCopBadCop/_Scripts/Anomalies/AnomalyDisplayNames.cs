@@ -39,13 +39,11 @@ public static class AnomalyDisplayNames
         // Behavior
         { "TwitchingAnomaly",           "Twitching" },
         { "LaughingAnomaly",            "Laughing" },
-        { "DizzyAnomaly",               "Dizziness" },
-        { "ViolentAnomaly",             "Aggression" },
+        { "ViolentAnomaly",             "Easy to Anger" },
         { "ParanoidAnomaly",            "Paranoia" },
         { "DistractedAnomaly",          "Distracted" },
         { "HyperactiveAnomaly",         "Hyperactive" },
-        { "FearfulAnomaly",             "Fearful" },
-        { "ConfusedAnomaly",            "Confusion" },
+        { "FearfulAnomaly",             "Overly Fearful" },
 
         // Supernatural
         { "FlickeringLightsAnomaly",    "Flickering Lights" },

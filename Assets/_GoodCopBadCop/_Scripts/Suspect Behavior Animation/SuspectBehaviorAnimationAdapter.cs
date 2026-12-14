@@ -28,10 +28,19 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
         private BehaviorAnimationPreset currentPreset;
         private AnimationClip currentClip;
         private bool isInPause;
+        private object oneShotToken;
+        private Coroutine suspendCoroutine;
+        private bool isSuspended;
 
         public BehaviorAnimationPreset CurrentPreset => currentPreset;
         public AnimationClip CurrentClip => currentClip;
         public bool IsInPause => isInPause;
+
+        /// <summary>True while a reaction one-shot (see <see cref="PlayOneShot"/>) is layered over the looping preset.</summary>
+        public bool IsPlayingOneShot => oneShotToken != null;
+
+        /// <summary>True while presets are suspended so an Animator trigger can play (see <see cref="SuspendForTrigger"/>).</summary>
+        public bool IsSuspended => isSuspended;
 
         private void Awake()
         {
@@ -57,6 +66,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             StopPlaybackCoroutine();
             StopTransitionCoroutine();
             StopAudioCoroutine();
+            ClearOneShotAndSuspend();
             activePresets.Clear();
             currentSource = null;
             currentPreset = null;
@@ -81,6 +91,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             StopGraph();
             StopPlaybackCoroutine();
             StopTransitionCoroutine();
+            ClearOneShotAndSuspend();
             activePresets.Clear();
             currentSource = null;
             currentPreset = null;
@@ -89,6 +100,101 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
             animator = newAnimator;
             originalController = newAnimator.runtimeAnimatorController;
+        }
+
+        /// <summary>
+        /// Plays a single clip of <paramref name="preset"/> once on top of any looping anomaly preset,
+        /// then restores the highest-priority looping preset. <paramref name="clipIndex"/> is explicit so
+        /// every client plays the same clip. Ignored while another one-shot is playing or while suspended.
+        /// </summary>
+        public void PlayOneShot(BehaviorAnimationPreset preset, int clipIndex)
+        {
+            if (preset == null || preset.Clips == null || preset.Clips.Length == 0)
+                return;
+            if (IsPlayingOneShot || isSuspended || animator == null || !isActiveAndEnabled)
+                return;
+
+            clipIndex = Mathf.Clamp(clipIndex, 0, preset.Clips.Length - 1);
+            AnimationClip clip = preset.Clips[clipIndex];
+            if (clip == null)
+                return;
+
+            oneShotToken = new object();
+            activePresets[oneShotToken] = new ActivePreset(oneShotToken, preset, clip, 0, true);
+            ApplyHighestPriorityPreset();
+        }
+
+        /// <summary>
+        /// Releases the playable graph for <paramref name="durationSeconds"/> so an Animator trigger
+        /// (e.g. "BangOnShutters") can drive the character, then restores the active preset.
+        /// Must be called on every client that receives the trigger.
+        /// </summary>
+        public void SuspendForTrigger(float durationSeconds)
+        {
+            if (!isActiveAndEnabled)
+                return;
+
+            if (oneShotToken != null)
+            {
+                activePresets.Remove(oneShotToken);
+                oneShotToken = null;
+            }
+
+            StopPlaybackCoroutine();
+            StopTransitionCoroutine();
+            StopAudioCoroutine();
+            StopGraph();
+            currentSource = null;
+            currentPreset = null;
+            currentClip = null;
+            isInPause = false;
+            isSuspended = true;
+
+            if (suspendCoroutine != null)
+                AnomalyRoutines.Stop(this, suspendCoroutine);
+            suspendCoroutine = AnomalyRoutines.Start(this, ResumeAfter(Mathf.Max(0f, durationSeconds)));
+        }
+
+        private IEnumerator ResumeAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            suspendCoroutine = null;
+            isSuspended = false;
+            ApplyHighestPriorityPreset();
+        }
+
+        private IEnumerator PlayOneShotRoutine(ActivePreset active)
+        {
+            Play(active, 0f);
+            yield return FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds);
+
+            float clipSeconds = active.Clip.length / active.Preset.PlaybackSpeed;
+            if (active.Preset.MaxPlaySeconds > 0f)
+                clipSeconds = Mathf.Min(clipSeconds, active.Preset.MaxPlaySeconds);
+
+            float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds - active.Preset.BlendOutSeconds);
+            if (playSeconds > 0f)
+                yield return new WaitForSeconds(playSeconds);
+
+            yield return FadeClipWeight(1f, 0f, active.Preset.BlendOutSeconds);
+
+            playbackCoroutine = null;
+            if (ReferenceEquals(oneShotToken, active.Source))
+                oneShotToken = null;
+            activePresets.Remove(active.Source);
+            currentSource = null;
+            ApplyHighestPriorityPreset();
+        }
+
+        private void ClearOneShotAndSuspend()
+        {
+            oneShotToken = null;
+            isSuspended = false;
+            if (suspendCoroutine != null)
+            {
+                AnomalyRoutines.Stop(this, suspendCoroutine);
+                suspendCoroutine = null;
+            }
         }
 
         public void Apply(object source, BehaviorAnimationPreset preset)
@@ -118,6 +224,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
         public void ReleaseAll()
         {
+            ClearOneShotAndSuspend();
             activePresets.Clear();
             currentSource = null;
             currentPreset = null;
@@ -131,6 +238,10 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
         private void ApplyHighestPriorityPreset()
         {
+            // While an Animator trigger owns the character, keep presets registered but don't drive the graph.
+            if (isSuspended)
+                return;
+
             if (activePresets.Count == 0)
             {
                 currentSource = null;
@@ -148,13 +259,23 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             ActivePreset next = default;
             bool hasNext = false;
 
-            foreach (KeyValuePair<object, ActivePreset> entry in activePresets)
+            // A reaction one-shot always wins over looping presets, regardless of authored priority.
+            if (oneShotToken != null && activePresets.TryGetValue(oneShotToken, out ActivePreset oneShot))
             {
-                if (!hasNext || entry.Value.Preset.Priority >= next.Preset.Priority)
+                hasNext = true;
+                nextSource = oneShotToken;
+                next = oneShot;
+            }
+            else
+            {
+                foreach (KeyValuePair<object, ActivePreset> entry in activePresets)
                 {
-                    hasNext = true;
-                    nextSource = entry.Key;
-                    next = entry.Value;
+                    if (!hasNext || entry.Value.Preset.Priority >= next.Preset.Priority)
+                    {
+                        hasNext = true;
+                        nextSource = entry.Key;
+                        next = entry.Value;
+                    }
                 }
             }
 
@@ -172,20 +293,26 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
         {
             StopPlaybackCoroutine();
 
+            if (active.IsOneShot)
+            {
+                playbackCoroutine = AnomalyRoutines.Start(this, PlayOneShotRoutine(active));
+                return;
+            }
+
             if (active.Preset.PlayContinuously)
             {
                 if (active.Preset.UseFirstClipAsContinuousBase && active.Preset.Clips != null && active.Preset.Clips.Length > 1)
                 {
-                    playbackCoroutine = StartCoroutine(PlayBaseWithOverrides(active));
+                    playbackCoroutine = AnomalyRoutines.Start(this, PlayBaseWithOverrides(active));
                     return;
                 }
 
                 Play(active, 0f);
-                transitionCoroutine = StartCoroutine(FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds));
+                transitionCoroutine = AnomalyRoutines.Start(this, FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds));
                 return;
             }
 
-            playbackCoroutine = StartCoroutine(PlayWithPauses(active));
+            playbackCoroutine = AnomalyRoutines.Start(this, PlayWithPauses(active));
         }
 
         private IEnumerator PlayWithPauses(ActivePreset active)
@@ -374,7 +501,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 return;
             }
 
-            audioCoroutine = StartCoroutine(PlayPresetAudioSequence(preset, clip));
+            audioCoroutine = AnomalyRoutines.Start(this, PlayPresetAudioSequence(preset, clip));
         }
 
         private IEnumerator PlayPresetAudioSequence(BehaviorAnimationPreset preset, AudioClip clip)
@@ -417,7 +544,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             float elapsed = 0f;
             while (elapsed < duration && graph.IsValid() && mixerPlayable.IsValid())
             {
-                elapsed += Time.deltaTime;
+                elapsed += AnomalyRoutines.DeltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
                 SetClipWeight(Mathf.Lerp(from, to, t));
                 yield return null;
@@ -458,7 +585,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             float elapsed = 0f;
             while (elapsed < duration && graph.IsValid() && mixerPlayable.IsValid())
             {
-                elapsed += Time.deltaTime;
+                elapsed += AnomalyRoutines.DeltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
                 SetBaseOverrideWeights(
                     Mathf.Lerp(fromBase, toBase, t),
@@ -502,7 +629,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             if (playbackCoroutine == null)
                 return;
 
-            StopCoroutine(playbackCoroutine);
+            AnomalyRoutines.Stop(this, playbackCoroutine);
             playbackCoroutine = null;
         }
 
@@ -511,7 +638,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             if (transitionCoroutine == null)
                 return;
 
-            StopCoroutine(transitionCoroutine);
+            AnomalyRoutines.Stop(this, transitionCoroutine);
             transitionCoroutine = null;
         }
 
@@ -520,7 +647,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             if (audioCoroutine == null)
                 return;
 
-            StopCoroutine(audioCoroutine);
+            AnomalyRoutines.Stop(this, audioCoroutine);
             audioCoroutine = null;
         }
 
@@ -594,13 +721,15 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             public readonly BehaviorAnimationPreset Preset;
             public readonly AnimationClip Clip;
             public readonly int SequenceSeed;
+            public readonly bool IsOneShot;
 
-            public ActivePreset(object source, BehaviorAnimationPreset preset, AnimationClip clip, int sequenceSeed)
+            public ActivePreset(object source, BehaviorAnimationPreset preset, AnimationClip clip, int sequenceSeed, bool isOneShot = false)
             {
                 Source = source;
                 Preset = preset;
                 Clip = clip;
                 SequenceSeed = sequenceSeed;
+                IsOneShot = isOneShot;
             }
         }
     }

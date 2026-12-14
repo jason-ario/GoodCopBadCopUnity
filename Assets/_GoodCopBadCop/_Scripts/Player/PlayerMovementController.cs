@@ -55,6 +55,10 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
     [SerializeField] private float dialogueZoomClearance = 0.15f;
     [Tooltip("How far (meters) below the look target (head) the camera aims during dialogue zoom. ~0.35 aims at the chest, softening the upward pitch and framing more of the character. 0 = aim at the head.")]
     [SerializeField] private float dialogueAimDropBelowHead = 0.35f;
+    [Tooltip("When an obstruction (gate, fence) stops the dialogue dolly short of the standoff, narrow the FOV so the speaker is still framed like a close-up.")]
+    [SerializeField] private bool dialogueFovCompensation = true;
+    [Tooltip("Narrowest vertical FOV (degrees) the obstruction compensation may zoom to.")]
+    [SerializeField] private float dialogueMinZoomFov = 18f;
 
     // Pre-dialogue pose, restored on exit.
     private Vector3 _preDialogueZoomLocalPos;
@@ -1220,6 +1224,24 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
         // Vertical offset re-frames the shot per character height.
         Vector3 worldTargetPos = camPos + direction * distance + Vector3.up * verticalOffset;
 
+        // Obstruction-blocked dolly (e.g. a gate or fence between the player and the speaker):
+        // narrow the FOV so the speaker fills the frame as if the camera had reached the standoff.
+        float dialogueFovOffset = 0f;
+        if (dialogueFovCompensation && _playerCameraController != null && standoff > 0f)
+        {
+            Vector3 toHead = headPos - worldTargetPos;
+            toHead.y = 0f;
+            float remaining = toHead.magnitude;
+            if (remaining > standoff * 1.1f)
+            {
+                float baseFov = _playerCameraController.BaseFieldOfView;
+                float halfTan = Mathf.Tan(baseFov * 0.5f * Mathf.Deg2Rad) * standoff / remaining;
+                float zoomedFov = Mathf.Max(dialogueMinZoomFov, 2f * Mathf.Atan(halfTan) * Mathf.Rad2Deg);
+                dialogueFovOffset = Mathf.Min(0f, zoomedFov - baseFov);
+            }
+        }
+        _playerCameraController?.TweenDialogueFieldOfViewOffset(dialogueFovOffset, dialogueZoomDuration);
+
         // Convert to camera-parent local space as it will be AFTER the body rotates, so the
         // dolly lands where expected even though the parent yaws during the blend.
         Quaternion bodyDelta = endBodyRot * Quaternion.Inverse(transform.rotation);
@@ -1278,6 +1300,7 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
         _smoothedMouseY = 0f;
         targetLookEuler = new Vector3(_cameraPitch, 0f, 0f);
 
+        _playerCameraController?.TweenDialogueFieldOfViewOffset(0f, dialogueZoomDuration);
         StartDialogueCameraBlend(_preDialogueBodyRot, _preDialogueZoomLocalPos, _preDialogueCamLocalRot,
             onComplete: () => _isDialogueCamBlendingOut = false);
     }

@@ -38,7 +38,7 @@ public class TwitchingAnomaly : VitalsAnomaly
             return;
         }
 
-        _activeCoroutine = StartCoroutine(TwitchLoop());
+        _activeCoroutine = AnomalyRoutines.Start(this, TwitchLoop());
     }
 
     public override void DeactivateAnomaly()
@@ -47,7 +47,7 @@ public class TwitchingAnomaly : VitalsAnomaly
 
         if (_activeCoroutine != null)
         {
-            StopCoroutine(_activeCoroutine);
+            AnomalyRoutines.Stop(this, _activeCoroutine);
             _activeCoroutine = null;
         }
 

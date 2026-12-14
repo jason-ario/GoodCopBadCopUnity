@@ -84,9 +84,9 @@ public class LesionAnomaly : PhysicalAnomaly
     private void StartFade(float from, float to, System.Action onComplete = null)
     {
         if (_activeCoroutine != null)
-            StopCoroutine(_activeCoroutine);
+            AnomalyRoutines.Stop(this, _activeCoroutine);
 
-        _activeCoroutine = StartCoroutine(AnimateStrength(from, to, onComplete));
+        _activeCoroutine = AnomalyRoutines.Start(this, AnimateStrength(from, to, onComplete));
     }
 
     private IEnumerator AnimateStrength(float from, float to, System.Action onComplete)
@@ -95,7 +95,7 @@ public class LesionAnomaly : PhysicalAnomaly
 
         while (elapsed < fadeDuration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += AnomalyRoutines.DeltaTime;
             float t = Mathf.Clamp01(elapsed / fadeDuration);
             float strength = Mathf.SmoothStep(from, to, t);
 
@@ -119,9 +119,13 @@ public class LesionAnomaly : PhysicalAnomaly
         // whose NetworkObject was pre-registered by NGO before SetActive triggers Awake).
         _propertyBlock ??= new MaterialPropertyBlock();
 
-        _propertyBlock.SetFloat(LesionStrengthId, strength);
-
+        // Read-modify-write: other anomalies (blue veins, black eyes) share these renderers' property blocks.
         foreach (Renderer r in renderers)
-            r?.SetPropertyBlock(_propertyBlock);
+        {
+            if (r == null) continue;
+            r.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetFloat(LesionStrengthId, strength);
+            r.SetPropertyBlock(_propertyBlock);
+        }
     }
 }

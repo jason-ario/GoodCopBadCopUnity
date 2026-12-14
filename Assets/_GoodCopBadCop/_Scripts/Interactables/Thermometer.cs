@@ -186,6 +186,9 @@ public class Thermometer : PickableObject
                     yield return null;
                 }
 
+                // Reading completed on the suspect — let the server decide whether they react.
+                SuspectReactionController.Report(suspect, SuspectStimulus.TemperatureTaken);
+
                 // Continuous jittery updates while still aimed at the suspect
                 while (isUsing)
                 {

@@ -6,23 +6,19 @@ using UnityEngine;
 ///
 /// <list type="bullet">
 /// <item>Takes over the villager's Talk interaction (<see cref="ISuspectTalkOverride"/>) so that
-/// talking to any villager while the procession is gathering asks the server to start the march.</item>
-/// <item>Server-side health and mutant aggro (<see cref="IMutantTarget"/>). Player weapons never
-/// hurt villagers (<see cref="SuspectCharacter.TakeDamage"/> only flinches world NPCs); only mutant
-/// melee hits drain this health.</item>
+/// talking to any villager while the procession is gathering asks the server to start the march,
+/// and talking to one at the bonfire plays that villager's own bonfire chat.</item>
 /// <item>Attaches the local, purely cosmetic torch prop to the right hand.</item>
 /// </list>
+/// Villagers are not mutant targets and can't be killed: Lamp Day mutants hunt the players only.
 /// </summary>
-public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarget
+public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
 {
     private LampDayEvent _owner;
     private SuspectCharacter _character;
-    private float _health;
-    private bool _dead;
     private GameObject _torch;
 
     public SuspectCharacter Character => _character;
-    public bool IsDead => _dead;
 
     // ── Server-only flock data (driven by LampDayEvent) ───────────────────────
 
@@ -47,6 +43,19 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
     /// <summary>Current planar speed (m/s) when moved by the off-NavMesh fallback mover.</summary>
     public float ManualSpeed { get; set; }
 
+    // ── Server-only bonfire hangout data ──────────────────────────────────────
+
+    /// <summary>This villager's own spot at the bonfire; shuffles wander around it, never away from it.</summary>
+    public Vector3 HomeSpot { get; set; }
+    /// <summary>Index (into the event's villager list) of the neighbour this villager chats with, or -1.</summary>
+    public int PartnerIndex { get; set; } = -1;
+    /// <summary>Server clock time of the next look-around (fire / neighbour / nearby player).</summary>
+    public float NextGlanceTime { get; set; }
+    /// <summary>Server clock time of the next chance to shuffle a step or two around the home spot.</summary>
+    public float NextShuffleTime { get; set; }
+    /// <summary>True while a player is talking to this villager at the bonfire.</summary>
+    public bool IsChatting { get; set; }
+
     /// <summary>True while the walk animation is on (server, with hysteresis so it never flickers).</summary>
     public bool IsMovingAnim { get; set; }
     /// <summary>Time (server clock) the walk animation last toggled.</summary>
@@ -67,15 +76,10 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
     private float _smoothedSpeed;
     private bool _phaseRandomised;
 
-    public void Init(LampDayEvent owner, SuspectCharacter character, float maxHealth, bool isServer)
+    public void Init(LampDayEvent owner, SuspectCharacter character, bool isServer)
     {
         _owner = owner;
         _character = character;
-        _health = Mathf.Max(1f, maxHealth);
-        _dead = false;
-
-        if (isServer)
-            MutantTargetRegistry.Register(this);
 
         // Every peer rolls its own cosmetic pace so the crowd never walks in lock-step.
         _animSpeedBase = Random.Range(0.88f, 1.12f);
@@ -108,7 +112,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
     private void Update()
     {
         // Torch hold: blend the right-arm layer in on every animator that has it.
-        _torchWeight = Mathf.MoveTowards(_torchWeight, _dead ? 0f : _torchTargetWeight, TorchLayerBlendSpeed * Time.deltaTime);
+        _torchWeight = Mathf.MoveTowards(_torchWeight, _torchTargetWeight, TorchLayerBlendSpeed * Time.deltaTime);
 
         // Pace: scale each villager's animator by its own rolled base and its actual ground speed,
         // so feet roughly match the stride and nobody's cycle lines up with their neighbour's.
@@ -130,7 +134,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
             Animator a = _animators[i];
             if (a == null || !a.isActiveAndEnabled) continue;
 
-            a.speed = _dead ? 1f : _animSpeedBase * speedMul;
+            a.speed = _animSpeedBase * speedMul;
             if (_torchLayers[i] >= 0) a.SetLayerWeight(_torchLayers[i], _torchWeight);
         }
 
@@ -191,7 +195,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
 
     private void LateUpdate()
     {
-        if (!_dead) SeatTorch();
+        SeatTorch();
     }
 
     /// <summary>Puts the handle in the fist (palm centre) and stands the torch up, after animation.</summary>
@@ -217,18 +221,6 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
         t.position = palm + _hand.rotation * _gripOffset - up * (_gripHeight * _torchScale);
     }
 
-    /// <summary>Local. Turns the torch's lights/particles on or off (e.g. when the villager dies).</summary>
-    public void SetTorchLit(bool lit)
-    {
-        if (_torch == null) return;
-        foreach (Light l in _torch.GetComponentsInChildren<Light>(true)) l.enabled = lit;
-        foreach (ParticleSystem ps in _torch.GetComponentsInChildren<ParticleSystem>(true))
-        {
-            if (lit) ps.Play(true);
-            else ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        }
-    }
-
     private Transform FindRightHand(out Transform knuckle)
     {
         knuckle = null;
@@ -248,42 +240,8 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride, IMutantTarge
 
     public bool TryHandleTalk(SuspectCharacter character)
     {
-        if (_owner == null || _dead) return true;
-        _owner.RequestStartMarchFromVillager(character);
+        if (_owner == null) return true;
+        _owner.RequestTalkToVillager(character);
         return true;
-    }
-
-    // ── IMutantTarget (server) ────────────────────────────────────────────────
-
-    public Transform MutantTargetTransform => transform;
-    public bool IsMutantTargetAlive => !_dead && _character != null;
-
-    public void TakeMutantHit(float damage, Vector3 hitPoint)
-    {
-        if (_dead || _character == null) return;
-
-        _health -= Mathf.Max(0f, damage);
-        _character.PlayFlinch();
-
-        if (_health <= 0f)
-        {
-            _dead = true;
-            MutantTargetRegistry.Unregister(this);
-            _owner?.NotifyVillagerKilledServer(this);
-        }
-    }
-
-    /// <summary>Local. Marks dead on clients (from the server's broadcast) so the torch goes out.</summary>
-    public void MarkDeadLocal()
-    {
-        _dead = true;
-        SetTorchLit(false);
-        foreach (Animator a in _animators)
-            if (a != null) a.speed = 1f;
-    }
-
-    private void OnDestroy()
-    {
-        MutantTargetRegistry.Unregister(this);
     }
 }

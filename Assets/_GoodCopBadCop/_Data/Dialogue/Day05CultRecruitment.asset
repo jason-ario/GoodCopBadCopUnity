@@ -16,7 +16,7 @@ MonoBehaviour:
   nodes:
   - type: 0
     npcLine: Peace, inspector. I am Irakli. Forgive the bell. It calls the Unawakened.
-    animationTrigger: 
+    animationTrigger: Talk1
     expression: 
     cameraTrigger: 
     wobbleProfileOverride: {fileID: 0}
@@ -26,7 +26,7 @@ MonoBehaviour:
     choices: []
   - type: 0
     npcLine: You call the blast the end. We call it the First Bloom.
-    animationTrigger: 
+    animationTrigger: TalkShrug
     expression: 
     cameraTrigger: 
     wobbleProfileOverride: {fileID: 0}
@@ -36,7 +36,7 @@ MonoBehaviour:
     choices: []
   - type: 1
     npcLine: Out there, people are changing. You check them for it. We give thanks.
-    animationTrigger: 
+    animationTrigger: Talk1
     expression: 
     cameraTrigger: 
     wobbleProfileOverride: {fileID: 0}
@@ -47,18 +47,18 @@ MonoBehaviour:
     - playerChoiceText: You worship the sickness?
       npcResponse: We call it the Awakening. The old shape is finally giving way.
       npcFollowUp: 
-      animationTrigger: 
+      animationTrigger: TalkSarcasticNod
       expression: 
       playLaughSfx: 0
     - playerChoiceText: Where are your respirators?
       npcResponse: You spend every day protecting the very thing we are waiting to shed.
       npcFollowUp: 
-      animationTrigger: 
+      animationTrigger: TalkPoint
       expression: 
       playLaughSfx: 0
   - type: 1
     npcLine: 'Past the north gate, the First Root waits. [[whisper:It speaks to us.]]'
-    animationTrigger: 
+    animationTrigger: TalkPoint
     expression: 
     cameraTrigger: 
     wobbleProfileOverride: {fileID: 0}
@@ -69,18 +69,18 @@ MonoBehaviour:
     - playerChoiceText: What's the First Root?
       npcResponse: The first of us to bloom. He grew into the earth, and the earth answered.
       npcFollowUp: 
-      animationTrigger: 
+      animationTrigger: Talk1
       expression: 
       playLaughSfx: 0
     - playerChoiceText: Leave my gate. Now.
       npcResponse: As you wish. We have rung long enough.
       npcFollowUp: We are not waiting for the future. We are becoming it.
-      animationTrigger: 
+      animationTrigger: TalkSarcasticNod
       expression: 
       playLaughSfx: 0
   - type: 0
     npcLine: Sandro still leaves a lamp on for me. He thinks I work nights.
-    animationTrigger: 
+    animationTrigger: TalkLookAway
     expression: 
     cameraTrigger: 
     wobbleProfileOverride: {fileID: 0}

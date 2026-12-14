@@ -98,24 +98,6 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 "Violent_Angry Point.fbx");
 
             CreatePreset(
-                "Dizzy Behavior.asset",
-                priority: 20,
-                playbackSpeed: 0.37f,
-                randomize: true,
-                useFirstClipAsContinuousBase: true,
-                playContinuously: true,
-                blendInSeconds: 0.55f,
-                blendOutSeconds: 0.55f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 3.5f,
-                maxPauseSeconds: 7f,
-                "Dizzy_Default Idle.fbx",
-                "Dizzy_Drunk Idle.fbx",
-                "Dizzy_Drunk Idle Hiccup.fbx",
-                "Dizzy_Drunk Idle Stumble.fbx",
-                "Dizzy_Running Tired.fbx");
-
-            CreatePreset(
                 "Distracted Behavior.asset",
                 priority: 20,
                 playbackSpeed: 0.45f,

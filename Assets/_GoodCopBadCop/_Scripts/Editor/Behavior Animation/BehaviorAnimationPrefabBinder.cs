@@ -17,7 +17,6 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
         private static readonly (Type AnomalyType, string PresetName)[] Bindings =
         {
             (typeof(ViolentAnomaly), "Violent Behavior.asset"),
-            (typeof(DizzyAnomaly), "Dizzy Behavior.asset"),
             (typeof(LaughingAnomaly), "Laughing Behavior.asset"),
             (typeof(FearfulAnomaly), "Fearful Behavior.asset"),
             (typeof(ParanoidAnomaly), "Paranoid Behavior.asset"),

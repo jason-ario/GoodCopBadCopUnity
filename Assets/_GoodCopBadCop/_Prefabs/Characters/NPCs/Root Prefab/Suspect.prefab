@@ -499,7 +499,6 @@ GameObject:
   m_Component:
   - component: {fileID: 5786031879214078177}
   - component: {fileID: 4543776579890938351}
-  - component: {fileID: 555522683728953335}
   - component: {fileID: 5653249742997793896}
   - component: {fileID: 5659597818471058011}
   - component: {fileID: 619112708616219180}
@@ -542,21 +541,6 @@ MonoBehaviour:
   reportDisplayName: 
   animationAdapter: {fileID: 1549626828937643178}
   animationPreset: {fileID: 11400000, guid: 49386df8b4f924de7ad02ac134aaa4dc, type: 2}
---- !u!114 &555522683728953335
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2740253640128778168}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 86ff3136ff55d5644943eb7d22164de1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DizzyAnomaly
-  reportDisplayName: 
-  animationAdapter: {fileID: 1549626828937643178}
-  animationPreset: {fileID: 11400000, guid: f4de074581d5544fab3cfff13a0b8d6f, type: 2}
 --- !u!114 &5653249742997793896
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -813,6 +797,7 @@ GameObject:
   - component: {fileID: 9123456789012345}
   - component: {fileID: 8664579935340962424}
   - component: {fileID: 660753238343110437}
+  - component: {fileID: 5090835131896101920}
   m_Layer: 11
   m_Name: Suspect
   m_TagString: Untagged
@@ -1072,7 +1057,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 1100751124
+  GlobalObjectIdHash: 1640259171
   InScenePlacedSourceGlobalObjectIdHash: 1640259171
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -1166,6 +1151,11 @@ MonoBehaviour:
   radiationAmount: 10
   heartRateBpm: 72
   _hiddenUntilRevealed: 0
+  _proximityLookEnabled: 1
+  _proximityLookRange: 4
+  _proximityLookExitBuffer: 1
+  _proximityLookWalkSpeedThreshold: 0.35
+  _proximityLookBlendSpeed: 3
 --- !u!114 &5784780132604979857
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1355,6 +1345,20 @@ MonoBehaviour:
     TransitionDuration: 0.25
     TriggerNameHash: -264245426
     TransitionIndex: 13
+  - IsCrossFadeExit: 0
+    Layer: 3
+    OriginatingState: -1459219776
+    DestinationState: 668160816
+    TransitionDuration: 0.25
+    TriggerNameHash: 1654612129
+    TransitionIndex: 14
+  - IsCrossFadeExit: 0
+    Layer: 3
+    OriginatingState: -1459219776
+    DestinationState: -2100498874
+    TransitionDuration: 0.25
+    TriggerNameHash: -2100498874
+    TransitionIndex: 15
   AnimatorParameterEntries:
     ParameterEntries:
     - name: Walking
@@ -1501,6 +1505,10 @@ MonoBehaviour:
       NameHash: -600691554
       Synchronize: 1
       ParameterType: 4
+    - name: Swat
+      NameHash: -2100498874
+      Synchronize: 1
+      ParameterType: 9
   AnimatorParametersExpanded: 0
 --- !u!114 &1701216653970133219
 MonoBehaviour:
@@ -1804,7 +1812,6 @@ MonoBehaviour:
   - {fileID: 5765639040211887294}
   _behaviorAnomalies:
   - {fileID: 4543776579890938351}
-  - {fileID: 555522683728953335}
   - {fileID: 5653249742997793896}
   - {fileID: 5659597818471058011}
   - {fileID: 619112708616219180}
@@ -2183,6 +2190,7 @@ MonoBehaviour:
   _footstepReferenceSpeed: 3.5
   _isOutside: 1
   fleeInsteadOfDie: 1
+  fireKillsPermanently: 1
   fleeSpeed: 12
   fleeDespawnTimeout: 8
   fleeBreakoutDoorRadius: 8
@@ -2209,6 +2217,8 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   canClimb: 1
   _climbAnimHoldSeconds: 0
+  _windowAttackStepBackDistance: 0.15
+  _windowAttackStepBackSeconds: 0.2
   _climbThroughSound: {fileID: 8300000, guid: 02debca420f4411418c2c2f6db82eb5f, type: 3}
   _climbLandSound: {fileID: 8300000, guid: 62d3d2553c2e5ff40b674e56a5868b77, type: 3}
   _playChaseMusic: 1
@@ -2282,6 +2292,24 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InWorldSubtitleAnchor
   subtitle: {fileID: 1360842118423797031}
+--- !u!114 &5090835131896101920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4331289234258202243}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b593e507ba223ea44b534248239f26b9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SuspectReactionController
+  ShowTopMostFoldoutHeaderGroup: 1
+  library: {fileID: 11400000, guid: 0e618aeef12184f439e84bd64c5325f3, type: 2}
+  suspect: {fileID: 6270557809546838554}
+  adapter: {fileID: 1549626828937643178}
+  blockedRetrySeconds: 3
+  overrideOnlyLineChance: 0.4
 --- !u!1 &4528955243091184220
 GameObject:
   m_ObjectHideFlags: 0

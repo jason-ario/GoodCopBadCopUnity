@@ -45,6 +45,8 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
     [Header("Crowd")]
     [Tooltip("Cultist character prefab (must be a registered network prefab with a SuspectCharacter).")]
     [SerializeField] private SuspectCharacter _cultistPrefab;
+    [Tooltip("Cultist look variants (e.g. male and female members). When set, the ringer and crowd are drawn from this list in a shuffled, evenly mixed order; otherwise the single cultist prefab is used. Each must be a registered network prefab.")]
+    [SerializeField] private SuspectCharacter[] _cultistPrefabVariants;
     [Tooltip("Total cultists, including the leader and the bell ringer.")]
     [SerializeField, Min(1)] private int _cultistCount = 7;
     [Tooltip("Centre of the crowd. Its forward (blue axis) is the direction the crowd faces (towards the gate).")]
@@ -87,12 +89,27 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private float _walkAwayDelay = 1f;
     [Tooltip("Random per-cultist extra start delay (s), so they don't all set off in lockstep.")]
     [SerializeField] private float _walkAwayStagger = 0.6f;
-    [Tooltip("Seconds after the crowd starts walking before every cultist is despawned.")]
-    [SerializeField] private float _despawnAfterWalkSeconds = 10f;
+    [Tooltip("Straight-line distance (m) each cultist walks away from the gate before switching to NavMesh pathing. " +
+             "The NavMesh patch the crowd stands on (inside the gate's blocker volume) isn't connected to the road, " +
+             "so pathing straight from there ends after a few metres and the crowd stalls.")]
+    [SerializeField, Min(0f)] private float _walkAwayExitDistance = 7.5f;
+    [Tooltip("Seconds to turn around before walking off.")]
+    [SerializeField, Min(0f)] private float _walkAwayTurnDuration = 0.4f;
+    [Tooltip("Walking speed (m/s) down the road. The route is computed once on the NavMesh and followed directly " +
+             "(no NavMeshAgent), so cultists can't jam into each other's avoidance and stall.")]
+    [SerializeField, Min(0.1f)] private float _walkAwaySpeed = 1.5f;
+    [Tooltip("How fast (degrees/s) a cultist turns at each corner of the route.")]
+    [SerializeField, Min(10f)] private float _walkAwayCornerTurnSpeed = 300f;
+    [Tooltip("Safety timeout (s) after the crowd starts walking: anyone who hasn't reached the walk-away point " +
+             "by then is despawned. Cultists normally despawn individually as they arrive.")]
+    [SerializeField] private float _despawnAfterWalkSeconds = 45f;
 
     [Header("Placement")]
     [SerializeField] private float _navMeshSampleRadius = 2f;
     [SerializeField] private float _groundRayHeight = 20f;
+    [Tooltip("How far (m) above/below the sampled NavMesh point to look for the real ground. The baked NavMesh " +
+             "can sit noticeably above the terrain, which makes cultists float.")]
+    [SerializeField, Min(0.05f)] private float _navGroundTolerance = 0.5f;
     [SerializeField] private LayerMask _groundMask = ~0;
 
     // ── Replicated state ─────────────────────────────────────────────────────
@@ -186,7 +203,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
 
         _completed = false;
 
-        if (_cultistPrefab == null || _crowdAnchor == null)
+        if (!HasAnyCultistPrefab() || _crowdAnchor == null)
         {
             Debug.LogError("[CultGateEvent] Missing cultist prefab or crowd anchor — completing the task so the day isn't blocked.", this);
             CompleteDailyTask();
@@ -249,8 +266,57 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
     // Server: crowd spawn
     // =========================================================================
 
+    private readonly List<SuspectCharacter> _cultistPrefabBag = new List<SuspectCharacter>();
+
+    private bool HasAnyCultistPrefab()
+    {
+        if (_cultistPrefab != null) return true;
+        if (_cultistPrefabVariants == null) return false;
+        foreach (SuspectCharacter p in _cultistPrefabVariants)
+            if (p != null) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Server. Fills the bag with one prefab per crowd slot: the variants are repeated round-robin
+    /// (so counts stay balanced, e.g. 4/3 for 7) and then the whole list is shuffled, so men and
+    /// women land in random spots across the wedge instead of alternating in columns.
+    /// </summary>
+    private void PrepareCultistPrefabBag(int slots)
+    {
+        _cultistPrefabBag.Clear();
+        if (_cultistPrefabVariants == null) return;
+
+        var variants = new List<SuspectCharacter>();
+        foreach (SuspectCharacter p in _cultistPrefabVariants)
+            if (p != null) variants.Add(p);
+        if (variants.Count == 0) return;
+
+        int offset = UnityEngine.Random.Range(0, variants.Count); // which variant gets the extra one
+        for (int i = 0; i < slots; i++)
+            _cultistPrefabBag.Add(variants[(i + offset) % variants.Count]);
+
+        for (int i = _cultistPrefabBag.Count - 1; i > 0; i--)
+        {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            (_cultistPrefabBag[i], _cultistPrefabBag[j]) = (_cultistPrefabBag[j], _cultistPrefabBag[i]);
+        }
+    }
+
+    /// <summary>Server. Next rank-and-file cultist prefab; falls back to <see cref="_cultistPrefab"/>.</summary>
+    private SuspectCharacter NextCultistPrefab()
+    {
+        if (_cultistPrefabBag.Count == 0) return _cultistPrefab;
+
+        SuspectCharacter next = _cultistPrefabBag[_cultistPrefabBag.Count - 1];
+        _cultistPrefabBag.RemoveAt(_cultistPrefabBag.Count - 1);
+        return next;
+    }
+
     private void SpawnCrowdServer()
     {
+        // One prefab per non-leader slot (the leader has its own prefab when assigned).
+        PrepareCultistPrefabBag(Mathf.Max(1, _cultistCount - (_leaderPrefab != null ? 1 : 0)));
         Vector3 anchorPos = _crowdAnchor.position;
         Vector3 forward = Vector3.ProjectOnPlane(_crowdAnchor.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
@@ -270,7 +336,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
             face.y = 0f;
             Quaternion ringerRot = face.sqrMagnitude > 0.001f ? Quaternion.LookRotation(face.normalized) : Quaternion.LookRotation(forward);
 
-            _ringer = SpawnCultistServer(_cultistPrefab, ringerPos, ringerRot, "Bell Ringer");
+            _ringer = SpawnCultistServer(NextCultistPrefab(), ringerPos, ringerRot, "Bell Ringer");
             if (_ringer != null) _ringerId.Value = _ringer.NetworkObjectId;
         }
         else
@@ -284,7 +350,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         if (remaining > 0)
         {
             _leaderRestRotation = Quaternion.LookRotation(forward);
-            SuspectCharacter leaderPrefab = _leaderPrefab != null ? _leaderPrefab : _cultistPrefab;
+            SuspectCharacter leaderPrefab = _leaderPrefab != null ? _leaderPrefab : NextCultistPrefab();
             _leader = SpawnCultistServer(leaderPrefab, SnapToGround(leaderBase), _leaderRestRotation, "Leader");
             if (_leader != null)
             {
@@ -314,7 +380,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
                                  Quaternion.Euler(0f, UnityEngine.Random.Range(-_crowdYawJitter, _crowdYawJitter), 0f);
 
                 spawnedCount++;
-                SpawnCultistServer(_cultistPrefab, pos, rot, $"Cultist {spawnedCount}");
+                SpawnCultistServer(NextCultistPrefab(), pos, rot, $"Cultist {spawnedCount}");
             }
         }
     }
@@ -344,17 +410,50 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         return character;
     }
 
+    /// <summary>
+    /// Standing spot for a cultist: the physical ground right under <paramref name="pos"/>, keeping its
+    /// XZ. Standing cultists have their NavMeshAgent disabled, so they don't need the NavMesh — and the
+    /// baked NavMesh at the gate is unreliable for placement (it hovers ≈19 cm above the terrain and has
+    /// a hole where the delivery truck stood at bake time, which used to shove the crowd to one side).
+    /// Falls back to the NavMesh only when there's no ground close by.
+    /// </summary>
     private Vector3 SnapToGround(Vector3 pos)
     {
-        if (NavMesh.SamplePosition(pos, out NavMeshHit navHit, _navMeshSampleRadius, NavMesh.AllAreas))
-            return navHit.position;
-
-        Vector3 origin = pos + Vector3.up * _groundRayHeight;
-        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, _groundRayHeight * 2f, _groundMask, QueryTriggerInteraction.Ignore))
-            return hit.point;
-
-        return pos;
+        if (TryGetPhysicalGround(pos, _navGroundTolerance * 3f, out Vector3 ground))
+            return ground;
+        return SnapToNavMesh(pos);
     }
+
+    /// <summary>Walk target: the nearest NavMesh point (dropped onto the physical ground when close).</summary>
+    private Vector3 SnapToNavMesh(Vector3 pos)
+    {
+        if (NavMesh.SamplePosition(pos, out NavMeshHit navHit, _navMeshSampleRadius, NavMesh.AllAreas))
+            return TryGetPhysicalGround(navHit.position, _navGroundTolerance, out Vector3 ground) ? ground : navHit.position;
+
+        return TryGetPhysicalGround(pos, _groundRayHeight, out Vector3 hitPoint) ? hitPoint : pos;
+    }
+
+    /// <summary>
+    /// The highest non-trigger ground surface within <paramref name="tolerance"/> metres above or
+    /// below <paramref name="pos"/>. Casts from just above, so huge volumes the point already sits
+    /// inside (e.g. the checkpoint gate's tall blocker box) are ignored.
+    /// </summary>
+    private bool TryGetPhysicalGround(Vector3 pos, float tolerance, out Vector3 ground)
+    {
+        ground = pos;
+        Vector3 origin = pos + Vector3.up * tolerance;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, _groundHits, tolerance * 2f, _groundMask, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit h = _groundHits[i];
+            if (h.collider == null || h.collider.GetComponentInParent<SuspectCharacter>() != null) continue;
+            if (h.distance < best) { best = h.distance; ground = h.point; }
+        }
+        return best < float.MaxValue;
+    }
+
+    private readonly RaycastHit[] _groundHits = new RaycastHit[16];
 
     // =========================================================================
     // Server: bell ringing
@@ -514,8 +613,9 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         {
             if (c == null) continue;
             float lateral = Vector3.Dot(c.transform.position - anchorPos, side);
-            Vector3 dest = SnapToGround(target + side * lateral);
-            StartCoroutine(WalkOffCultist(c, dest, UnityEngine.Random.Range(0f, Mathf.Max(0f, _walkAwayStagger))));
+            Vector3 dest = SnapToNavMesh(target + side * lateral);
+            Vector3 exit = SnapToGround(c.transform.position + awayDir * _walkAwayExitDistance);
+            StartCoroutine(WalkOffCultist(c, exit, dest, UnityEngine.Random.Range(0f, Mathf.Max(0f, _walkAwayStagger))));
         }
 
         yield return new WaitForSeconds(Mathf.Max(0f, _despawnAfterWalkSeconds));
@@ -525,19 +625,114 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         Debug.Log("[CultGateEvent] The crowd has walked off down the road and been despawned.");
     }
 
-    private IEnumerator WalkOffCultist(SuspectCharacter c, Vector3 dest, float delay)
+    /// <summary>
+    /// Server. Turns the cultist around, walks it straight off the gate's isolated NavMesh patch to
+    /// <paramref name="exit"/>, then follows the NavMesh route down the road to <paramref name="dest"/>
+    /// and despawns it there.
+    /// The route is computed once and followed by moving the transform directly instead of handing
+    /// the cultist to its NavMeshAgent: with seven agents converging on a narrow road, agent avoidance
+    /// left some of them pinned short of their destination, and <see cref="SuspectCharacter.NavigateTo"/>
+    /// waits for arrival indefinitely — so they stood still until the safety timeout.
+    /// </summary>
+    private IEnumerator WalkOffCultist(SuspectCharacter c, Vector3 exit, Vector3 dest, float delay)
     {
         if (delay > 0f) yield return new WaitForSeconds(delay);
         if (c == null || !c.IsSpawned) yield break;
 
         DOTween.Kill(c.transform);
+        c.StopNavigation();
+        NavMeshAgent agent = c.GetComponent<NavMeshAgent>();
+        if (agent != null && agent.enabled) agent.enabled = false;
         if (c.lookAnimator != null) c.lookAnimator.SetLookTarget(null);
 
-        c.SetLocomotionState(true);
-        c.NavigateTo(dest, () =>
+        List<Vector3> route = BuildWalkAwayRoute(exit, dest);
+
+        Vector3 face = route[0] - c.transform.position;
+        face.y = 0f;
+        if (face.sqrMagnitude > 0.001f && _walkAwayTurnDuration > 0f)
         {
-            if (c != null) c.SetLocomotionState(false);
-        });
+            yield return c.transform.DORotateQuaternion(Quaternion.LookRotation(face.normalized), _walkAwayTurnDuration)
+                .SetEase(Ease.InOutSine).WaitForCompletion();
+            if (c == null || !c.IsSpawned) yield break;
+        }
+
+        c.SetLocomotionState(true);
+
+        foreach (Vector3 waypoint in route)
+        {
+            while (true)
+            {
+                if (c == null || !c.IsSpawned) yield break;
+
+                Transform t = c.transform;
+                Vector3 pos = t.position;
+                Vector3 flatTo = new Vector3(waypoint.x - pos.x, 0f, waypoint.z - pos.z);
+                float flatDist = flatTo.magnitude;
+                if (flatDist <= 0.05f) break;
+
+                Vector3 dir = flatTo / flatDist;
+                t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(dir),
+                    _walkAwayCornerTurnSpeed * Time.deltaTime);
+
+                Vector3 next = pos + dir * Mathf.Min(flatDist, _walkAwaySpeed * Time.deltaTime);
+                next.y = TryGetPhysicalGround(next, _navGroundTolerance, out Vector3 ground)
+                    ? ground.y
+                    : Mathf.MoveTowards(pos.y, waypoint.y, _walkAwaySpeed * Time.deltaTime);
+                t.position = next;
+
+                yield return null;
+            }
+        }
+
+        DespawnCultistServer(c);
+    }
+
+    /// <summary>
+    /// Waypoints for one cultist's walk-away: the straight exit off the gate patch, then the corners
+    /// of the NavMesh route from there to <paramref name="dest"/>, ending at <paramref name="dest"/>.
+    /// A partial or missing NavMesh route still ends with a straight leg to the destination, so the
+    /// walk always finishes.
+    /// </summary>
+    private List<Vector3> BuildWalkAwayRoute(Vector3 exit, Vector3 dest)
+    {
+        var route = new List<Vector3> { exit };
+
+        if (NavMesh.SamplePosition(exit, out NavMeshHit startHit, Mathf.Max(_navMeshSampleRadius, 3f), NavMesh.AllAreas))
+        {
+            var path = new NavMeshPath();
+            if (NavMesh.CalculatePath(startHit.position, dest, NavMesh.AllAreas, path) &&
+                path.status != NavMeshPathStatus.PathInvalid)
+            {
+                Vector3[] corners = path.corners;
+                for (int i = 1; i < corners.Length; i++)
+                    route.Add(corners[i]);
+            }
+        }
+
+        Vector3 last = route[route.Count - 1];
+        if (new Vector2(last.x - dest.x, last.z - dest.z).sqrMagnitude > 0.01f)
+            route.Add(dest);
+        return route;
+    }
+
+    /// <summary>Server. Despawns one cultist (e.g. on reaching the walk-away point).</summary>
+    private void DespawnCultistServer(SuspectCharacter c)
+    {
+        if (c == null) return;
+        _cultists.Remove(c);
+        NetworkObject no = c.GetComponent<NetworkObject>();
+        if (no != null)
+        {
+            _cultistIds.Remove(no.NetworkObjectId);
+            if (_ringerId.Value == no.NetworkObjectId) _ringerId.Value = 0UL;
+            if (_leaderId.Value == no.NetworkObjectId) _leaderId.Value = 0UL;
+        }
+        if (c == _ringer) _ringer = null;
+        if (c == _leader) _leader = null;
+
+        c.StopNavigation();
+        DOTween.Kill(c.transform);
+        if (no != null && no.IsSpawned) no.Despawn(true);
     }
 
     private static Transform GetPlayerTransform(ulong clientId)

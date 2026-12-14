@@ -26,13 +26,15 @@ using UnityEngine.Splines;
 /// <item><b>Marching</b>: the crowd walks the spline as a loose flock — each villager trails a
 /// moving lead point on its own NavMeshAgent with a random lane, pace, start delay and slow wander.
 /// Single mutants come out of the woods beside the path, one at a time, roughly evenly spaced
-/// over the route, and charge the crowd. The crowd halts until each one is killed.
-/// Villagers die only from mutant hits.</item>
-/// <item><b>Arrived</b>: each survivor walks to a final standing position around the bonfire and
-/// <see cref="OnProcessionArrivedServer"/> fires (hook for the next part of the event).</item>
+/// over the route, and attack the PLAYERS. The crowd halts until each one is killed.
+/// Villagers are never mutant targets and can't die; the "protect the residents" framing is
+/// flavour — the real job is killing each mutant and surviving to the end of the route.</item>
+/// <item><b>Arrived</b>: reaching the end of the route completes this daily task (clock-out unlocks)
+/// and fires <see cref="OnProcessionArrivedServer"/>. The villagers settle into a loose hangout
+/// around the bonfire — small chatting pairs, glancing at the fire, each other and nearby players,
+/// shuffling a step now and then — and each one can be talked to for their own bonfire chat
+/// (<see cref="SuspectData.lampDayBonfireLines"/>, falling back to <see cref="_bonfireFallbackLines"/>).</item>
 /// </list>
-/// If every villager dies the phase becomes <see cref="LampDayPhase.Failed"/> and
-/// <see cref="OnProcessionFailedServer"/> fires.
 /// </summary>
 public class LampDayEvent : NetworkBehaviour, IDailyTask
 {
@@ -44,7 +46,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         Gathering,
         Marching,
         Arrived,
-        Failed,
+        Failed, // unused since villagers can't die; kept so later values keep their numbers
         // Appended (not inserted) so existing values keep their numbers.
         FetchKey,   // after HQ's call: take the gate key from the postbox
         UnlockGate, // key in hand: use it on the padlocked gate
@@ -54,9 +56,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     /// <summary>Server. Fired once the procession reaches the bonfire (survivors walking to their marks).</summary>
     public static event Action OnProcessionArrivedServer;
-
-    /// <summary>Server. Fired if every villager is killed during the march.</summary>
-    public static event Action OnProcessionFailedServer;
 
     // ── Inspector ────────────────────────────────────────────────────────────
 
@@ -77,8 +76,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private SuspectData[] _excludedSuspects;
     [Tooltip("Allow the same fallback prefab to appear more than once if there still aren't enough villagers.")]
     [SerializeField] private bool _allowDuplicateFallback = true;
-    [Tooltip("Mutant melee damage a villager can take before dying.")]
-    [SerializeField] private float _villagerHealth = 100f;
 
     [Header("Crowd (Flock) & Movement")]
     [Tooltip("Pace (m/s) of the procession's lead point. Villagers loosely trail it on their own NavMeshAgents.")]
@@ -196,18 +193,45 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private float _startDialogueParticipantRadius = 10f;
     [SerializeField] private float _villagerMarkerHeight = 2.3f;
 
-    [Header("Day Flow")]
-    [Tooltip("TEMP until the bonfire trial is implemented: completes this IDailyTask on arrival/failure so sleep isn't blocked forever.")]
-    [SerializeField] private bool _completeDailyTaskOnArrival = true;
+    [Header("Bonfire Hangout")]
+    [Tooltip("Random radial nudge (m) of each standing position, so the crowd isn't a perfect ring.")]
+    [SerializeField] private float _hangoutRadialJitter = 0.8f;
+    [Tooltip("Random angular nudge (degrees) of each standing position around the fire.")]
+    [SerializeField] private float _hangoutAngleJitter = 12f;
+    [Tooltip("Nobody stands closer than this (m) to the bonfire centre.")]
+    [SerializeField] private float _hangoutMinRadius = 3.5f;
+    [Tooltip("Chance (0-1) that two neighbours pair up and chat, half-turned towards each other.")]
+    [SerializeField, Range(0f, 1f)] private float _hangoutPairChance = 0.65f;
+    [Tooltip("How far (0 = face the fire, 1 = face the partner) a chatting pair turns towards each other.")]
+    [SerializeField, Range(0f, 1f)] private float _hangoutPairTurn = 0.6f;
+    [Tooltip("Min/max seconds between a villager's look-arounds (fire, neighbour, nearby player).")]
+    [SerializeField] private Vector2 _hangoutGlanceInterval = new Vector2(5f, 12f);
+    [Tooltip("Players within this radius (m) sometimes get a glance.")]
+    [SerializeField] private float _hangoutNoticeRadius = 4.5f;
+    [Tooltip("Seconds a look-around turn takes.")]
+    [SerializeField] private float _hangoutTurnSeconds = 1.1f;
+    [Tooltip("Min/max seconds between chances to shuffle a step or two.")]
+    [SerializeField] private Vector2 _hangoutShuffleInterval = new Vector2(18f, 40f);
+    [SerializeField, Range(0f, 1f)] private float _hangoutShuffleChance = 0.35f;
+    [Tooltip("Max distance (m) a shuffle moves a villager from their home spot.")]
+    [SerializeField] private float _hangoutShuffleRadius = 0.7f;
+
+    [Header("Bonfire Chat")]
+    [Tooltip("Used for villagers whose SuspectData has no Lamp Day bonfire lines. Each such villager says one of these.")]
+    [SerializeField, LocalizeField, TextArea(2, 4)] private string[] _bonfireFallbackLines =
+    {
+        "We made it. All of us. I didn't think we would.",
+        "Warm your hands, Inspector. The night's only getting colder.",
+        "My mother used to say the fire remembers every name we speak into it.",
+        "Thank you for walking with us. Go home and rest. We'll keep the fire.",
+    };
+    [SerializeField] private float _bonfireChatParticipantRadius = 5f;
 
     // ── Replicated state ─────────────────────────────────────────────────────
 
     private readonly NetworkVariable<LampDayPhase> _phase = new NetworkVariable<LampDayPhase>(LampDayPhase.Idle);
-    private readonly NetworkVariable<int> _aliveCount = new NetworkVariable<int>(0);
-    private readonly NetworkVariable<int> _totalCount = new NetworkVariable<int>(0);
     private readonly NetworkVariable<int> _mutantsRemaining = new NetworkVariable<int>(0);
     private NetworkList<ulong> _villagerIds;
-    private NetworkList<ulong> _deadVillagerIds;
 
     public LampDayPhase Phase => _phase.Value;
 
@@ -224,6 +248,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     private bool _startDialogueRunning;
     private ScriptedDialogue _runtimeHqCall;
     private ScriptedDialogue _runtimeStartMarch;
+    private readonly Dictionary<string, ScriptedDialogue> _bonfireChats = new Dictionary<string, ScriptedDialogue>();
     private ulong _gateKeyNetId;
 
     // Arc-length lookup table for the spline (world space), rebuilt on spawn.
@@ -254,18 +279,14 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     {
         Instance = this;
         _villagerIds = new NetworkList<ulong>();
-        _deadVillagerIds = new NetworkList<ulong>();
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
         _phase.OnValueChanged += OnPhaseChanged;
-        _aliveCount.OnValueChanged += OnCountChanged;
-        _totalCount.OnValueChanged += OnCountChanged;
         _mutantsRemaining.OnValueChanged += OnCountChanged;
         _villagerIds.OnListChanged += OnVillagerListChanged;
-        _deadVillagerIds.OnListChanged += OnVillagerListChanged;
 
         // Late join: snap to the current phase and adopt any already-spawned villagers.
         _villagerSetupDirty = true;
@@ -275,11 +296,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     public override void OnNetworkDespawn()
     {
         _phase.OnValueChanged -= OnPhaseChanged;
-        _aliveCount.OnValueChanged -= OnCountChanged;
-        _totalCount.OnValueChanged -= OnCountChanged;
         _mutantsRemaining.OnValueChanged -= OnCountChanged;
         _villagerIds.OnListChanged -= OnVillagerListChanged;
-        _deadVillagerIds.OnListChanged -= OnVillagerListChanged;
         ClearLocalUi();
         base.OnNetworkDespawn();
     }
@@ -363,7 +381,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         foreach (LampDayVillager v in _villagers)
         {
             if (v == null) continue;
-            MutantTargetRegistry.Unregister(v);
             NetworkObject no = v.GetComponent<NetworkObject>();
             if (no != null && no.IsSpawned) no.Despawn(true);
         }
@@ -373,9 +390,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         DespawnGateKeyServer();
 
         _villagerIds.Clear();
-        _deadVillagerIds.Clear();
-        _aliveCount.Value = 0;
-        _totalCount.Value = 0;
         _mutantsRemaining.Value = 0;
         _nextMutantSpawn = 0;
         _leaderDistance = 0f;
@@ -441,7 +455,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             character.InitializeClean();
 
             LampDayVillager villager = go.AddComponent<LampDayVillager>();
-            villager.Init(this, character, _villagerHealth, isServer: true);
+            villager.Init(this, character, isServer: true);
             villager.SetReferenceWalkSpeed(_marchSpeed);
             villager.AlongOffset = alongOffsets[i];
             villager.LateralOffset = lateralOffsets[i];
@@ -453,8 +467,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             _villagerIds.Add(netObj.NetworkObjectId);
         }
 
-        _totalCount.Value = _villagers.Count;
-        _aliveCount.Value = _villagers.Count;
         Debug.Log($"[LampDayEvent] Spawned {_villagers.Count} procession villagers at the start of the path.");
     }
 
@@ -686,7 +698,18 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     // Talk → start march
     // =========================================================================
 
-    /// <summary>Local (interacting client). Called by <see cref="LampDayVillager.TryHandleTalk"/>.</summary>
+    /// <summary>
+    /// Local (interacting client). Called by <see cref="LampDayVillager.TryHandleTalk"/>: starts the
+    /// march while gathering, or plays the villager's own bonfire chat once the procession has arrived.
+    /// </summary>
+    public void RequestTalkToVillager(SuspectCharacter character)
+    {
+        if (character == null) return;
+        if (_phase.Value == LampDayPhase.Gathering) RequestStartMarchServerRpc(character.NetworkObjectId);
+        else if (_phase.Value == LampDayPhase.Arrived) RequestBonfireChatServerRpc(character.NetworkObjectId);
+    }
+
+    /// <summary>Local (interacting client). Kept for existing callers; see <see cref="RequestTalkToVillager"/>.</summary>
     public void RequestStartMarchFromVillager(SuspectCharacter character)
     {
         if (character == null || _phase.Value != LampDayPhase.Gathering) return;
@@ -699,7 +722,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         if (_phase.Value != LampDayPhase.Gathering || _startDialogueRunning) return;
 
         LampDayVillager villager = _villagers.Find(v => v != null && v.Character != null && v.Character.NetworkObjectId == villagerNetId);
-        if (villager == null || villager.IsDead) return;
+        if (villager == null) return;
 
         ScriptedDialogueRunner runner = ScriptedDialogueRunner.Instance;
         ScriptedDialogue dialogue = _startMarchDialogue != null
@@ -761,7 +784,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         int lagCount = 0;
         foreach (LampDayVillager v in _villagers)
         {
-            if (v == null || v.IsDead) continue;
+            if (v == null) continue;
 
             float wl = (Mathf.PerlinNoise(v.NoiseSeed, now / Mathf.Max(1f, _wanderPeriod)) - 0.5f) * 2f * _wanderLateral;
             float wa = (Mathf.PerlinNoise(v.NoiseSeed + 37.13f, now / Mathf.Max(1f, _wanderPeriod * 1.3f)) - 0.5f) * 2f * _wanderAlong;
@@ -824,7 +847,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         float now = Time.time;
         foreach (LampDayVillager v in _villagers)
         {
-            if (v == null || v.IsDead || v.Character == null) continue;
+            if (v == null || v.Character == null) continue;
 
             float speed;
             NavMeshAgent agent = GetActiveAgent(v);
@@ -863,7 +886,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             return false;
         }
 
-        LampDayVillager lead = FirstAliveVillager();
+        LampDayVillager lead = FirstVillager();
         Vector3 centre = lead != null ? lead.transform.position : SampleAtDistance(_leaderDistance, out _);
         float r2 = _haltRadius * _haltRadius;
         bool anyNear = false;
@@ -903,74 +926,270 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     {
         _phase.Value = LampDayPhase.Arrived;
 
-        int alive = 0;
-        Vector3 centre = _bonfire != null ? _bonfire.position : SampleAtDistance(_pathLength, out _);
-        int aliveTotal = _aliveCount.Value;
+        Vector3 centre = BonfireCentre;
+        int total = _villagers.Count;
+        float now = Time.time;
+        int settled = 0;
 
-        foreach (LampDayVillager v in _villagers)
+        for (int i = 0; i < total; i++)
         {
-            if (v == null || v.IsDead) continue;
+            LampDayVillager v = _villagers[i];
+            if (v == null) continue;
 
-            v.FinalSpot = GroundToNavMesh(GetStandingPosition(alive, aliveTotal, centre));
-            v.ReachedFinalSpot = false;
-            alive++;
-
-            NavMeshAgent agent = GetActiveAgent(v);
-            if (agent != null)
-            {
-                agent.speed = _marchSpeed * v.SpeedFactor;
-                agent.stoppingDistance = 0.25f;
-                agent.SetDestination(v.FinalSpot);
-            }
+            v.HomeSpot = GroundToNavMesh(JitterAroundFire(GetStandingPosition(i, total, centre), centre));
+            v.PartnerIndex = -1;
+            v.IsChatting = false;
+            v.NextGlanceTime = now + RandomIn(_hangoutGlanceInterval);
+            v.NextShuffleTime = now + RandomIn(_hangoutShuffleInterval);
+            SendToSpotServer(v, v.HomeSpot, _marchSpeed * v.SpeedFactor);
+            settled++;
         }
 
-        Debug.Log($"[LampDayEvent] Procession arrived at the bonfire with {alive}/{_totalCount.Value} villagers.");
+        // Standing positions run round the ring in order, so list neighbours are ring neighbours.
+        // Pair some of them off into little chatting twos (random start so pairs vary run to run).
+        for (int i = UnityEngine.Random.Range(0, 2); i + 1 < total; i += 2)
+        {
+            if (_villagers[i] == null || _villagers[i + 1] == null) continue;
+            if (UnityEngine.Random.value > _hangoutPairChance) continue;
+            _villagers[i].PartnerIndex = i + 1;
+            _villagers[i + 1].PartnerIndex = i;
+        }
+
+        Debug.Log($"[LampDayEvent] Procession arrived at the bonfire with {settled} villagers — Lamp Day task complete.");
         OnProcessionArrivedServer?.Invoke();
-        if (_completeDailyTaskOnArrival) CompleteDailyTask();
+
+        // Reaching the bonfire is the end of the Lamp Day task: unblocks clock-out for the day.
+        CompleteDailyTask();
     }
 
-    /// <summary>Server. Walks each survivor to its bonfire mark, then turns it to face the fire.</summary>
+    /// <summary>
+    /// Server. Walks each villager to its spot at the bonfire, then keeps the crowd loosely alive:
+    /// periodic look-arounds (fire, chat partner, neighbour, nearby player) and the odd shuffle
+    /// around their home spot. Villagers being talked to are left alone.
+    /// </summary>
     private void TickArrivalServer(float dt)
     {
-        Vector3 centre = _bonfire != null ? _bonfire.position : SampleAtDistance(_pathLength, out _);
+        Vector3 centre = BonfireCentre;
+        float now = Time.time;
 
-        foreach (LampDayVillager v in _villagers)
+        for (int i = 0; i < _villagers.Count; i++)
         {
-            if (v == null || v.IsDead || v.ReachedFinalSpot) continue;
+            LampDayVillager v = _villagers[i];
+            if (v == null || v.IsChatting) continue;
 
-            NavMeshAgent agent = GetActiveAgent(v);
-            bool reached;
-            if (agent != null)
+            if (!v.ReachedFinalSpot)
             {
-                reached = !agent.pathPending &&
-                          (agent.remainingDistance <= agent.stoppingDistance + 0.1f || !agent.hasPath);
-            }
-            else
-            {
-                MoveManuallyServer(v, v.FinalSpot, _marchSpeed * v.SpeedFactor, dt);
-                Vector3 d = v.FinalSpot - v.transform.position;
-                d.y = 0f;
-                reached = d.sqrMagnitude < 0.09f;
+                if (!TickWalkToSpotServer(v, dt)) continue;
+                SettleServer(v);
+                TurnTowardsServer(v, DefaultHangoutFacing(i, centre), 0.8f);
+                continue;
             }
 
-            if (!reached) continue;
-
-            v.ReachedFinalSpot = true;
-            if (agent != null)
+            if (now >= v.NextShuffleTime)
             {
-                agent.ResetPath();
-                agent.updateRotation = false;
-            }
-            else
-            {
-                v.ManualSpeed = 0f;
+                v.NextShuffleTime = now + RandomIn(_hangoutShuffleInterval);
+                if (UnityEngine.Random.value < _hangoutShuffleChance && GetActiveAgent(v) != null)
+                {
+                    Vector2 r = UnityEngine.Random.insideUnitCircle * _hangoutShuffleRadius;
+                    Vector3 spot = GroundToNavMesh(v.HomeSpot + new Vector3(r.x, 0f, r.y));
+                    if (FlatDistance(spot, centre) >= _hangoutMinRadius && FlatDistance(spot, v.transform.position) > 0.25f)
+                    {
+                        SendToSpotServer(v, spot, _marchSpeed * 0.6f * v.SpeedFactor);
+                        continue;
+                    }
+                }
             }
 
-            Vector3 look = centre - v.transform.position;
-            look.y = 0f;
-            if (look.sqrMagnitude > 0.001f)
-                v.transform.DORotateQuaternion(Quaternion.LookRotation(look.normalized), 0.8f);
+            if (now >= v.NextGlanceTime)
+            {
+                v.NextGlanceTime = now + RandomIn(_hangoutGlanceInterval);
+                TurnTowardsServer(v, PickGlanceDirection(i, centre), _hangoutTurnSeconds);
+            }
         }
+    }
+
+    /// <summary>Server. Steps a villager towards <see cref="LampDayVillager.FinalSpot"/>; true once there.</summary>
+    private bool TickWalkToSpotServer(LampDayVillager v, float dt)
+    {
+        NavMeshAgent agent = GetActiveAgent(v);
+        if (agent != null)
+            return !agent.pathPending &&
+                   (agent.remainingDistance <= agent.stoppingDistance + 0.1f || !agent.hasPath);
+
+        MoveManuallyServer(v, v.FinalSpot, _marchSpeed * v.SpeedFactor, dt);
+        Vector3 d = v.FinalSpot - v.transform.position;
+        d.y = 0f;
+        return d.sqrMagnitude < 0.09f;
+    }
+
+    /// <summary>Server. Sends a villager (back) to a bonfire spot on its agent, facing where it walks.</summary>
+    private void SendToSpotServer(LampDayVillager v, Vector3 spot, float speed)
+    {
+        v.FinalSpot = spot;
+        v.ReachedFinalSpot = false;
+
+        NavMeshAgent agent = GetActiveAgent(v);
+        if (agent == null) return;
+
+        v.transform.DOKill();
+        agent.updateRotation = true;
+        agent.isStopped = false;
+        agent.speed = speed;
+        agent.stoppingDistance = 0.25f;
+        agent.SetDestination(spot);
+    }
+
+    /// <summary>Server. Stops a villager where it stands and hands rotation over to scripted turns.</summary>
+    private static void SettleServer(LampDayVillager v)
+    {
+        v.ReachedFinalSpot = true;
+        NavMeshAgent agent = GetActiveAgent(v);
+        if (agent != null)
+        {
+            agent.ResetPath();
+            agent.updateRotation = false;
+        }
+        else
+        {
+            v.ManualSpeed = 0f;
+        }
+    }
+
+    /// <summary>Resting direction: the fire, or half-turned towards a chat partner.</summary>
+    private Vector3 DefaultHangoutFacing(int index, Vector3 centre)
+    {
+        LampDayVillager v = _villagers[index];
+        Vector3 toFire = Flat(centre - v.transform.position);
+        LampDayVillager partner = VillagerAt(v.PartnerIndex);
+        if (partner == null) return toFire;
+
+        Vector3 toPartner = Flat(partner.HomeSpot - v.transform.position);
+        if (toFire.sqrMagnitude < 0.001f || toPartner.sqrMagnitude < 0.001f) return toFire;
+        return Vector3.Slerp(toFire.normalized, toPartner.normalized, _hangoutPairTurn);
+    }
+
+    private Vector3 PickGlanceDirection(int index, Vector3 centre)
+    {
+        LampDayVillager v = _villagers[index];
+        Vector3 pos = v.transform.position;
+
+        Transform player = NearestLivingPlayer(pos);
+        if (player != null && FlatDistance(player.position, pos) <= _hangoutNoticeRadius && UnityEngine.Random.value < 0.5f)
+            return Flat(player.position - pos);
+
+        float roll = UnityEngine.Random.value;
+        if (roll < 0.5f) return DefaultHangoutFacing(index, centre);
+
+        if (roll < 0.75f && _villagers.Count > 1)
+        {
+            int n = _villagers.Count;
+            LampDayVillager neighbour = VillagerAt((index + (UnityEngine.Random.value < 0.5f ? -1 : 1) + n) % n);
+            if (neighbour != null && neighbour != v) return Flat(neighbour.transform.position - pos);
+        }
+
+        return Flat(centre - pos);
+    }
+
+    private static void TurnTowardsServer(LampDayVillager v, Vector3 dir, float seconds)
+    {
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.001f) return;
+        v.transform.DOKill();
+        v.transform.DORotateQuaternion(Quaternion.LookRotation(dir.normalized), Mathf.Max(0.05f, seconds))
+            .SetEase(Ease.InOutSine);
+    }
+
+    /// <summary>Nudges an authored stand around the fire so the crowd isn't a perfect ring.</summary>
+    private Vector3 JitterAroundFire(Vector3 p, Vector3 centre)
+    {
+        Vector3 off = Flat(p - centre);
+        float r = off.magnitude;
+        if (r < 0.01f) return p;
+
+        float angle = Mathf.Atan2(off.z, off.x) +
+                      UnityEngine.Random.Range(-_hangoutAngleJitter, _hangoutAngleJitter) * Mathf.Deg2Rad;
+        r = Mathf.Max(_hangoutMinRadius, r + UnityEngine.Random.Range(-_hangoutRadialJitter, _hangoutRadialJitter));
+        return new Vector3(centre.x + Mathf.Cos(angle) * r, p.y, centre.z + Mathf.Sin(angle) * r);
+    }
+
+    private LampDayVillager VillagerAt(int index) =>
+        index >= 0 && index < _villagers.Count ? _villagers[index] : null;
+
+    private Vector3 BonfireCentre => _bonfire != null ? _bonfire.position : SampleAtDistance(_pathLength, out _);
+
+    private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+    private static float FlatDistance(Vector3 a, Vector3 b) => Flat(a - b).magnitude;
+    private static float RandomIn(Vector2 range) => UnityEngine.Random.Range(Mathf.Min(range.x, range.y), Mathf.Max(range.x, range.y));
+
+    // =========================================================================
+    // Server: bonfire chat
+    // =========================================================================
+
+    [ServerRpc(RequireOwnership = false)]
+    private void RequestBonfireChatServerRpc(ulong villagerNetId, ServerRpcParams rpcParams = default)
+    {
+        if (_phase.Value != LampDayPhase.Arrived) return;
+
+        LampDayVillager villager = _villagers.Find(v => v != null && v.Character != null && v.Character.NetworkObjectId == villagerNetId);
+        if (villager == null || villager.IsChatting) return;
+
+        ScriptedDialogueRunner runner = ScriptedDialogueRunner.Instance;
+        ScriptedDialogue dialogue = GetBonfireChat(villager);
+        if (runner == null || dialogue == null) return;
+        if (!runner.CanStartSpeakerSequenceNow(villager.Character)) return;
+
+        ulong sender = rpcParams.Receive.SenderClientId;
+        villager.IsChatting = true;
+        SettleServer(villager);
+        FaceTowardsServer(villager.transform, GetPlayerTransform(sender));
+
+        void Finish()
+        {
+            if (villager == null || !villager.IsChatting) return;
+            villager.IsChatting = false;
+            villager.NextGlanceTime = Time.time + UnityEngine.Random.Range(1.5f, 3f);
+            if (FlatDistance(villager.transform.position, villager.FinalSpot) > 0.4f)
+                SendToSpotServer(villager, villager.FinalSpot, _marchSpeed * 0.6f * villager.SpeedFactor);
+        }
+
+        runner.PlayDialogue(
+            villager.Character,
+            dialogue,
+            onComplete: Finish,
+            initialParticipantClientId: sender,
+            allowParticipantExit: true,
+            participantRadius: _bonfireChatParticipantRadius,
+            onAbandoned: Finish);
+    }
+
+    /// <summary>
+    /// The villager's own bonfire chat from <see cref="SuspectData.lampDayBonfireLines"/>, or one of
+    /// <see cref="_bonfireFallbackLines"/> (picked by crowd position so neighbours differ). Cached.
+    /// </summary>
+    private ScriptedDialogue GetBonfireChat(LampDayVillager v)
+    {
+        SuspectData data = v.Character != null ? v.Character.Data : null;
+        string[] lines = null;
+        string key = null;
+
+        if (data != null && data.lampDayBonfireLines != null)
+            foreach (string line in data.lampDayBonfireLines)
+                if (!string.IsNullOrWhiteSpace(line)) { lines = data.lampDayBonfireLines; key = "suspect:" + data.name; break; }
+
+        if (lines == null)
+        {
+            if (_bonfireFallbackLines == null || _bonfireFallbackLines.Length == 0) return null;
+            int idx = Mathf.Max(0, _villagers.IndexOf(v)) % _bonfireFallbackLines.Length;
+            lines = new[] { _bonfireFallbackLines[idx] };
+            key = "fallback:" + idx;
+        }
+
+        if (_bonfireChats.TryGetValue(key, out ScriptedDialogue cached) && cached != null) return cached;
+
+        ScriptedDialogue built = null;
+        BuildRuntimeDialogue(ref built, lines, $"LampDayBonfireChat {key} (Runtime)");
+        _bonfireChats[key] = built;
+        return built;
     }
 
     private Vector3 GetStandingPosition(int index, int count, Vector3 centre)
@@ -1018,8 +1237,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     /// Server. Spawns ONE mutant in the woods beside the route, a little ahead of the crowd. The
     /// spot is <see cref="_spawnSideDistanceRange"/> metres to a random side of the path, at least
     /// <see cref="_minSpawnDistanceFromRoute"/> from every point of the route, on the NavMesh, and
-    /// with a complete NavMesh path to the crowd (no unreachable hill islands). The mutant charges
-    /// the lead villager.
+    /// with a complete NavMesh path to the crowd (no unreachable hill islands). The mutant hunts the
+    /// nearest living player; villagers are never targeted.
     /// </summary>
     private void SpawnRouteMutantServer()
     {
@@ -1052,8 +1271,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             return;
         }
 
-        LampDayVillager lead = FirstAliveVillager();
-        Transform target = lead != null ? lead.transform : null;
+        // Players are the only targets. The aggro target only gets it moving; breach charge mode then
+        // keeps it locked onto the nearest living player (ignoring detection radius) every retarget.
+        Transform target = NearestLivingPlayer(spawnPos);
         enemy.SetBreachChargeMode(true);
 
         if (turned)
@@ -1149,7 +1369,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             areaMask = prefabAgent != null ? prefabAgent.areaMask : NavMesh.AllAreas,
         };
 
-        LampDayVillager lead = FirstAliveVillager();
+        LampDayVillager lead = FirstVillager();
         Vector3 crowdSource = lead != null ? lead.transform.position : SampleAtDistance(_leaderDistance, out _);
         crowdPos = crowdSource;
         bool hasCrowd = NavMesh.SamplePosition(crowdSource, out NavMeshHit crowdHit, _groundSnapDistance * 2f, filter);
@@ -1225,34 +1445,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         if (enemy != null) _mutantSpawnTimes.Remove(enemy);
         _escortMutants.RemoveAll(m => m == null || m.IsDead);
         _mutantsRemaining.Value = _escortMutants.Count;
-    }
-
-    /// <summary>Server. Called by <see cref="LampDayVillager.TakeMutantHit"/> when a villager's health runs out.</summary>
-    public void NotifyVillagerKilledServer(LampDayVillager villager)
-    {
-        if (!IsServer || villager == null) return;
-
-        villager.IsMovingAnim = false;
-        villager.Character.SetLocomotionState(false);
-        NavMeshAgent deadAgent = GetActiveAgent(villager);
-        if (deadAgent != null)
-        {
-            deadAgent.ResetPath();
-            deadAgent.enabled = false;
-        }
-        villager.Character.KillAsGuard();
-
-        _deadVillagerIds.Add(villager.Character.NetworkObjectId);
-        _aliveCount.Value = Mathf.Max(0, _aliveCount.Value - 1);
-
-        if (_aliveCount.Value == 0 &&
-            (_phase.Value == LampDayPhase.Marching || _phase.Value == LampDayPhase.Gathering))
-        {
-            _phase.Value = LampDayPhase.Failed;
-            Debug.Log("[LampDayEvent] Every procession villager was killed — procession failed.");
-            OnProcessionFailedServer?.Invoke();
-            if (_completeDailyTaskOnArrival) CompleteDailyTask();
-        }
     }
 
     // =========================================================================
@@ -1420,11 +1612,39 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             t.rotation = Quaternion.Slerp(t.rotation, Quaternion.LookRotation(step.normalized), 5f * dt);
     }
 
-    private LampDayVillager FirstAliveVillager()
+    private LampDayVillager FirstVillager()
     {
         foreach (LampDayVillager v in _villagers)
-            if (v != null && !v.IsDead) return v;
+            if (v != null) return v;
         return null;
+    }
+
+    /// <summary>Server. Nearest living, harmable player to <paramref name="from"/> (same rules as MutantEnemy's targeting).</summary>
+    private static Transform NearestLivingPlayer(Vector3 from)
+    {
+        if (NetworkManager.Singleton == null) return null;
+
+        Transform best = null;
+        float bestSqr = float.MaxValue;
+        foreach (NetworkClient client in NetworkManager.Singleton.ConnectedClientsList)
+        {
+            NetworkObject player = client.PlayerObject;
+            if (player == null) continue;
+
+            PlayerHealth health = player.GetComponent<PlayerHealth>();
+            if (health == null || health.IsDead) continue;
+
+            PlayerInstance pi = player.GetComponent<PlayerInstance>();
+            if (pi != null && pi.IsProtectedFromHarm) continue;
+
+            float sqr = (player.transform.position - from).sqrMagnitude;
+            if (sqr < bestSqr)
+            {
+                bestSqr = sqr;
+                best = player.transform;
+            }
+        }
+        return best;
     }
 
     private static Transform GetPlayerTransform(ulong clientId)
@@ -1475,15 +1695,10 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                 SuspectCharacter character = no.GetComponent<SuspectCharacter>();
                 if (character == null) continue;
                 villager = no.gameObject.AddComponent<LampDayVillager>();
-                villager.Init(this, character, _villagerHealth, isServer: false);
+                villager.Init(this, character, isServer: false);
                 villager.SetReferenceWalkSpeed(_marchSpeed);
                 AttachTorchTo(villager);
             }
-
-            if (_deadVillagerIds.Contains(_villagerIds[i]) && !villager.IsDead)
-                villager.MarkDeadLocal();
-            else if (_deadVillagerIds.Contains(_villagerIds[i]))
-                villager.SetTorchLit(false);
         }
 
         ApplyTalkStateLocal();
@@ -1493,7 +1708,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     private void ApplyTalkStateLocal()
     {
-        bool canTalk = _phase.Value == LampDayPhase.Gathering;
+        bool canTalk = _phase.Value == LampDayPhase.Gathering || _phase.Value == LampDayPhase.Arrived;
         var spawned = NetworkManager.Singleton != null ? NetworkManager.Singleton.SpawnManager?.SpawnedObjects : null;
         if (spawned == null) return;
 
@@ -1546,15 +1761,12 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                 break;
 
             case LampDayPhase.Arrived:
-            case LampDayPhase.Failed:
                 if (_chaperoneThreat != null)
                 {
                     RefreshChaperoneThreatLocal();
                     TaskRegistry.Instance?.RemoveThreat(_chaperoneThreat);
                     _chaperoneThreat = null;
-                    UIController.Instance?.ShowQueuedNotification(phase == LampDayPhase.Arrived
-                        ? "The procession reached the bonfire"
-                        : "The procession was slaughtered");
+                    UIController.Instance?.ShowQueuedNotification("The procession reached the bonfire. You can clock out for the day.");
                 }
                 break;
 
@@ -1580,10 +1792,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         {
             LampDayPhase.Marching => ChaperoneProcessionThreat.Step.Escort,
             LampDayPhase.Arrived => ChaperoneProcessionThreat.Step.Arrived,
-            LampDayPhase.Failed => ChaperoneProcessionThreat.Step.Failed,
             _ => ChaperoneProcessionThreat.Step.MeetProcession,
         };
-        _chaperoneThreat.SetState(step, _aliveCount.Value, _totalCount.Value, _mutantsRemaining.Value);
+        _chaperoneThreat.SetState(step, _mutantsRemaining.Value);
     }
 
     /// <summary>Adds/removes a simple task row so it exists exactly while <paramref name="active"/>.</summary>
@@ -1648,7 +1859,6 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
         for (int i = 0; i < _villagerIds.Count; i++)
         {
-            if (_deadVillagerIds.Contains(_villagerIds[i])) continue;
             if (spawned.TryGetValue(_villagerIds[i], out NetworkObject no) && no != null)
                 return no.transform;
         }

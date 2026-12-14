@@ -98,6 +98,89 @@ public class Flashlight : PickableObject
         }
 
         UpdateLightVisuals();
+        UpdateBeamInFaceReaction();
+    }
+
+    // -------------------------------------------------------------------------
+    // Suspect reaction: beam in face
+    // -------------------------------------------------------------------------
+
+    private const float BeamCheckInterval = 0.25f;
+    private const float BeamLeaveResetSeconds = 2f;
+    private const float BeamMaxDistance = 6f;
+    /// <summary>Hit height above the suspect's feet that counts as upper body / head.</summary>
+    private const float BeamUpperBodyHeight = 1.1f;
+
+    private float _beamCheckTimer;
+    private SuspectCharacter _beamTarget;
+    private float _beamLastOnTargetTime = -999f;
+
+    /// <summary>
+    /// Local player only: while this flashlight is on and in the local player's hand, throttled-raycasts
+    /// the look ray and reports <see cref="SuspectStimulus.FlashlightInFace"/> /
+    /// <see cref="SuspectStimulus.UVLightInFace"/> when the beam enters a suspect's upper body. Reports
+    /// again only after the beam has been off the suspect for <see cref="BeamLeaveResetSeconds"/>.
+    /// </summary>
+    private void UpdateBeamInFaceReaction()
+    {
+        int state = _lightState.Value;
+        if (state == 0 || !IsOwner || !IsInLocalHand())
+        {
+            _beamTarget = null;
+            return;
+        }
+
+        _beamCheckTimer -= Time.deltaTime;
+        if (_beamCheckTimer > 0f) return;
+        _beamCheckTimer = BeamCheckInterval;
+
+        SuspectCharacter hitSuspect = FindSuspectInBeam();
+        if (hitSuspect == null)
+        {
+            if (Time.time - _beamLastOnTargetTime >= BeamLeaveResetSeconds)
+                _beamTarget = null;
+            return;
+        }
+
+        _beamLastOnTargetTime = Time.time;
+        if (hitSuspect == _beamTarget) return;
+
+        _beamTarget = hitSuspect;
+        SuspectReactionController.Report(hitSuspect,
+            state == 2 ? SuspectStimulus.UVLightInFace : SuspectStimulus.FlashlightInFace);
+    }
+
+    private bool IsInLocalHand()
+    {
+        PlayerInstance local = PlayerInstance.Instance;
+        return local != null
+            && local.PlayerPickupController != null
+            && local.PlayerPickupController.HeldObject == this;
+    }
+
+    /// <summary>
+    /// Same approach as <c>Thermometer.FindSuspectAlongLookRay</c>: casts through everything (booth glass,
+    /// shutters' frame, ...) and returns the closest suspect whose hit point is at upper-body height.
+    /// The server additionally gates on the suspect being at the booth.
+    /// </summary>
+    private static SuspectCharacter FindSuspectInBeam()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return null;
+
+        Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        RaycastHit[] hits = Physics.RaycastAll(ray, BeamMaxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (hits.Length == 0) return null;
+
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (RaycastHit hit in hits)
+        {
+            SuspectCharacter suspect = hit.collider.GetComponentInParent<SuspectCharacter>();
+            if (suspect == null) continue;
+            return hit.point.y - suspect.transform.position.y >= BeamUpperBodyHeight ? suspect : null;
+        }
+
+        return null;
     }
 
     private void UpdateLightVisuals()

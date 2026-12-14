@@ -109,6 +109,29 @@ public class SuspectData : ScriptableObject
     [Tooltip("Barks used by uncanny replacements. Falls back to idleBarks if empty.")]
     [TextArea(1, 3)] public string[] uncannyIdleBarks;
 
+    /// <summary>
+    /// Per-suspect replacement lines for a booth stimulus (tool use, impatience, ...).
+    /// Resolved by <see cref="SuspectReactionController"/> before the shared <see cref="SuspectReactionLibrary"/>.
+    /// </summary>
+    [System.Serializable]
+    public class ReactionLineOverride
+    {
+        [Tooltip("Stimulus these lines replace.")]
+        public SuspectStimulus stimulus;
+        [Tooltip("Lines used instead of the shared library lines for this stimulus.")]
+        [LocalizeField] [TextArea(1, 3)] public string[] lines;
+        [Tooltip("Lines used by uncanny replacements. Falls back to lines if empty.")]
+        [LocalizeField] [TextArea(1, 3)] public string[] uncannyLines;
+    }
+
+    [Header("Reaction Lines — Optional per-suspect overrides of the shared reaction library")]
+    public ReactionLineOverride[] reactionLineOverrides;
+
+    [Header("Lamp Day — Bonfire Chat")]
+    [Tooltip("Lines this resident says, in order, when talked to at the Lamp Day bonfire (Day 5) once the " +
+             "procession has arrived. Leave empty to use LampDayEvent's generic bonfire lines.")]
+    [TextArea(1, 3)] public string[] lampDayBonfireLines;
+
     public string IDNumber;
 
     [ContextMenu("Set Random ID Number")]

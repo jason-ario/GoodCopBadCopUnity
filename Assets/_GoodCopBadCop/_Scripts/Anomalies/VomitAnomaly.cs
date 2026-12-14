@@ -99,14 +99,14 @@ public class VomitAnomaly : VitalsAnomaly
         if (!isActiveAndEnabled) return;
 
         StopVomitLoop();
-        _activeCoroutine = StartCoroutine(VomitLoop());
+        _activeCoroutine = AnomalyRoutines.Start(this, VomitLoop());
     }
 
     private void StopVomitLoop()
     {
         if (_activeCoroutine != null)
         {
-            StopCoroutine(_activeCoroutine);
+            AnomalyRoutines.Stop(this, _activeCoroutine);
             _activeCoroutine = null;
         }
     }

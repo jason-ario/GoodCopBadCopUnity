@@ -43,8 +43,7 @@ public class BlackEyesAnomaly : PhysicalAnomaly
     {
         if (headRenderer == null) return;
 
-        _propertyBlock.SetFloat(BlackEyesStrengthId, 0f);
-        headRenderer.SetPropertyBlock(_propertyBlock);
+        ApplyStrength(0f);
 
         if (_materialInstance == null) return;
         _materialInstance.SetFloat(UseBlackEyesId, 0f);
@@ -81,9 +80,9 @@ public class BlackEyesAnomaly : PhysicalAnomaly
     private void StartFade(float from, float to, System.Action onComplete = null)
     {
         if (_activeCoroutine != null)
-            StopCoroutine(_activeCoroutine);
+            AnomalyRoutines.Stop(this, _activeCoroutine);
 
-        _activeCoroutine = StartCoroutine(AnimateStrength(from, to, onComplete));
+        _activeCoroutine = AnomalyRoutines.Start(this, AnimateStrength(from, to, onComplete));
     }
 
     private IEnumerator AnimateStrength(float from, float to, System.Action onComplete)
@@ -92,21 +91,31 @@ public class BlackEyesAnomaly : PhysicalAnomaly
 
         while (elapsed < fadeDuration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += AnomalyRoutines.DeltaTime;
             float t = Mathf.Clamp01(elapsed / fadeDuration);
             float strength = Mathf.SmoothStep(from, to, t);
 
-            _propertyBlock.SetFloat(BlackEyesStrengthId, strength);
-            headRenderer.SetPropertyBlock(_propertyBlock);
+            ApplyStrength(strength);
 
             yield return null;
         }
 
         // Ensure we land exactly on the target value
-        _propertyBlock.SetFloat(BlackEyesStrengthId, to);
-        headRenderer.SetPropertyBlock(_propertyBlock);
+        ApplyStrength(to);
         _activeCoroutine = null;
 
         onComplete?.Invoke();
+    }
+
+    /// <summary>
+    /// Writes _BlackEyesStrength via read-modify-write so values owned by other anomalies on the
+    /// same head renderer (lesion strength, blue veins light data) are preserved.
+    /// </summary>
+    private void ApplyStrength(float strength)
+    {
+        _propertyBlock ??= new MaterialPropertyBlock();
+        headRenderer.GetPropertyBlock(_propertyBlock);
+        _propertyBlock.SetFloat(BlackEyesStrengthId, strength);
+        headRenderer.SetPropertyBlock(_propertyBlock);
     }
 }

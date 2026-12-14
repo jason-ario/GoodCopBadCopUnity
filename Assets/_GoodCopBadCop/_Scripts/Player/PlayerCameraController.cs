@@ -90,6 +90,8 @@ public class PlayerCameraController : MonoBehaviour
         _speedLinesTween?.Kill();
         _runningShakeTween?.Kill();
         _nearClipPlaneTween?.Kill();
+        _dialogueFovTween?.Kill();
+        _dialogueFieldOfViewOffset = 0f;
         SetRunningFieldOfViewOffset(0f);
         SetSpeedLinesAlpha(0f);
         _runningHeldTime = 0f;
@@ -606,7 +608,40 @@ public class PlayerCameraController : MonoBehaviour
 
         _cameraFeedbackExtension.EulerOffset = _swayEulerOffset + _cameraKickEulerOffset;
         _cameraFeedbackExtension.FieldOfViewOffset =
-            _swayFieldOfViewOffset + _cameraKickFieldOfViewOffset + _runningFieldOfViewOffsetCurrent;
+            _swayFieldOfViewOffset + _cameraKickFieldOfViewOffset + _runningFieldOfViewOffsetCurrent + _dialogueFieldOfViewOffset;
+    }
+
+    private float _dialogueFieldOfViewOffset;
+    private Tween _dialogueFovTween;
+
+    /// <summary>The vcam's base vertical field of view, before feedback offsets.</summary>
+    public float BaseFieldOfView => camera != null ? camera.Lens.FieldOfView : 60f;
+
+    /// <summary>
+    /// Eases the dialogue zoom FOV offset (negative = punch in). Used by
+    /// <see cref="PlayerMovementController.ZoomCameraForDialogue"/> when an obstruction stops the
+    /// dolly short of the speaker, and reset to 0 when the dialogue camera blends back.
+    /// </summary>
+    public void TweenDialogueFieldOfViewOffset(float target, float duration)
+    {
+        if (!EnsureCameraFeedbackExtension(true))
+            return;
+
+        _dialogueFovTween?.Kill();
+        _dialogueFovTween = DOTween.To(
+                () => _dialogueFieldOfViewOffset,
+                SetDialogueFieldOfViewOffset,
+                target,
+                Mathf.Max(0.01f, duration))
+            .SetEase(Ease.InOutSine)
+            .SetTarget(this)
+            .OnKill(() => _dialogueFovTween = null);
+    }
+
+    private void SetDialogueFieldOfViewOffset(float offset)
+    {
+        _dialogueFieldOfViewOffset = offset;
+        ApplyCameraFeedbackOffsets();
     }
 
     private bool EnsureCameraFeedbackExtension(bool createIfMissing)

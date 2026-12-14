@@ -104,13 +104,7 @@ public class BlueVeinsAnomaly : PhysicalAnomaly
             _paramsBuffer[i]    = Vector4.zero;
         }
 
-        _propertyBlock.SetVectorArray(UVLightPositionsId,  _positionBuffer);
-        _propertyBlock.SetVectorArray(UVLightDirectionsId, _directionBuffer);
-        _propertyBlock.SetVectorArray(UVLightParamsId,     _paramsBuffer);
-        _propertyBlock.SetInteger(UVLightCountId, 0);
-
-        foreach (Renderer r in renderers)
-            r?.SetPropertyBlock(_propertyBlock);
+        ApplyLightDataToAll(0);
 
         foreach (Material mat in _materialInstances)
             mat?.DisableKeyword(BlueVeinsKeyword);
@@ -222,13 +216,27 @@ public class BlueVeinsAnomaly : PhysicalAnomaly
             _paramsBuffer[i]    = Vector4.zero;
         }
 
-        _propertyBlock.SetVectorArray(UVLightPositionsId,  _positionBuffer);
-        _propertyBlock.SetVectorArray(UVLightDirectionsId, _directionBuffer);
-        _propertyBlock.SetVectorArray(UVLightParamsId,     _paramsBuffer);
-        _propertyBlock.SetInteger(UVLightCountId, count);
+        ApplyLightDataToAll(count);
+    }
+
+    /// <summary>
+    /// Writes the UV light buffers to every renderer. Read-modify-write so values owned by other
+    /// anomalies on the same renderer (lesion strength, black eyes strength) are preserved.
+    /// </summary>
+    private void ApplyLightDataToAll(int count)
+    {
+        _propertyBlock ??= new MaterialPropertyBlock();
 
         foreach (Renderer r in renderers)
-            r?.SetPropertyBlock(_propertyBlock);
+        {
+            if (r == null) continue;
+            r.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetVectorArray(UVLightPositionsId,  _positionBuffer);
+            _propertyBlock.SetVectorArray(UVLightDirectionsId, _directionBuffer);
+            _propertyBlock.SetVectorArray(UVLightParamsId,     _paramsBuffer);
+            _propertyBlock.SetInteger(UVLightCountId, count);
+            r.SetPropertyBlock(_propertyBlock);
+        }
     }
 
     /// <summary>
