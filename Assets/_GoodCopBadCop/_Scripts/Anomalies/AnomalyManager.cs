@@ -33,6 +33,9 @@ public class AnomalyManager : MonoBehaviour
     [Tooltip("Points spent from the suspect's mutation score budget for each active Vitals anomaly.")]
     [SerializeField] private int _vitalsPoints = 1;
 
+    [Tooltip("Points spent from the suspect's mutation score budget for each active Internal (X-ray) anomaly.")]
+    [SerializeField] private int _internalPoints = 2;
+
     [Header("Global Tuning")]
     [Tooltip("Range a random multiplier is drawn from once per campaign day in SuspectRunRecords.AdvanceDayInfection(). " +
              "The same rolled value is applied to every suspect's daily infection increase that day, so some days " +
@@ -102,6 +105,7 @@ public class AnomalyManager : MonoBehaviour
             case AnomalyCategory.Behavior:      return Mathf.Max(1, _behaviorPoints);
             case AnomalyCategory.Mutations:     return Mathf.Max(1, _physicalPoints);
             case AnomalyCategory.Supernatural:  return Mathf.Max(1, _supernaturalPoints);
+            case AnomalyCategory.Internal:      return Mathf.Max(1, _internalPoints);
             default:                            return 1;
         }
     }

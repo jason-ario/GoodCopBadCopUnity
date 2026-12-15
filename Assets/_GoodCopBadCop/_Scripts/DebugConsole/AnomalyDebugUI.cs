@@ -68,6 +68,7 @@ public class AnomalyDebugUI : MonoBehaviour
         ("Behavior",      typeof(BehaviorAnomaly)),
         ("Physical",      typeof(PhysicalAnomaly)),
         ("Supernatural",  typeof(SupernaturalAnomaly)),
+        ("Internal",      typeof(InternalAnomaly)),
     };
 
     // ─────────────────────────────────────────────────────────────────────────

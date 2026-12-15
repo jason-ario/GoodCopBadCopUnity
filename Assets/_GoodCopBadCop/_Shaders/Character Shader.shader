@@ -169,6 +169,97 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 		float4 _UVLightParams[UV_LIGHT_MAX_COUNT];
 		int    _UVLightCount;
 
+		// Subdermal worm (SubdermalWormAnomaly) — set per-renderer via MaterialPropertyBlock, so it
+		// needs no keyword: _WormParams.w == 0 (the default) skips everything.
+		// The worm is a chain of capsules through points on the skin, so it can crawl in any direction.
+		// _WormPoints[i] : xyz = world point on the skin for body segment i (head = 0), w = thickness (0-1 taper)
+		// _WormSides[i]  : xyz = outward ray from the neck→head axis through that point (depth is measured along it)
+		// _WormParams    : x = bulge height, y = width sigma (world), z = depth tolerance off the skin, w = segment count
+		// _WormTint      : rgb = bruise tint, a = tint strength
+		// _WormShade     : x = per-pixel bump strength (normal tilt multiplier), y = flank crease darkening
+		#define WORM_MAX_SEGMENTS 8
+		float4 _WormPoints[WORM_MAX_SEGMENTS];
+		float4 _WormSides[WORM_MAX_SEGMENTS];
+		float4 _WormParams;
+		float4 _WormTint;
+		float4 _WormShade;
+
+		float SubdermalWormMask(float3 positionWS)
+		{
+			int count = min((int)_WormParams.w, WORM_MAX_SEGMENTS);
+			float sigma2 = max(_WormParams.y * _WormParams.y, 1e-10);
+			float invSigma2 = 1.0 / sigma2;
+			float cutoff2 = 9.0 * sigma2;
+			float depthTolerance = _WormParams.z;
+			float mask = 0.0;
+
+			[loop]
+			for (int i = 0; i < count - 1; i++)
+			{
+				float3 a = _WormPoints[i].xyz;
+				float3 ab = _WormPoints[i + 1].xyz - a;
+				float3 w = positionWS - a;
+
+				// _WormSides holds the outward ray each path point was placed along. Everything on
+				// that ray counts as "under" the worm, so depth is stripped along it before measuring
+				// width. This keeps the ridge on steep, recessed skin (beside the nose, eye sockets,
+				// mouth corners), where the measured surface steps away from the real one.
+				float3 n = _WormSides[i].xyz + _WormSides[i + 1].xyz;
+				n *= rsqrt(max(dot(n, n), 1e-10));
+				float3 abT = ab - dot(ab, n) * n;
+				float3 wT = w - dot(w, n) * n;
+				float t = saturate(dot(wT, abT) / max(dot(abT, abT), 1e-10));
+
+				// Off-skin offset along the ray: ignored within tolerance.
+				float dn = dot(w - ab * t, n);
+				if (abs(dn) > depthTolerance) continue;
+
+				float3 vt = wT - abT * t;
+				float d2 = dot(vt, vt);
+				if (d2 > cutoff2) continue;
+
+				float taper = lerp(_WormPoints[i].w, _WormPoints[i + 1].w, t);
+				mask = max(mask, exp(-d2 * invSigma2) * taper);
+			}
+			return mask;
+		}
+
+		// Returns the displaced object-space position and the worm mask (0 when inactive).
+		float3 SubdermalWormDisplaceOS(float3 positionOS, float3 normalOS, out float mask)
+		{
+			mask = 0.0;
+			if (_WormParams.w < 0.5) return positionOS;
+
+			float3 positionWS = TransformObjectToWorld(positionOS);
+			float3 normalWS = normalize(TransformObjectToWorldNormal(normalOS));
+			mask = SubdermalWormMask(positionWS);
+			positionWS += normalWS * (_WormParams.x * mask);
+			return TransformWorldToObject(positionWS);
+		}
+
+		// Per-pixel bump: perturbs the shading normal from the worm's height field (surface-gradient
+		// method), so the ridge catches light and shadow even on low-poly meshes where too few
+		// vertices sit under the worm for the vertex displacement to read. Returns the worm mask.
+		float SubdermalWormBump(float3 positionWS, inout float3 normalWS)
+		{
+			if (_WormParams.w < 0.5) return 0.0;
+
+			float mask = SubdermalWormMask(positionWS);
+			float height = mask * _WormParams.x * _WormShade.x;
+
+			float3 dpdx = ddx(positionWS);
+			float3 dpdy = ddy(positionWS);
+			float dhdx = ddx(height);
+			float dhdy = ddy(height);
+			float3 r1 = cross(dpdy, normalWS);
+			float3 r2 = cross(normalWS, dpdx);
+			float det = dot(dpdx, r1);
+			float3 surfGrad = (det < 0.0 ? -1.0 : 1.0) * (dhdx * r1 + dhdy * r2);
+			float3 bumped = abs(det) * normalWS - surfGrad;
+			if (dot(bumped, bumped) > 1e-20) normalWS = normalize(bumped);
+			return mask;
+		}
+
 		// Hash without sin and uniform across platforms
 		// Adapted from: https://www.shadertoy.com/view/4djSRW (c) 2014 - Dave Hoskins - CC BY-SA 4.0 License
 		float2 hash22(float2 p)
@@ -323,6 +414,9 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 			normal.z = -_ZSmooth;
 		#endif
 			float size = 1;
+
+			float __wormMask;
+			v.vertex.xyz = SubdermalWormDisplaceOS(v.vertex.xyz, v.normal, __wormMask);
 		
 		#if !defined(SHADOWCASTER_PASS)
 			output.vertex = UnityObjectToClipPos(v.vertex.xyz);
@@ -436,7 +530,7 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 			#endif
 				float4 screenPosition : TEXCOORD3;
 				float2 pack1 : TEXCOORD4; /* pack1.xy = texcoord0 */
-				float pack2 : TEXCOORD5; /* pack2.x = fogFactor */
+				float2 pack2 : TEXCOORD5; /* pack2.x = fogFactor, pack2.y = subdermal worm mask */
 				UNITY_VERTEX_INPUT_INSTANCE_ID
 				UNITY_VERTEX_OUTPUT_STEREO
 			};
@@ -464,6 +558,11 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 
 				// Texture Coordinates
 				output.pack1.xy.xy = input.texcoord0.xy * _BaseMap_ST.xy + _BaseMap_ST.zw;
+
+				// Subdermal worm bulge (no-op unless SubdermalWormAnomaly feeds this renderer)
+				float wormMask;
+				input.vertex.xyz = SubdermalWormDisplaceOS(input.vertex.xyz, input.normal, wormMask);
+				output.pack2.y = wormMask;
 
 				VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);
 			#if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
@@ -507,6 +606,9 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 
 				float3 positionWS = input.worldPosAndFog.xyz;
 				float3 normalWS = normalize(input.normal);
+
+				// Subdermal worm: per-pixel ridge (no-op unless SubdermalWormAnomaly feeds this renderer)
+				float wormMaskPS = SubdermalWormBump(positionWS, normalWS);
 
 				//Screen Space UV
 				float2 screenUV = input.screenPosition.xyzw.xy / input.screenPosition.xyzw.w;
@@ -553,6 +655,16 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 				half3 emission = half3(0,0,0);
 				
 				albedo *= __mainColor.rgb;
+
+				// Subdermal worm — bruised, stretched skin over the bulge so it reads from the front too
+				// (vertex displacement alone only shows at grazing angles with toon shading).
+				{
+					half wormMask = (half)max(input.pack2.y, wormMaskPS);
+					albedo = lerp(albedo, albedo * _WormTint.rgb, saturate(wormMask * _WormTint.a));
+					// Darken the flanks where the skin folds in beside the ridge.
+					half crease = saturate(4.0 * wormMask * (1.0 - wormMask));
+					albedo *= 1.0 - saturate(_WormShade.y * crease);
+				}
 
 				// Lesion effect — blend into albedo so it receives toon shading, not raw unlit colour.
 				#if defined(TCP2_LESION)
@@ -901,6 +1013,10 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 
 				// Texture Coordinates
 				output.pack0.xy.xy = input.texcoord0.xy * _BaseMap_ST.xy + _BaseMap_ST.zw;
+
+				// Keep depth/shadows in sync with the subdermal worm bulge.
+				float wormMask;
+				input.vertex.xyz = SubdermalWormDisplaceOS(input.vertex.xyz, input.normal, wormMask);
 
 				#if defined(DEPTH_ONLY_PASS)
 					output.positionCS = TransformObjectToHClip(input.vertex.xyz);

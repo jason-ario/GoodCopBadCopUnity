@@ -12,6 +12,7 @@ using UnityEngine.Rendering.Universal;
 ///   - body renderers (any layer)                      -> <see cref="Mode.BodyMaterial"/>
 ///   - <see cref="XRayInternalPart"/> skeleton parts   -> <see cref="Mode.SkeletonMaterial"/>
 ///   - <see cref="XRayInternalPart"/> organ parts      -> <see cref="Mode.OrganMaterial"/> (tinted per organ)
+///   - <see cref="XRayInternalPart"/> parasite parts   -> <see cref="ParasiteMaterial"/> (every mode, tinted per part)
 /// Internal parts sit on the XRaySkeleton layer, which normal renderers exclude, so only the
 /// X-ray feed shows them. In Play Mode, suspects without authored internals get
 /// <see cref="XRayPlaceholderInternals"/> automatically.
@@ -74,6 +75,10 @@ public class XRayCamera : MonoBehaviour
              "that have no authored XRayInternalParts.")]
     [SerializeField] private bool _autoPlaceholderInternals = true;
 
+    [Tooltip("Material for parasite parts (XRayInternalPart, Parasite — e.g. the subdermal worm), tinted per part. " +
+             "Drawn on top in EVERY scan mode so internal anomalies are always readable. Null = parasites hidden.")]
+    [SerializeField] private Material _parasiteMaterial;
+
     [Header("Feed")]
     [Tooltip("The URP renderer used for the X-ray look. Must be in the active URP asset's Renderer List.")]
     [SerializeField] private ScriptableRendererData _xRayRenderer;
@@ -91,15 +96,21 @@ public class XRayCamera : MonoBehaviour
     private readonly List<Target> _bodyTargets = new List<Target>();
     private readonly List<Target> _skeletonTargets = new List<Target>();
     private readonly List<Target> _organTargets = new List<Target>();
+    private readonly List<Target> _parasiteTargets = new List<Target>();
     private readonly List<Renderer> _rendererBuffer = new List<Renderer>();
     private float _nextRefreshTime;
     private int _modeIndex;
     private MaterialPropertyBlock _screenBlock;
 
+    // Editor previews (Anomaly Lab): scan only this root instead of every suspect in the open scenes.
+    private bool _previewMode;
+    private GameObject _previewRoot;
+
     /// <summary>Suspect body renderers drawn by <see cref="XRayBodyFeature"/>.</summary>
     public IReadOnlyList<Target> BodyTargets => _bodyTargets;
     public IReadOnlyList<Target> SkeletonTargets => _skeletonTargets;
     public IReadOnlyList<Target> OrganTargets => _organTargets;
+    public IReadOnlyList<Target> ParasiteTargets => _parasiteTargets;
 
     public IReadOnlyList<Mode> Modes => _modes;
     public int ModeIndex => _modeIndex;
@@ -109,6 +120,8 @@ public class XRayCamera : MonoBehaviour
     public Material CurrentBodyMaterial => CurrentMode?.BodyMaterial;
     public Material CurrentSkeletonMaterial => CurrentMode?.SkeletonMaterial;
     public Material CurrentOrganMaterial => CurrentMode?.OrganMaterial;
+    /// <summary>Parasite material — mode-independent, so internal anomalies show in every scan mode.</summary>
+    public Material ParasiteMaterial => _parasiteMaterial;
 
     /// <summary>Raised with the new mode index whenever the mode changes.</summary>
     public event System.Action<int> ModeChanged;
@@ -145,6 +158,44 @@ public class XRayCamera : MonoBehaviour
     /// <summary>Rescans suspects immediately instead of waiting for the refresh interval.</summary>
     public void ForceRefresh() => RefreshTargets();
 
+    /// <summary>
+    /// For editor preview cameras (e.g. the Anomaly Lab). From now on only the preview root set by
+    /// <see cref="ScanPreviewRoot"/> is scanned, and placeholder internals are built even outside Play Mode.
+    /// With a <paramref name="source"/> (usually the X Ray Machine prefab's camera), its scan modes, parasite
+    /// material and renderer are copied and the monitor screen is dropped (full-view feed). Without one (a copy
+    /// of the machine's monitor), this camera keeps its own modes and screen.
+    /// <paramref name="target"/> replaces the shared render texture so previews never draw into the scene's feed.
+    /// </summary>
+    public void ConfigureForPreview(XRayCamera source, RenderTexture target = null)
+    {
+        if (source != null && source != this)
+        {
+            _modes = new List<Mode>(source._modes);
+            _parasiteMaterial = source._parasiteMaterial;
+            _xRayRenderer = source._xRayRenderer;
+            _autoPlaceholderInternals = source._autoPlaceholderInternals;
+            _screenRenderer = null;
+        }
+
+        _targetTexture = target;
+        _previewMode = true;
+        _camera = GetComponent<Camera>();
+        _camera.targetTexture = target;
+        ApplyRenderer();
+        ApplyMode();
+        RefreshTargets();
+    }
+
+    /// <summary>Monitor screen renderer (null on a full-view preview camera).</summary>
+    public Renderer ScreenRenderer => _screenRenderer;
+
+    /// <summary>Preview mode only: scans <paramref name="root"/> (a suspect instance in a preview scene) right away.</summary>
+    public void ScanPreviewRoot(GameObject root)
+    {
+        _previewRoot = root;
+        RefreshTargets();
+    }
+
     private void ApplyMode()
     {
         if (_camera == null) _camera = GetComponent<Camera>();
@@ -180,6 +231,7 @@ public class XRayCamera : MonoBehaviour
         _bodyTargets.Clear();
         _skeletonTargets.Clear();
         _organTargets.Clear();
+        _parasiteTargets.Clear();
     }
 
     private void Update()
@@ -194,15 +246,27 @@ public class XRayCamera : MonoBehaviour
         _bodyTargets.Clear();
         _skeletonTargets.Clear();
         _organTargets.Clear();
+        _parasiteTargets.Clear();
 
         int skeletonLayer = LayerMask.NameToLayer(SkeletonLayer);
         float sqrRadius = _scanRadius * _scanRadius;
         Vector3 origin = transform.position;
 
-        var suspects = FindObjectsByType<SuspectCharacter>(FindObjectsSortMode.None);
+        SuspectCharacter[] suspects;
+        if (_previewMode)
+        {
+            if (_previewRoot == null) return;
+            suspects = _previewRoot.GetComponentsInChildren<SuspectCharacter>(false);
+        }
+        else
+        {
+            suspects = FindObjectsByType<SuspectCharacter>(FindObjectsSortMode.None);
+        }
+
         foreach (var suspect in suspects)
         {
-            if (Application.isPlaying && _autoPlaceholderInternals && IsSuspectInRange(suspect, origin, sqrRadius))
+            bool buildPlaceholders = _previewMode || (Application.isPlaying && IsSuspectInRange(suspect, origin, sqrRadius));
+            if (_autoPlaceholderInternals && buildPlaceholders)
             {
                 if (!suspect.TryGetComponent(out XRayPlaceholderInternals placeholder))
                     placeholder = suspect.gameObject.AddComponent<XRayPlaceholderInternals>();
@@ -213,7 +277,7 @@ public class XRayCamera : MonoBehaviour
             foreach (var r in _rendererBuffer)
             {
                 // Root transforms can sit far from the animated mesh, so range-check the mesh itself.
-                if (r.bounds.SqrDistance(origin) > sqrRadius) continue;
+                if (!_previewMode && r.bounds.SqrDistance(origin) > sqrRadius) continue;
 
                 int subMeshes = GetSubMeshCount(r);
                 if (subMeshes == 0) continue;
@@ -221,8 +285,12 @@ public class XRayCamera : MonoBehaviour
                 if (r.TryGetComponent(out XRayInternalPart part))
                 {
                     var target = new Target { Renderer = r, SubMeshCount = subMeshes, Color = part.Color };
-                    if (part.Kind == XRayInternalPart.PartKind.Organ) _organTargets.Add(target);
-                    else _skeletonTargets.Add(target);
+                    switch (part.Kind)
+                    {
+                        case XRayInternalPart.PartKind.Organ:    _organTargets.Add(target); break;
+                        case XRayInternalPart.PartKind.Parasite: _parasiteTargets.Add(target); break;
+                        default:                                 _skeletonTargets.Add(target); break;
+                    }
                     continue;
                 }
 

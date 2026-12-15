@@ -1606,14 +1606,15 @@ public class SuspectController : NetworkBehaviour
         AnomalyController ac = suspectCharacter.AnomalyController;
         HashSet<string> checkedCategories = folder.GetCheckedCategoryNames();
 
-        // The five category base-class names that map directly to the five checklist checkboxes.
+        // The category base-class names that map directly to the exam-notebook checklists.
         string[] knownCategories =
         {
             "DocumentationAnomaly",
             "VitalsAnomaly",
             "BehaviorAnomaly",
             "PhysicalAnomaly",
-            "SupernaturalAnomaly"
+            "SupernaturalAnomaly",
+            "InternalAnomaly"
         };
 
         foreach (string category in knownCategories)

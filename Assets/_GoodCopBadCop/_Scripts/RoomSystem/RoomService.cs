@@ -12,6 +12,9 @@ namespace GoodCopBadCop.RoomSystem
         void StopFlickeringLights(object source);
         void StartInsectSwarm(object source);
         void StopInsectSwarm(object source);
+        /// <summary>Starts blood running down the booth walls. The first source's seed decides the pattern.</summary>
+        void StartBloodDrip(object source, int seed);
+        void StopBloodDrip(object source);
     }
 
     public sealed class RoomService : IRoomService
@@ -19,9 +22,11 @@ namespace GoodCopBadCop.RoomSystem
         private readonly Dictionary<object, float> temperatureOffsets = new Dictionary<object, float>();
         private readonly HashSet<object> flickeringLightSources = new HashSet<object>();
         private readonly HashSet<object> insectSwarmSources = new HashSet<object>();
+        private readonly HashSet<object> bloodDripSources = new HashSet<object>();
 
         private global::BoothFlickeringLightsController lightsController;
         private global::CockroachSpawner cockroachSpawner;
+        private global::BoothBloodDripController bloodDripController;
 
         public float TemperatureOffset { get; private set; }
 
@@ -103,6 +108,32 @@ namespace GoodCopBadCop.RoomSystem
             }
         }
 
+        public void StartBloodDrip(object source, int seed)
+        {
+            if (!AddSource(bloodDripSources, source, "[RoomService] Blood drip source cannot be null."))
+            {
+                return;
+            }
+
+            if (bloodDripSources.Count == 1)
+            {
+                ResolveBloodDripController(warnIfMissing: true)?.StartDripping(seed);
+            }
+        }
+
+        public void StopBloodDrip(object source)
+        {
+            if (!RemoveSource(bloodDripSources, source, "[RoomService] Blood drip source cannot be null."))
+            {
+                return;
+            }
+
+            if (bloodDripSources.Count == 0)
+            {
+                ResolveBloodDripController(warnIfMissing: false)?.StopDripping();
+            }
+        }
+
         private void RecalculateTemperatureOffset()
         {
             var total = 0f;
@@ -166,6 +197,22 @@ namespace GoodCopBadCop.RoomSystem
             }
 
             return cockroachSpawner;
+        }
+
+        private global::BoothBloodDripController ResolveBloodDripController(bool warnIfMissing)
+        {
+            if (bloodDripController != null)
+            {
+                return bloodDripController;
+            }
+
+            bloodDripController = UnityEngine.Object.FindFirstObjectByType<global::BoothBloodDripController>();
+            if (warnIfMissing && bloodDripController == null)
+            {
+                Debug.LogWarning("[RoomService] BoothBloodDripController was not found in the scene.");
+            }
+
+            return bloodDripController;
         }
     }
 }

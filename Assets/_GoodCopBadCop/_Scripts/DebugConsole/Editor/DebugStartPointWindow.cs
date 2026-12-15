@@ -54,7 +54,6 @@ public class DebugStartPointWindow : EditorWindow
     };
 
     private static readonly Color SelectedColor = new Color(0.25f, 0.55f, 0.95f, 1f);
-    private static readonly Color PlayColor = new Color(0.35f, 0.8f, 0.45f, 1f);
 
     private Vector2 _scroll;
     private string _search = string.Empty;
@@ -63,8 +62,9 @@ public class DebugStartPointWindow : EditorWindow
     private int[] _days;
     private string[] _dayLabels;
 
-    private GUIStyle _statusStyle;
-    private GUIStyle _sectionHeaderStyle;
+    // NonSerialized: domain reload otherwise restores these styles in a broken state (no font size/alignment).
+    [NonSerialized] private GUIStyle _statusStyle;
+    [NonSerialized] private GUIStyle _sectionHeaderStyle;
 
     [MenuItem("Good Cop Bad Cop/Game Start Point")]
     public static void ShowWindow()
@@ -75,6 +75,7 @@ public class DebugStartPointWindow : EditorWindow
 
     private void OnEnable()
     {
+        wantsMouseMove = true;
         RefreshDays();
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
@@ -136,6 +137,10 @@ public class DebugStartPointWindow : EditorWindow
         if (_days == null) RefreshDays();
 
         var selected = DebugStartPointPrefs.Selected;
+
+        EditorGUILayout.Space(4f);
+        DrawPlayButton(selected);
+        EditorGUILayout.Space(6f);
 
         DrawStatusBar(selected);
         EditorGUILayout.Space(4f);
@@ -326,28 +331,35 @@ public class DebugStartPointWindow : EditorWindow
     }
 
     // ---------------------------------------------------------------------
-    // Footer
+    // Play button (top) + Footer
     // ---------------------------------------------------------------------
+
+    private void DrawPlayButton(DebugStartPoint selected)
+    {
+        bool isPlaying = EditorApplication.isPlaying;
+        bool enabled = !EditorApplication.isCompiling && !(EditorApplication.isPlayingOrWillChangePlaymode && !isPlaying);
+
+        string title = EditorApplication.isCompiling ? "Compiling..." : isPlaying ? "■  STOP" : "▶  PLAY";
+        string subtitle = isPlaying
+            ? null
+            : selected == DebugStartPoint.None
+                ? "Normal start — main menu and lobby"
+                : GetSelectionLabel(selected);
+
+        if (BigPlayButton.Draw(title, subtitle, isPlaying ? BigPlayButton.StopColor : BigPlayButton.PlayColor, enabled))
+        {
+            if (isPlaying) EditorApplication.ExitPlaymode();
+            else EditorApplication.EnterPlaymode();
+        }
+    }
 
     private void DrawFooter(DebugStartPoint selected)
     {
         EditorGUILayout.Space(2f);
-        using (new EditorGUILayout.HorizontalScope())
+        using (new EditorGUI.DisabledScope(selected == DebugStartPoint.None))
         {
-            using (new EditorGUI.DisabledScope(selected == DebugStartPoint.None))
-            {
-                if (GUILayout.Button("Clear (Normal Start)", GUILayout.Height(26f)))
-                    DebugStartPointPrefs.Selected = DebugStartPoint.None;
-            }
-
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-            {
-                var prev = GUI.backgroundColor;
-                GUI.backgroundColor = PlayColor;
-                if (GUILayout.Button("Play", GUILayout.Height(26f), GUILayout.Width(120f)))
-                    EditorApplication.EnterPlaymode();
-                GUI.backgroundColor = prev;
-            }
+            if (GUILayout.Button("Clear (Normal Start)", GUILayout.Height(26f)))
+                DebugStartPointPrefs.Selected = DebugStartPoint.None;
         }
         EditorGUILayout.Space(4f);
     }

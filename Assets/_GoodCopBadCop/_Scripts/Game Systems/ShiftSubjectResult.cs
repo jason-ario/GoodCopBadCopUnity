@@ -20,7 +20,8 @@ public enum ShiftAnomalyCategory : byte
     Vitals = 1 << 1,
     Behavior = 1 << 2,
     Physical = 1 << 3,
-    Supernatural = 1 << 4
+    Supernatural = 1 << 4,
+    Internal = 1 << 5
 }
 
 /// <summary>One anomaly that was active on a subject, for the shift report detail popup.</summary>
@@ -55,7 +56,8 @@ public static class ShiftAnomalyCategories
         ShiftAnomalyCategory.Vitals,
         ShiftAnomalyCategory.Behavior,
         ShiftAnomalyCategory.Physical,
-        ShiftAnomalyCategory.Supernatural
+        ShiftAnomalyCategory.Supernatural,
+        ShiftAnomalyCategory.Internal
     };
 
     /// <summary>Maps a category base-class name (e.g. "PhysicalAnomaly") to its flag.</summary>
@@ -68,6 +70,7 @@ public static class ShiftAnomalyCategories
             case "BehaviorAnomaly": return ShiftAnomalyCategory.Behavior;
             case "PhysicalAnomaly": return ShiftAnomalyCategory.Physical;
             case "SupernaturalAnomaly": return ShiftAnomalyCategory.Supernatural;
+            case "InternalAnomaly": return ShiftAnomalyCategory.Internal;
             default: return ShiftAnomalyCategory.None;
         }
     }
@@ -109,6 +112,7 @@ public static class ShiftAnomalyCategories
             case ShiftAnomalyCategory.Behavior: return Loc.T("Behavior");
             case ShiftAnomalyCategory.Physical: return Loc.T("Physical");
             case ShiftAnomalyCategory.Supernatural: return Loc.T("Supernatural");
+            case ShiftAnomalyCategory.Internal: return Loc.T("Internal");
             default: return Loc.T("Other");
         }
     }

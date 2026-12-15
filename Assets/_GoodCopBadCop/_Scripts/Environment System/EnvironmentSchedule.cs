@@ -18,7 +18,18 @@ namespace GoodCopBadCop.EnvironmentSystem
             public bool rainEnabled;
         }
 
+        [Serializable]
+        public struct DayOverride
+        {
+            [Tooltip("Campaign day (1-based) this entry replaces the looping schedule for.")]
+            [Min(1)] public int day;
+            public ScheduleEntry entry;
+        }
+
         [SerializeField] private ScheduleEntry[] dayLoop;
+
+        [Tooltip("One-off looks for specific days (e.g. Day 5 Lamp Day). Checked before the loop, so the loop's repeats are unaffected.")]
+        [SerializeField] private DayOverride[] dayOverrides;
 
         [Tooltip("Seconds it takes the environment to catch up to the current day/night target blend after each suspect is processed.")]
         [SerializeField, Min(0.01f)] private float dayNightBlendSeconds = 1.5f;
@@ -27,28 +38,40 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         public int Count => dayLoop != null ? dayLoop.Length : 0;
 
-        public EnvironmentPreset GetPresetForDay(int day)
+        private bool TryGetEntryForDay(int day, out ScheduleEntry entry)
         {
-            if (dayLoop == null || dayLoop.Length == 0)
+            int safeDay = Mathf.Max(1, day);
+
+            if (dayOverrides != null)
             {
-                return null;
+                foreach (DayOverride o in dayOverrides)
+                {
+                    if (o.day == safeDay && o.entry.preset != null)
+                    {
+                        entry = o.entry;
+                        return true;
+                    }
+                }
             }
 
-            int safeDay = Mathf.Max(1, day);
-            int index = (safeDay - 1) % dayLoop.Length;
-            return dayLoop[index].preset;
+            if (dayLoop == null || dayLoop.Length == 0)
+            {
+                entry = default;
+                return false;
+            }
+
+            entry = dayLoop[(safeDay - 1) % dayLoop.Length];
+            return true;
+        }
+
+        public EnvironmentPreset GetPresetForDay(int day)
+        {
+            return TryGetEntryForDay(day, out ScheduleEntry entry) ? entry.preset : null;
         }
 
         public bool GetRainEnabledForDay(int day)
         {
-            if (dayLoop == null || dayLoop.Length == 0)
-            {
-                return false;
-            }
-
-            int safeDay = Mathf.Max(1, day);
-            int index = (safeDay - 1) % dayLoop.Length;
-            return dayLoop[index].rainEnabled;
+            return TryGetEntryForDay(day, out ScheduleEntry entry) && entry.rainEnabled;
         }
 
         public EnvironmentPreset GetPresetAtLoopIndex(int index)
@@ -69,14 +92,7 @@ namespace GoodCopBadCop.EnvironmentSystem
         /// </summary>
         public EnvironmentPreset GetNightPresetForDay(int day)
         {
-            if (dayLoop == null || dayLoop.Length == 0)
-            {
-                return null;
-            }
-
-            int safeDay = Mathf.Max(1, day);
-            int index = (safeDay - 1) % dayLoop.Length;
-            return dayLoop[index].nightPreset;
+            return TryGetEntryForDay(day, out ScheduleEntry entry) ? entry.nightPreset : null;
         }
 
         public EnvironmentPreset GetNightPresetAtLoopIndex(int index)

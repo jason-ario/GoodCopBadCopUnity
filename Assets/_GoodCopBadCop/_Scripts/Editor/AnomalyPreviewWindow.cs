@@ -1507,6 +1507,7 @@ namespace GoodCopBadCop.Editor
             if (anomaly is BehaviorAnomaly) return "Behavior";
             if (anomaly is PhysicalAnomaly) return "Physical";
             if (anomaly is SupernaturalAnomaly) return "Supernatural";
+            if (anomaly is InternalAnomaly) return "Internal";
             return "Other";
         }
 
@@ -1517,7 +1518,8 @@ namespace GoodCopBadCop.Editor
             if (anomaly is BehaviorAnomaly) return 2;
             if (anomaly is PhysicalAnomaly) return 3;
             if (anomaly is SupernaturalAnomaly) return 4;
-            return 5;
+            if (anomaly is InternalAnomaly) return 5;
+            return 6;
         }
 
         private static void InvokeLifecycleMethod(object target, string methodName)

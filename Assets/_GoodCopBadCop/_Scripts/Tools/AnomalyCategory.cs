@@ -1,6 +1,7 @@
 /// <summary>
-/// The five anomaly categories that map directly to the five checklist checkboxes.
-/// Each value corresponds to one of the five Anomaly base-class names used by AnomalyController.
+/// The anomaly categories that map directly to the exam-notebook checklists.
+/// Each value corresponds to one of the Anomaly base-class names used by AnomalyController.
+/// New values must be appended (serialized as ints in GuidebookDatabase and other assets).
 /// </summary>
 public enum AnomalyCategory
 {
@@ -8,7 +9,8 @@ public enum AnomalyCategory
     Vitals,
     Behavior,
     Mutations,
-    Supernatural
+    Supernatural,
+    Internal
 }
 
 public static class AnomalyCategoryExtensions
@@ -24,13 +26,14 @@ public static class AnomalyCategoryExtensions
         AnomalyCategory.Behavior      => "BehaviorAnomaly",
         AnomalyCategory.Mutations     => "PhysicalAnomaly",
         AnomalyCategory.Supernatural  => "SupernaturalAnomaly",
+        AnomalyCategory.Internal      => "InternalAnomaly",
         _                             => string.Empty
     };
 
     /// <summary>
     /// Resolves the <see cref="AnomalyCategory"/> for a concrete anomaly C# type name (e.g.
     /// "ExpirationDateAnomaly", matching <see cref="ChecklistItem.AnomalyTypeName"/>) by walking
-    /// its base-type chain until one of the five category base classes is found. Returns null
+    /// its base-type chain until one of the category base classes is found. Returns null
     /// when the type name is empty, unresolvable, or does not inherit from a known category.
     /// </summary>
     public static AnomalyCategory? FromAnomalyTypeName(string typeName)
@@ -47,6 +50,7 @@ public static class AnomalyCategoryExtensions
                 case "BehaviorAnomaly":      return AnomalyCategory.Behavior;
                 case "PhysicalAnomaly":      return AnomalyCategory.Mutations;
                 case "SupernaturalAnomaly":  return AnomalyCategory.Supernatural;
+                case "InternalAnomaly":      return AnomalyCategory.Internal;
             }
             type = type.BaseType;
         }

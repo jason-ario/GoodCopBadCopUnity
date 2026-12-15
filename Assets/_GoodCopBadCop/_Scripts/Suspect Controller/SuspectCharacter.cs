@@ -1903,7 +1903,9 @@ public class SuspectCharacter : Interactable
             out int[] tentacleFlatIndices,
             out int[] tumorAnomalyIds,
             out int[] tumorCounts,
-            out int[] tumorFlatIndices);
+            out int[] tumorFlatIndices,
+            out int[] seededAnomalyIds,
+            out int[] anomalySeeds);
 
         SyncAnomalySnapshotClientRpc(
             activeAnomalyIds,
@@ -1914,6 +1916,8 @@ public class SuspectCharacter : Interactable
             tumorAnomalyIds,
             tumorCounts,
             tumorFlatIndices,
+            seededAnomalyIds,
+            anomalySeeds,
             rpcParams);
     }
 
@@ -1927,6 +1931,8 @@ public class SuspectCharacter : Interactable
         int[] tumorAnomalyIds,
         int[] tumorCounts,
         int[] tumorFlatIndices,
+        int[] seededAnomalyIds,
+        int[] anomalySeeds,
         ClientRpcParams rpcParams = default)
     {
         if (IsServer)
@@ -1940,7 +1946,9 @@ public class SuspectCharacter : Interactable
             tentacleFlatIndices,
             tumorAnomalyIds,
             tumorCounts,
-            tumorFlatIndices));
+            tumorFlatIndices,
+            seededAnomalyIds,
+            anomalySeeds));
     }
 
     private IEnumerator ApplyAnomalySnapshotWhenReady(
@@ -1951,7 +1959,9 @@ public class SuspectCharacter : Interactable
         int[] tentacleFlatIndices,
         int[] tumorAnomalyIds,
         int[] tumorCounts,
-        int[] tumorFlatIndices)
+        int[] tumorFlatIndices,
+        int[] seededAnomalyIds,
+        int[] anomalySeeds)
     {
         const int maxFramesToWait = 60;
         int framesWaited = 0;
@@ -1979,7 +1989,9 @@ public class SuspectCharacter : Interactable
             tentacleFlatIndices,
             tumorAnomalyIds,
             tumorCounts,
-            tumorFlatIndices);
+            tumorFlatIndices,
+            seededAnomalyIds,
+            anomalySeeds);
     }
 
 

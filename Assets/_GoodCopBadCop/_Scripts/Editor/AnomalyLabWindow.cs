@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
@@ -20,7 +21,7 @@ namespace GoodCopBadCop.Editor
     /// coroutines (through <see cref="AnomalyRoutines"/>), Animators, the behaviour-animation PlayableGraph, particle
     /// systems and anomaly Update/LateUpdate methods.
     /// </summary>
-    public sealed class AnomalyLabWindow : EditorWindow
+    public sealed partial class AnomalyLabWindow : EditorWindow
     {
         private sealed class SuspectEntry
         {
@@ -51,6 +52,11 @@ namespace GoodCopBadCop.Editor
         private const string PrefsSoloKey = "GoodCopBadCop.AnomalyLab.Solo";
         private const string PrefsQuietKey = "GoodCopBadCop.AnomalyLab.Quiet";
         private const string PrefsPapersKey = "GoodCopBadCop.AnomalyLab.Papers";
+        private const string PrefsBoothKey = "GoodCopBadCop.AnomalyLab.Booth";
+
+        // Preview lighting: normal studio setup, and a dim "outside" fill while the booth's own lights are on.
+        private static readonly Color StudioAmbient = new(0.32f, 0.33f, 0.36f);
+        private static readonly Color BoothAmbient = new(0.1f, 0.1f, 0.11f);
 
         // Desk sits between the suspect (origin, facing +Z) and the default camera, like the booth counter.
         private const float DeskTopY = 0.78f;
@@ -63,7 +69,7 @@ namespace GoodCopBadCop.Editor
             new("Assets/_GoodCopBadCop/_Prefabs/Equipment/Pickups/ID card.prefab", new Vector2(0.27f, 0.6f), 9f),
         };
         private const float SuspectPanelWidth = 230f;
-        private const float AnomalyPanelWidth = 320f;
+        private const float AnomalyPanelWidth = 360f;
         private const float MaxFrameDelta = 0.1f;
 
         private static readonly Dictionary<string, Color> CategoryColors = new()
@@ -73,6 +79,7 @@ namespace GoodCopBadCop.Editor
             { "Behavior", new Color(0.95f, 0.8f, 0.4f) },
             { "Physical", new Color(0.6f, 0.9f, 0.55f) },
             { "Supernatural", new Color(0.8f, 0.6f, 0.95f) },
+            { "Internal", new Color(0.85f, 0.9f, 0.45f) },
             { "Other", new Color(0.7f, 0.7f, 0.7f) },
         };
 
@@ -133,7 +140,32 @@ namespace GoodCopBadCop.Editor
         private bool solo = true;
         private bool quietLogs = true;
         private bool showPapers = true;
+        private bool showBooth;
         private string status = "Pick a suspect to spawn it.";
+
+        // Booth: walls, ceiling lights and room controllers for booth-wide supernatural anomalies.
+        private AnomalyLabBooth booth;
+
+        // X-ray view: the preview camera borrows the real machine's scan modes, materials and URP renderer.
+        private const string XRayMachinePrefabPath = "Assets/_GoodCopBadCop/_Prefabs/X Ray Machine.prefab";
+        private bool xRayView;
+        private XRayCamera xRayCamera;
+        private int savedCullingMask;
+        private Color savedBackground;
+        private bool savedPostProcessing;
+        private bool savedShadows;
+
+        // X-ray machine: a copy of the machine's monitor (screen + feed camera) standing in front of the suspect.
+        private const string PrefsMachineKey = "GoodCopBadCop.AnomalyLab.XRayMachine";
+        private static readonly int ScreenTextureId = Shader.PropertyToID("_MainTex");
+        private bool showMachine;
+        private GameObject machine;
+        private XRayCamera machineXRay;
+        private Camera machineCamera;
+        private RenderTexture machineTexture;
+        private Vector3 machinePosition;
+        private float machineYaw = 180f; // monitor +Z (feed camera) looks back at the suspect, screen faces the lab camera
+        private bool machinePlaced;
 
         [MenuItem(EditorConstants.AnomalyLabMenuPath, false, EditorConstants.RootMenuPriority + 3)]
         private static void Open()
@@ -149,6 +181,8 @@ namespace GoodCopBadCop.Editor
             solo = EditorPrefs.GetBool(PrefsSoloKey, true);
             quietLogs = EditorPrefs.GetBool(PrefsQuietKey, true);
             showPapers = EditorPrefs.GetBool(PrefsPapersKey, true);
+            showBooth = EditorPrefs.GetBool(PrefsBoothKey, false);
+            showMachine = EditorPrefs.GetBool(PrefsMachineKey, false);
             RefreshSuspects();
             EditorApplication.update += Tick;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
@@ -232,7 +266,7 @@ namespace GoodCopBadCop.Editor
             preview.lights[0].transform.rotation = Quaternion.Euler(40f, 150f, 0f);
             preview.lights[1].intensity = 0.65f;
             preview.lights[1].transform.rotation = Quaternion.Euler(20f, -30f, 0f);
-            preview.ambientColor = new Color(0.32f, 0.33f, 0.36f);
+            preview.ambientColor = StudioAmbient;
 
             floorMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -252,6 +286,12 @@ namespace GoodCopBadCop.Editor
 
         private void DisposePreview()
         {
+            DisableXRay();
+            DestroyMachine();
+
+            booth?.Dispose();
+            booth = null;
+
             if (floorMaterial != null)
                 DestroyImmediate(floorMaterial);
             floorMaterial = null;
@@ -283,6 +323,7 @@ namespace GoodCopBadCop.Editor
             // Plain (unlinked) copy: anomalies re-parent tentacles/tumors/vomit onto bones in Awake,
             // which Unity refuses on a connected prefab instance.
             instance = Instantiate(entry.Prefab.gameObject);
+            RecordAnomalyAssetIndices(); // before Awake re-parents anything
             preview.AddSingleGO(instance);
 
             instance.name = $"[Anomaly Lab] {entry.DisplayName}";
@@ -290,6 +331,11 @@ namespace GoodCopBadCop.Editor
             AnomalyRoutines.EditorBeginSimulation(instance.scene);
 
             CollectSimulationTargets();
+
+            // Booth-wide anomalies talk to an IRoomService (VContainer in game). Hand them the lab booth instead,
+            // so they drive its lights/swarm/blood rather than searching the open scene.
+            booth ??= new AnomalyLabBooth();
+            booth.InjectInto(anomalies);
 
             // The preview scene is never seen by a regular camera, so Unity treats skinned meshes as offscreen
             // and skips skinning/culls animator transforms. Force both on the preview instance only.
@@ -327,10 +373,15 @@ namespace GoodCopBadCop.Editor
                 animator.Update(0f);
             }
 
+            // Size the booth to this suspect (bones are posed now), so the window frames them.
+            booth.Build(preview, GetBoothScale());
+
             simTime = 0f;
             lastTickTime = EditorApplication.timeSinceStartup;
             SpawnPapers();
             FrameBody();
+            if (!machinePlaced)
+                PlaceMachineAt(HumanBodyBones.UpperChest, false);
             status = $"Spawned {entry.DisplayName} - {anomalies.Count} anomalies.";
             Repaint();
         }
@@ -371,8 +422,11 @@ namespace GoodCopBadCop.Editor
 
         private void Despawn()
         {
+            // Stop booth effects while their routines are still registered with the simulation.
+            booth?.ResetEffects();
             AnomalyRoutines.EditorEndSimulation();
             DespawnPapers();
+            ClearSettingsCaches();
 
             if (instance != null)
                 DestroyWithOwnedMaterials(instance);
@@ -570,6 +624,30 @@ namespace GoodCopBadCop.Editor
             pitch = 62f;
         }
 
+        /// <summary>
+        /// From behind the back wall (invisible from outside): window, suspect, front and left walls and ceiling lights.
+        /// The lab's narrow FOV needs the distance.
+        /// </summary>
+        private void FrameBooth()
+        {
+            float s = booth != null ? booth.Scale : 1f;
+            pivot = new Vector3(0f, 1.6f * s, 0.42f + 1.0f * s);
+            distance = 4.6f * s;
+            yaw = 205f;
+            pitch = 3f;
+            Repaint();
+        }
+
+        /// <summary>Suspect head height relative to the booth's reference (the game's characters are ~1.5x human scale).</summary>
+        private float GetBoothScale()
+        {
+            Transform head = FindBone(HumanBodyBones.Head);
+            if (head == null)
+                return 1f;
+
+            return Mathf.Clamp(head.position.y / AnomalyLabBooth.ReferenceHeadHeight, 0.75f, 2.5f);
+        }
+
         // ------------------------------------------------------------------ Anomaly control
 
         private void SetAnomalyActive(Anomaly anomaly, bool active)
@@ -594,6 +672,16 @@ namespace GoodCopBadCop.Editor
                 if (controller != null && !controller.activeAnomalies.Contains(anomaly))
                     controller.activeAnomalies.Add(anomaly);
                 status = $"Activated {Pretty(anomaly)}.";
+
+                if (AnomalyLabBooth.UsesRoom(anomaly))
+                {
+                    // In game, swarm/bleeding start once the suspect reaches the window; the lab suspect is already there.
+                    RunQuiet(AnomalyLabBooth.FireSuspectArrived);
+                    if (TryReadDelayRange(anomaly, out float minDelay, out float maxDelay))
+                        status += $" Starts {minDelay:0}-{maxDelay:0}s after arrival (lab time).";
+                    if (!showBooth)
+                        status += " Turn on Booth to see it.";
+                }
             }
             else
             {
@@ -606,6 +694,21 @@ namespace GoodCopBadCop.Editor
             paperworkDirty = true;
             if (paused)
                 paused = false;
+        }
+
+        /// <summary>Reads an arrival-trigger delay range (minDelay/maxDelay or _minDelay/_maxDelay) off a booth anomaly.</summary>
+        private static bool TryReadDelayRange(Anomaly anomaly, out float min, out float max)
+        {
+            min = max = 0f;
+            using var so = new SerializedObject(anomaly);
+            SerializedProperty minProp = so.FindProperty("minDelay") ?? so.FindProperty("_minDelay");
+            SerializedProperty maxProp = so.FindProperty("maxDelay") ?? so.FindProperty("_maxDelay");
+            if (minProp == null || maxProp == null || minProp.propertyType != SerializedPropertyType.Float || maxProp.propertyType != SerializedPropertyType.Float)
+                return false;
+
+            min = minProp.floatValue;
+            max = maxProp.floatValue;
+            return true;
         }
 
         /// <summary>Instant clean-off with no fade-out.</summary>
@@ -701,6 +804,7 @@ namespace GoodCopBadCop.Editor
                 {
                     AnomalyRoutines.EditorTick(dt);
                     InvokeTickers(updateCalls);
+                    booth?.Tick();
                 });
 
                 var graphDriven = new HashSet<Animator>();
@@ -779,6 +883,277 @@ namespace GoodCopBadCop.Editor
             }
         }
 
+        // ------------------------------------------------------------------ X-ray
+
+        /// <summary>
+        /// Puts an <see cref="XRayCamera"/> on the preview camera, configured from the X Ray Machine prefab, so
+        /// <see cref="XRayBodyFeature"/> draws the suspect exactly like the booth monitor (body glow, skeleton,
+        /// organs, parasites). Returns false (and leaves the normal view) if the machine prefab can't be found.
+        /// </summary>
+        private bool EnsureXRay()
+        {
+            if (xRayCamera != null)
+                return true;
+            if (preview == null)
+                return false;
+
+            GameObject machine = AssetDatabase.LoadAssetAtPath<GameObject>(XRayMachinePrefabPath);
+            XRayCamera source = machine != null ? machine.GetComponentInChildren<XRayCamera>(true) : null;
+            if (source == null)
+            {
+                xRayView = false;
+                status = $"X-ray unavailable: no XRayCamera found in {XRayMachinePrefabPath}.";
+                return false;
+            }
+
+            Camera cam = preview.camera;
+            UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
+            savedCullingMask = cam.cullingMask;
+            savedBackground = cam.backgroundColor;
+            savedPostProcessing = data.renderPostProcessing;
+            savedShadows = data.renderShadows;
+
+            xRayCamera = cam.gameObject.AddComponent<XRayCamera>();
+            xRayCamera.hideFlags = HideFlags.HideAndDontSave;
+            xRayCamera.ConfigureForPreview(source);
+            return true;
+        }
+
+        private void DisableXRay()
+        {
+            if (xRayCamera == null)
+                return;
+
+            DestroyImmediate(xRayCamera);
+            xRayCamera = null;
+
+            Camera cam = preview?.camera;
+            if (cam == null)
+                return;
+
+            cam.cullingMask = savedCullingMask;
+            cam.backgroundColor = savedBackground;
+            UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
+            data.SetRenderer(-1);
+            data.renderPostProcessing = savedPostProcessing;
+            data.renderShadows = savedShadows;
+        }
+
+        private void DrawXRayModePopup()
+        {
+            XRayCamera reference = machineXRay != null ? machineXRay : xRayCamera;
+            if (reference == null || reference.Modes.Count == 0)
+                return;
+
+            string[] names = reference.Modes.Select(m => m.Name).ToArray();
+            int mode = EditorGUILayout.Popup(reference.ModeIndex, names, EditorStyles.toolbarPopup, GUILayout.Width(100f));
+            if (mode != reference.ModeIndex)
+            {
+                if (machineXRay != null) machineXRay.SetMode(mode);
+                if (xRayCamera != null) xRayCamera.SetMode(mode);
+            }
+        }
+
+        // ------------------------------------------------------------------ X-ray machine
+
+        /// <summary>
+        /// Copies the X Ray Machine prefab's monitor (screen, feed camera with its scan modes, monitor art) into the
+        /// preview scene. The feed renders into a private RenderTexture shown on the copy's screen, so the scene's
+        /// machine and its XRay_RT are never touched.
+        /// </summary>
+        private bool EnsureMachine()
+        {
+            if (machine != null)
+                return true;
+            if (preview == null)
+                return false;
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(XRayMachinePrefabPath);
+            XRayCamera source = prefab != null ? prefab.GetComponentInChildren<XRayCamera>(true) : null;
+            if (source == null || source.transform.parent == null)
+            {
+                showMachine = false;
+                status = $"X-ray machine unavailable: no XRayCamera found in {XRayMachinePrefabPath}.";
+                return false;
+            }
+
+            Transform monitor = source.transform.parent;
+            machine = Instantiate(monitor.gameObject);
+            preview.AddSingleGO(machine);
+            machine.name = "[Anomaly Lab] X-Ray Monitor";
+            machine.transform.localScale = monitor.lossyScale;
+            foreach (Collider collider in machine.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+
+            machineXRay = machine.GetComponentInChildren<XRayCamera>(true);
+            machineCamera = machineXRay.GetComponent<Camera>();
+            machineCamera.enabled = false; // rendered by hand each repaint
+            machineCamera.scene = machine.scene;
+
+            Camera sourceCamera = source.GetComponent<Camera>();
+            RenderTexture sourceTexture = sourceCamera != null ? sourceCamera.targetTexture : null;
+            machineTexture = sourceTexture != null
+                ? new RenderTexture(sourceTexture.descriptor)
+                : new RenderTexture(640, 500, 24, RenderTextureFormat.ARGB32);
+            machineTexture.name = "Anomaly Lab X-Ray Feed";
+            machineTexture.hideFlags = HideFlags.HideAndDontSave;
+            machineTexture.Create();
+
+            machineXRay.ConfigureForPreview(null, machineTexture);
+            Renderer screen = machineXRay.ScreenRenderer;
+            if (screen != null)
+            {
+                var block = new MaterialPropertyBlock();
+                screen.GetPropertyBlock(block);
+                block.SetTexture(ScreenTextureId, machineTexture);
+                screen.SetPropertyBlock(block);
+            }
+
+            if (xRayCamera != null && xRayCamera.Modes.Count > 0)
+                machineXRay.SetMode(xRayCamera.ModeIndex);
+
+            if (!machinePlaced)
+                PlaceMachineAt(HumanBodyBones.Chest, false);
+            return true;
+        }
+
+        private void DestroyMachine()
+        {
+            if (machine != null)
+                DestroyImmediate(machine);
+            machine = null;
+            machineXRay = null;
+            machineCamera = null;
+
+            if (machineTexture != null)
+            {
+                machineTexture.Release();
+                DestroyImmediate(machineTexture);
+            }
+            machineTexture = null;
+        }
+
+        /// <summary>Puts the monitor in front of a body part, facing the suspect from the lab camera's side.</summary>
+        private void PlaceMachineAt(HumanBodyBones bone, bool byUser = true)
+        {
+            Vector3 target;
+            Transform t = FindBone(bone);
+            if (t != null)
+            {
+                target = t.position;
+            }
+            else
+            {
+                RecalculateBounds();
+                target = contentBounds.center + Vector3.up * contentBounds.extents.y * 0.35f;
+            }
+
+            Quaternion rotation = Quaternion.Euler(0f, machineYaw, 0f);
+            // Monitor +Z is the feed camera's forward: back off along it so roughly the torso fits the feed.
+            // Rigs vary a lot in scale, so measure hips-to-head (~0.75 m on a typical adult).
+            Transform hips = FindBone(HumanBodyBones.Hips);
+            Transform head = FindBone(HumanBodyBones.Head);
+            float rigHeight = hips != null && head != null ? Vector3.Distance(hips.position, head.position) : 0.75f;
+            float standOff = Mathf.Clamp(rigHeight * 1.5f, 0.6f, 3f);
+            machinePosition = target - rotation * Vector3.forward * standOff;
+            if (byUser)
+                machinePlaced = true;
+            Repaint();
+        }
+
+        private Transform FindBone(HumanBodyBones bone)
+        {
+            foreach (Animator animator in animators)
+            {
+                if (animator == null || !animator.isHuman || !animator.isActiveAndEnabled)
+                    continue;
+
+                Transform t = animator.GetBoneTransform(bone);
+                if (t == null && bone == HumanBodyBones.UpperChest)
+                    t = animator.GetBoneTransform(HumanBodyBones.Chest);
+                if (t == null && bone == HumanBodyBones.Chest)
+                    t = animator.GetBoneTransform(HumanBodyBones.Spine);
+                if (t != null)
+                    return t;
+            }
+
+            return null;
+        }
+
+        /// <summary>Positions the monitor and renders its feed into the screen texture (call before the main render).</summary>
+        private void RenderMachineFeed()
+        {
+            if (machineCamera == null || machineXRay == null)
+                return;
+
+            // The private feed texture can be released behind our back (domain reload, device reset);
+            // URP throws inside RenderSingleCamera if a hand-rendered camera has no target.
+            if (machineTexture == null || !machineTexture.IsCreated())
+            {
+                if (machineTexture == null)
+                {
+                    machineTexture = new RenderTexture(640, 500, 24, RenderTextureFormat.ARGB32)
+                    {
+                        name = "Anomaly Lab X-Ray Feed",
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                }
+                machineTexture.Create();
+                machineXRay.ConfigureForPreview(null, machineTexture);
+                Renderer screen = machineXRay.ScreenRenderer;
+                if (screen != null)
+                {
+                    var block = new MaterialPropertyBlock();
+                    screen.GetPropertyBlock(block);
+                    block.SetTexture(ScreenTextureId, machineTexture);
+                    screen.SetPropertyBlock(block);
+                }
+            }
+            if (machineCamera.targetTexture != machineTexture)
+                machineCamera.targetTexture = machineTexture;
+
+            machine.transform.SetPositionAndRotation(machinePosition, Quaternion.Euler(0f, machineYaw, 0f));
+            machineXRay.ScanPreviewRoot(instance);
+            machineCamera.Render();
+        }
+
+        private void DrawMachineToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                GUILayout.Label("X-Ray Machine", EditorStyles.miniBoldLabel, GUILayout.Width(84f));
+
+                if (GUILayout.Button("Head", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.Head);
+                if (GUILayout.Button("Neck", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.Neck);
+                if (GUILayout.Button("Chest", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.UpperChest);
+                if (GUILayout.Button("Hips", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.Hips);
+                if (GUILayout.Button("L Arm", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.LeftLowerArm);
+                if (GUILayout.Button("R Arm", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.RightLowerArm);
+                if (GUILayout.Button("Legs", EditorStyles.toolbarButton)) PlaceMachineAt(HumanBodyBones.LeftLowerLeg);
+
+                GUILayout.Space(8f);
+                EditorGUI.BeginChangeCheck();
+                float oldWidth = EditorGUIUtility.labelWidth;
+                EditorGUIUtility.labelWidth = 12f;
+                Vector3 position = machinePosition;
+                position.x = EditorGUILayout.FloatField("X", position.x, EditorStyles.toolbarTextField, GUILayout.Width(52f));
+                position.y = EditorGUILayout.FloatField("Y", position.y, EditorStyles.toolbarTextField, GUILayout.Width(52f));
+                position.z = EditorGUILayout.FloatField("Z", position.z, EditorStyles.toolbarTextField, GUILayout.Width(52f));
+                EditorGUIUtility.labelWidth = 26f;
+                float yawValue = EditorGUILayout.FloatField("Yaw", machineYaw, EditorStyles.toolbarTextField, GUILayout.Width(70f));
+                EditorGUIUtility.labelWidth = oldWidth;
+                if (EditorGUI.EndChangeCheck())
+                {
+                    machinePosition = position;
+                    machineYaw = Mathf.Repeat(yawValue, 360f);
+                    machinePlaced = true;
+                }
+
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("Shift+LMB move   Shift+RMB turn   Shift+Wheel push/pull", EditorStyles.miniLabel);
+            }
+        }
+
         // ------------------------------------------------------------------ Camera
 
         private void RecalculateBounds()
@@ -851,6 +1226,39 @@ namespace GoodCopBadCop.Editor
 
             switch (e.type)
             {
+                // Shift: move the X-ray machine instead of the camera.
+                case EventType.MouseDrag when e.shift && showMachine && e.button == 0:
+                {
+                    Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+                    float scale = distance * 0.0018f;
+                    machinePosition += rot * new Vector3(e.delta.x * scale, -e.delta.y * scale, 0f);
+                    machinePlaced = true;
+                    e.Use();
+                    Repaint();
+                    break;
+                }
+                case EventType.MouseDrag when e.shift && showMachine && (e.button == 1 || e.button == 2):
+                {
+                    // Orbit the monitor around the suspect so the feed keeps looking at them.
+                    float delta = e.delta.x * 0.4f;
+                    Vector3 center = new(0f, machinePosition.y, 0f);
+                    machinePosition = center + Quaternion.Euler(0f, delta, 0f) * (machinePosition - center);
+                    machineYaw = Mathf.Repeat(machineYaw + delta, 360f);
+                    machinePlaced = true;
+                    e.Use();
+                    Repaint();
+                    break;
+                }
+                case EventType.ScrollWheel when e.shift && showMachine:
+                {
+                    // Shift swaps the wheel axis on some platforms, so read whichever is non-zero.
+                    float wheel = Mathf.Abs(e.delta.y) > Mathf.Abs(e.delta.x) ? e.delta.y : e.delta.x;
+                    machinePosition += Quaternion.Euler(0f, machineYaw, 0f) * Vector3.forward * (-wheel * 0.02f);
+                    machinePlaced = true;
+                    e.Use();
+                    Repaint();
+                    break;
+                }
                 case EventType.MouseDrag when e.button == 0:
                     yaw += e.delta.x * 0.4f;
                     pitch = Mathf.Clamp(pitch + e.delta.y * 0.3f, -80f, 80f);
@@ -972,6 +1380,43 @@ namespace GoodCopBadCop.Editor
                             paperworkDirty = true;
                         }
 
+                        EditorGUI.BeginChangeCheck();
+                        showBooth = GUILayout.Toggle(showBooth, new GUIContent("Booth", "Build booth walls and ceiling lights around the desk, for booth-wide supernatural anomalies (flickering lights, insect swarm, bleeding walls, cold room)"), EditorStyles.toolbarButton);
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            EditorPrefs.SetBool(PrefsBoothKey, showBooth);
+                            if (showBooth)
+                                FrameBooth();
+                        }
+
+                        if (showBooth && GUILayout.Button(new GUIContent("Room", "Look around the booth interior"), EditorStyles.toolbarButton))
+                            FrameBooth();
+
+                        GUILayout.Space(8f);
+                        EditorGUI.BeginChangeCheck();
+                        showMachine = GUILayout.Toggle(showMachine, new GUIContent("X-Ray Machine", "Stand a copy of the X-ray machine's monitor in front of the suspect, showing the live feed like in the booth"), EditorStyles.toolbarButton);
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            EditorPrefs.SetBool(PrefsMachineKey, showMachine);
+                            if (showMachine)
+                                showMachine = EnsureMachine();
+                            else
+                                DestroyMachine();
+                        }
+
+                        EditorGUI.BeginChangeCheck();
+                        xRayView = GUILayout.Toggle(xRayView, new GUIContent("Full X-Ray", "Render the whole view through the X-ray (same modes and materials as the booth monitor)"), EditorStyles.toolbarButton);
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            if (xRayView)
+                                xRayView = EnsureXRay();
+                            else
+                                DisableXRay();
+                        }
+
+                        if (xRayView || showMachine)
+                            DrawXRayModePopup();
+
                         GUILayout.Space(8f);
                         if (GUILayout.Button(new GUIContent("Respawn", "Rebuild the suspect from its prefab for a clean baseline"), EditorStyles.toolbarButton))
                             Spawn(current);
@@ -980,6 +1425,9 @@ namespace GoodCopBadCop.Editor
                     GUILayout.FlexibleSpace();
                     GUILayout.Label(instance != null ? $"t = {simTime:0.0}s   routines: {AnomalyRoutines.EditorRoutineCount}" : string.Empty, EditorStyles.miniLabel);
                 }
+
+                if (showMachine && instance != null)
+                    DrawMachineToolbar();
 
                 Rect viewport = GUILayoutUtility.GetRect(10f, 10f, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                 DrawViewport(viewport);
@@ -998,29 +1446,71 @@ namespace GoodCopBadCop.Editor
             }
 
             HandleViewportInput(rect);
-            if (Event.current.type != EventType.Repaint)
+            if (Event.current.type != EventType.Repaint || rect.width < 2f || rect.height < 2f)
                 return;
 
             Camera cam = preview.camera;
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
             cam.transform.SetPositionAndRotation(pivot + rot * new Vector3(0f, 0f, -distance), rot);
 
+            // The preview camera may have been rebuilt (window reload) since X-ray was turned on.
+            bool xRay = xRayView && EnsureXRay();
+            if (xRay)
+                xRayCamera.ScanPreviewRoot(instance); // per frame: picks up parts anomalies spawn (e.g. the worm)
+
+            // The machine copy also has to survive a preview rebuild; hidden in the full X-ray view.
+            bool machineVisible = showMachine && EnsureMachine();
+            if (machine != null)
+                machine.SetActive(machineVisible && !xRay);
+            if (machineVisible && !xRay)
+                RenderMachineFeed();
+
+            // Booth: hidden in the full X-ray view. While shown, the studio lights drop to a dim outside fill
+            // so the booth's own (flickering) ceiling lights read clearly.
+            bool boothVisible = showBooth && !xRay && booth != null && booth.IsBuilt;
+            booth?.SetVisible(boothVisible);
+            booth?.SyncFixtures();
+            preview.lights[0].intensity = boothVisible ? 0.35f : 1.25f;
+            preview.lights[1].intensity = boothVisible ? 0.2f : 0.65f;
+            preview.ambientColor = boothVisible ? BoothAmbient : StudioAmbient;
+
             preview.BeginPreview(rect, GUIStyle.none);
-            if (floorMesh != null && floorMaterial != null)
+            if (!xRay && floorMesh != null && floorMaterial != null)
             {
                 Matrix4x4 floor = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(6f, 6f, 1f));
                 preview.DrawMesh(floorMesh, floor, floorMaterial, 0);
             }
 
-            if (showPapers && deskMesh != null && deskMaterial != null)
+            if (!xRay && showPapers && deskMesh != null && deskMaterial != null)
                 DrawDesk();
 
+            if (cam.targetTexture == null)
+            {
+                preview.EndPreview();
+                return;
+            }
             cam.Render();
             Texture texture = preview.EndPreview();
             GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, false);
 
-            if (showPapers && !string.IsNullOrEmpty(paperworkNote))
+            if (!xRay && showPapers && !string.IsNullOrEmpty(paperworkNote))
                 GUI.Label(new Rect(rect.x + 6f, rect.y + 4f, rect.width - 12f, 18f), paperworkNote, EditorStyles.whiteMiniLabel);
+
+            if (booth != null && (boothVisible || booth.TemperatureOffset != 0f))
+            {
+                string offset = booth.TemperatureOffset != 0f ? $" ({booth.TemperatureOffset:+0.#;-0.#} °C)" : string.Empty;
+                string activity = booth.ActivitySummary;
+                string text = $"Room {booth.RoomTemperature:0.#} °C{offset}" + (activity.Length > 0 ? $"   |   {activity}" : string.Empty);
+                GUI.Label(new Rect(rect.x + 6f, rect.y + 4f, rect.width - 12f, 18f), text, RightWhiteMiniStyle);
+            }
+
+            if (xRay)
+            {
+                string mode = xRayCamera.CurrentMode != null ? xRayCamera.CurrentMode.Name : "default";
+                GUI.Label(new Rect(rect.x + 6f, rect.y + 4f, rect.width - 12f, 18f),
+                    $"X-RAY  ({mode})   bones {xRayCamera.SkeletonTargets.Count}   organs {xRayCamera.OrganTargets.Count}   parasites {xRayCamera.ParasiteTargets.Count}",
+                    EditorStyles.whiteMiniLabel);
+            }
 
             GUI.Label(new Rect(rect.x + 6f, rect.yMax - 18f, rect.width - 12f, 16f),
                 "LMB orbit   RMB/MMB pan   Wheel zoom", EditorStyles.miniLabel);
@@ -1130,9 +1620,14 @@ namespace GoodCopBadCop.Editor
                 if (GUILayout.Button(active ? "Deactivate" : "Activate", active ? EditorStyles.miniButtonRight : EditorStyles.miniButton, GUILayout.Width(72f)))
                     SetAnomalyActive(anomaly, !active);
 
+                DrawSettingsToggle(anomaly);
+
                 if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("d_Search Icon").image, "Ping this component on the prefab"), EditorStyles.iconButton, GUILayout.Width(18f)))
                     PingOnPrefab(anomaly);
             }
+
+            if (expandedSettings.Contains(anomaly))
+                DrawAnomalySettings(anomaly);
         }
 
         // ------------------------------------------------------------------ Misc
@@ -1234,6 +1729,12 @@ namespace GoodCopBadCop.Editor
         {
             alignment = TextAnchor.MiddleRight,
             normal = { textColor = new Color(0.55f, 0.57f, 0.6f) }
+        };
+
+        private static GUIStyle rightWhiteMiniStyle;
+        private static GUIStyle RightWhiteMiniStyle => rightWhiteMiniStyle ??= new GUIStyle(EditorStyles.whiteMiniLabel)
+        {
+            alignment = TextAnchor.UpperRight
         };
 
         private static GUIStyle centeredLabelStyle;

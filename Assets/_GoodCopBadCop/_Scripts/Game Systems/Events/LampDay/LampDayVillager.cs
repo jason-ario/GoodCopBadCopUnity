@@ -126,7 +126,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
         _smoothedSpeed = Mathf.Lerp(_smoothedSpeed, instSpeed, 1f - Mathf.Exp(-4f * dt));
 
         float speedMul = _smoothedSpeed > 0.25f
-            ? Mathf.Clamp(_smoothedSpeed / _referenceWalkSpeed, 0.8f, 1.3f)
+            ? Mathf.Clamp(_smoothedSpeed / _referenceWalkSpeed, 0.8f, 2.1f)
             : 1f;
 
         for (int i = 0; i < _animators.Length; i++)

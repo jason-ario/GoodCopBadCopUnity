@@ -31,6 +31,7 @@ Transform:
   m_Children:
   - {fileID: 6196107899827949964}
   - {fileID: 8169526522299367735}
+  - {fileID: 6029384756102938475}
   m_Father: {fileID: 2926345404913525736}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1417358131249511475
@@ -392,6 +393,75 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HighRadiationAnomaly
   reportDisplayName: 
   elevatedRadiation: 85
+--- !u!1 &2523504494507868562
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5911291998917930120}
+  - component: {fileID: 3294663859029897338}
+  m_Layer: 0
+  m_Name: Subdermal Worm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5911291998917930120
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2523504494507868562}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3891494047551508945}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3294663859029897338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2523504494507868562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d91638dccab47945b629eec260a8729, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SubdermalWormAnomaly
+  reportDisplayName: 
+  _neckStart: 0.35
+  _faceTop: 0.24
+  _faceAngle: 75
+  _maxReach: 0.25
+  _length: 0.1
+  _bulgeHeight: 0.012
+  _bulgeWidth: 0.011
+  _depthTolerance: 0.05
+  _xRayDepth: 0.012
+  _xRayThickness: 0.014
+  _crawlRate: 0.07
+  _legLength: {x: 0.08, y: 0.22}
+  _crossFaceBias: 0.7
+  _wiggleAmplitude: 0.005
+  _wiggleFrequency: 5
+  _pulseFrequency: 3.5
+  _pulseAmount: 0.35
+  _fadeDuration: 1.5
+  _bruiseTint: {r: 0.62, g: 0.42, b: 0.5, a: 1}
+  _bruiseStrength: 0.75
+  _bumpStrength: 3
+  _creaseStrength: 0.35
+  _xRayColor: {r: 0.85, g: 1, b: 0.35, a: 1}
+  _renderers: []
 --- !u!1 &2558828193893552733
 GameObject:
   m_ObjectHideFlags: 0
@@ -762,6 +832,7 @@ Transform:
   - {fileID: 1783500189774605639}
   - {fileID: 4765131295092465403}
   - {fileID: 5786031879214078177}
+  - {fileID: 3891494047551508945}
   m_Father: {fileID: 9165884929875893673}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4331289234258202243
@@ -1826,6 +1897,9 @@ MonoBehaviour:
   _supernaturalAnomalies:
   - {fileID: 3463909296000034263}
   - {fileID: 7440286823154738676}
+  - {fileID: 3847561029384756210}
+  _internalAnomalies:
+  - {fileID: 3294663859029897338}
   activeAnomalies: []
 --- !u!114 &820681201371413921
 MonoBehaviour:
@@ -2898,6 +2972,54 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FlickeringLightsAnomaly
   reportDisplayName: 
   lightsController: {fileID: 0}
+--- !u!1 &1873465029384756102
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6029384756102938475}
+  - component: {fileID: 3847561029384756210}
+  m_Layer: 11
+  m_Name: Bleeding Walls Anomaly
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6029384756102938475
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1873465029384756102}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4765131295092465403}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3847561029384756210
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1873465029384756102}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c3e9a41d25b4f8e9a06b1c4d8e2f357, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BloodDrippingWallsAnomaly
+  reportDisplayName: 
+  dripController: {fileID: 0}
+  minDelay: 4
+  maxDelay: 15
 --- !u!1 &5231750380208789831
 GameObject:
   m_ObjectHideFlags: 0
@@ -3925,6 +4047,38 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   reportDisplayName: 
+--- !u!1 &7341912201150158614
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3891494047551508945}
+  m_Layer: 0
+  m_Name: Internal Anomalies
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3891494047551508945
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7341912201150158614}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 5911291998917930120}
+  m_Father: {fileID: 2926345404913525736}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7812797876559283808
 GameObject:
   m_ObjectHideFlags: 0

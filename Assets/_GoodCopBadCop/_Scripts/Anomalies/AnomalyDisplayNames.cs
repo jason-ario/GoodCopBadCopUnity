@@ -53,6 +53,10 @@ public static class AnomalyDisplayNames
         { "InsectSwarmAnomaly",         "Insect Swarm" },
         { "RoomTemperatureDropAnomaly", "Cold Room" },
         { "DeadSilenceAnomaly",         "Dead Silence" },
+        { "BloodDrippingWallsAnomaly",  "Bleeding Walls" },
+
+        // Internal (X-ray)
+        { "SubdermalWormAnomaly",       "Subdermal Worm" },
     };
 
     private static readonly Regex WordBoundary =

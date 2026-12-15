@@ -9,12 +9,14 @@ public class AnomalyController : MonoBehaviour
     // Order within a list determines presentation priority: index 0 activates first
     // as the infection score rises. Arrange subtler anomalies first, overt ones last.
 
-    [Header("Anomaly Pools — 5 Categories")]
+    [Header("Anomaly Pools — 6 Categories")]
     [SerializeField] private List<DocumentationAnomaly> _documentationAnomalies = new List<DocumentationAnomaly>();
     [SerializeField] private List<VitalsAnomaly> _vitalsAnomalies = new List<VitalsAnomaly>();
     [SerializeField] private List<BehaviorAnomaly> _behaviorAnomalies = new List<BehaviorAnomaly>();
     [SerializeField] private List<PhysicalAnomaly> _mutationAnomalies = new List<PhysicalAnomaly>();
     [SerializeField] private List<SupernaturalAnomaly> _supernaturalAnomalies = new List<SupernaturalAnomaly>();
+    [Tooltip("Internal (X-ray) anomalies, e.g. SubdermalWormAnomaly.")]
+    [SerializeField] private List<InternalAnomaly> _internalAnomalies = new List<InternalAnomaly>();
 
     // ── Thresholds ────────────────────────────────────────────────────────────
 
@@ -42,6 +44,12 @@ public class AnomalyController : MonoBehaviour
     /// Used by SuspectCharacter to relay server selections to clients.
     /// </summary>
     public Dictionary<int, int[]> TumorAnomalyIndices { get; } = new Dictionary<int, int[]>();
+
+    /// <summary>
+    /// Server-picked seed per <see cref="ISeededAnomaly"/>, keyed by anomaly id.
+    /// Used by SuspectCharacter to relay server selections to clients.
+    /// </summary>
+    public Dictionary<int, int> AnomalySeeds { get; } = new Dictionary<int, int>();
 
     /// <summary>
     /// Stable anomaly ids of every anomaly that had InitializeDisabled called on it.
@@ -130,6 +138,7 @@ public class AnomalyController : MonoBehaviour
         AddCategoryToPool(FilterToUnlocked(_behaviorAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Behavior, pool);
         AddCategoryToPool(FilterToUnlocked(_mutationAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Mutations, pool);
         AddCategoryToPool(FilterToUnlocked(_supernaturalAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Supernatural, pool);
+        AddCategoryToPool(FilterToUnlocked(_internalAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Internal, pool);
 
         if (pool.Count == 0)
         {
@@ -217,6 +226,7 @@ public class AnomalyController : MonoBehaviour
         {
             AnomalyCategory.Mutations    => 2,
             AnomalyCategory.Supernatural => 2,
+            AnomalyCategory.Internal     => 2,
             _                            => 1,
         };
     }
@@ -246,6 +256,7 @@ public class AnomalyController : MonoBehaviour
             if (_behaviorAnomalies.Count    > 0 && !HasActiveAnomalyOfCategory("BehaviorAnomaly"))      return false;
             if (_mutationAnomalies.Count    > 0 && !HasActiveAnomalyOfCategory("PhysicalAnomaly"))      return false;
             if (_supernaturalAnomalies.Count > 0 && !HasActiveAnomalyOfCategory("SupernaturalAnomaly")) return false;
+            if (_internalAnomalies.Count    > 0 && !HasActiveAnomalyOfCategory("InternalAnomaly"))      return false;
             return true;
         }
     }
@@ -268,6 +279,7 @@ public class AnomalyController : MonoBehaviour
             FilterToUnlocked(_behaviorAnomalies.Cast<Anomaly>().ToList()),
             FilterToUnlocked(_mutationAnomalies.Cast<Anomaly>().ToList()),
             FilterToUnlocked(_supernaturalAnomalies.Cast<Anomaly>().ToList()),
+            FilterToUnlocked(_internalAnomalies.Cast<Anomaly>().ToList()),
         };
         categoryPools.RemoveAll(p => p.Count == 0);
 
@@ -428,7 +440,9 @@ public class AnomalyController : MonoBehaviour
         out int[] tentacleFlatIndices,
         out int[] tumorAnomalyIds,
         out int[] tumorCounts,
-        out int[] tumorFlatIndices)
+        out int[] tumorFlatIndices,
+        out int[] seededAnomalyIds,
+        out int[] anomalySeeds)
     {
         activeAnomalyIds = activeAnomalies
             .Where(anomaly => anomaly != null)
@@ -437,6 +451,10 @@ public class AnomalyController : MonoBehaviour
             .ToArray();
 
         disabledAnomalyIds = DisabledAnomalyIds.ToArray();
+
+        var orderedSeeds = AnomalySeeds.OrderBy(kvp => kvp.Key).ToArray();
+        seededAnomalyIds = orderedSeeds.Select(kvp => kvp.Key).ToArray();
+        anomalySeeds = orderedSeeds.Select(kvp => kvp.Value).ToArray();
 
         BuildFlattenedIndexSnapshot(
             TentacleAnomalyIndices,
@@ -462,7 +480,9 @@ public class AnomalyController : MonoBehaviour
         int[] tentacleFlatIndices,
         int[] tumorAnomalyIds,
         int[] tumorCounts,
-        int[] tumorFlatIndices)
+        int[] tumorFlatIndices,
+        int[] seededAnomalyIds = null,
+        int[] anomalySeeds = null)
     {
         ResetLocalAnomalyState();
         ClearInitializationState();
@@ -502,7 +522,9 @@ public class AnomalyController : MonoBehaviour
                 tentacleFlatIndices,
                 tumorAnomalyIds,
                 tumorCounts,
-                tumorFlatIndices);
+                tumorFlatIndices,
+                seededAnomalyIds,
+                anomalySeeds);
         }
     }
 
@@ -524,6 +546,7 @@ public class AnomalyController : MonoBehaviour
         activeAnomalies.Clear();
         TentacleAnomalyIndices.Clear();
         TumorAnomalyIndices.Clear();
+        AnomalySeeds.Clear();
     }
 
     private void ApplyActiveAnomalyFromSnapshot(
@@ -533,7 +556,9 @@ public class AnomalyController : MonoBehaviour
         int[] tentacleFlatIndices,
         int[] tumorAnomalyIds,
         int[] tumorCounts,
-        int[] tumorFlatIndices)
+        int[] tumorFlatIndices,
+        int[] seededAnomalyIds,
+        int[] anomalySeeds)
     {
         if (anomaly == null || activeAnomalies.Contains(anomaly))
             return;
@@ -558,6 +583,26 @@ public class AnomalyController : MonoBehaviour
             TumorAnomalyIndices[anomalyId] = indices;
             tumorAnomaly.ActivateWithIndices(indices);
             return;
+        }
+
+        if (anomaly is ISeededAnomaly seeded)
+        {
+            int seed = 0;
+            if (seededAnomalyIds != null && anomalySeeds != null)
+            {
+                for (int i = 0; i < seededAnomalyIds.Length && i < anomalySeeds.Length; i++)
+                {
+                    if (seededAnomalyIds[i] == anomalyId) { seed = anomalySeeds[i]; break; }
+                }
+            }
+
+            if (seed != 0)
+            {
+                AnomalySeeds[anomalyId] = seed;
+                seeded.ActivateWithSeed(seed);
+                return;
+            }
+            // No seed relayed (older host): fall back to a local random activation.
         }
 
         anomaly.ActivateAnomaly();
@@ -729,6 +774,7 @@ public class AnomalyController : MonoBehaviour
         all.AddRange(_behaviorAnomalies.Cast<Anomaly>());
         all.AddRange(_mutationAnomalies.Cast<Anomaly>());
         all.AddRange(_supernaturalAnomalies.Cast<Anomaly>());
+        all.AddRange(_internalAnomalies.Cast<Anomaly>());
         return all.ToArray();
     }
 
@@ -835,6 +881,14 @@ public class AnomalyController : MonoBehaviour
             if (anomalyId >= 0)
                 TumorAnomalyIndices[anomalyId] = indices;
             tumorAnomaly.ActivateWithIndices(indices);
+        }
+        else if (anomaly is ISeededAnomaly seeded)
+        {
+            int anomalyId = GetAnomalyId(anomaly);
+            int seed = seeded.PickSeed();
+            if (anomalyId >= 0)
+                AnomalySeeds[anomalyId] = seed;
+            seeded.ActivateWithSeed(seed);
         }
         else
         {

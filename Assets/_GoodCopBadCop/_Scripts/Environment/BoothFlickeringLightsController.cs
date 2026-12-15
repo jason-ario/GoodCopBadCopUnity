@@ -6,6 +6,8 @@ using UnityEngine;
 /// Referenced by <see cref="FlickeringLightsAnomaly"/> to start and stop the sequence.
 /// Each light flickers independently with a randomised per-step hold time and a per-light
 /// rate multiplier to keep them out of sync.
+/// Anomaly-driven flicker runs through <see cref="AnomalyRoutines"/> and measures time by the seconds it
+/// waited (not <c>Time.time</c>), so the Anomaly Lab can drive it in Edit Mode with its own clock.
 /// </summary>
 public class BoothFlickeringLightsController : MonoBehaviour
 {
@@ -76,6 +78,7 @@ public class BoothFlickeringLightsController : MonoBehaviour
     private Coroutine _flickerLoopCoroutine;
     private Coroutine _testBurstCoroutine;
     private Coroutine _ambientFlickerCoroutine;
+    private readonly System.Collections.Generic.List<Coroutine> _lightCoroutines = new System.Collections.Generic.List<Coroutine>();
 
     private void Start()
     {
@@ -99,12 +102,12 @@ public class BoothFlickeringLightsController : MonoBehaviour
         if (_testBurstCoroutine != null) return;
 
         CacheOriginalIntensities();
-        _testBurstCoroutine = StartCoroutine(RunTestBurst());
+        _testBurstCoroutine = AnomalyRoutines.Start(this, RunTestBurst());
     }
 
     private IEnumerator RunTestBurst()
     {
-        yield return StartCoroutine(FlickerBurst());
+        yield return FlickerBurst();
         RestoreOriginalIntensities();
         _testBurstCoroutine = null;
     }
@@ -123,7 +126,7 @@ public class BoothFlickeringLightsController : MonoBehaviour
 
         if (_scriptedBurstCoroutine != null)
         {
-            StopCoroutine(_scriptedBurstCoroutine);
+            AnomalyRoutines.Stop(this, _scriptedBurstCoroutine);
             RestoreOriginalIntensities();
         }
         else if (_flickerLoopCoroutine == null && _testBurstCoroutine == null)
@@ -132,23 +135,26 @@ public class BoothFlickeringLightsController : MonoBehaviour
             CacheOriginalIntensities();
         }
 
-        _scriptedBurstCoroutine = StartCoroutine(RunScriptedBurst(duration, playSound));
+        _scriptedBurstCoroutine = AnomalyRoutines.Start(this, RunScriptedBurst(duration, playSound));
     }
 
     private IEnumerator RunScriptedBurst(float duration, bool playSound)
     {
-        if (playSound && flickerSound != null && SFXController.Instance != null)
-            SFXController.Instance.PlayAtPosition(flickerSound, transform.position, flickerSoundVolume);
+        if (playSound)
+            PlayFlickerSound();
 
-        float endTime = Time.time + Mathf.Max(0.05f, duration);
-        while (Time.time < endTime)
+        float remaining = Mathf.Max(0.05f, duration);
+        while (remaining > 0f)
         {
             for (int i = 0; i < boothLights.Length; i++)
             {
                 if (boothLights[i] != null)
                     boothLights[i].intensity = SampleIntensity(i);
             }
-            yield return new WaitForSeconds(Random.Range(minFlickerStep, maxFlickerStep) / Mathf.Max(1f, maxRateMultiplier));
+
+            float step = Random.Range(minFlickerStep, maxFlickerStep) / Mathf.Max(1f, maxRateMultiplier);
+            yield return new WaitForSeconds(step);
+            remaining -= step;
         }
 
         RestoreOriginalIntensities();
@@ -164,7 +170,7 @@ public class BoothFlickeringLightsController : MonoBehaviour
         if (_flickerLoopCoroutine != null) return;
 
         CacheOriginalIntensities();
-        _flickerLoopCoroutine = StartCoroutine(FlickerLoop());
+        _flickerLoopCoroutine = AnomalyRoutines.Start(this, FlickerLoop());
     }
 
     /// <summary>
@@ -174,9 +180,13 @@ public class BoothFlickeringLightsController : MonoBehaviour
     {
         if (_flickerLoopCoroutine != null)
         {
-            StopCoroutine(_flickerLoopCoroutine);
+            AnomalyRoutines.Stop(this, _flickerLoopCoroutine);
             _flickerLoopCoroutine = null;
         }
+
+        foreach (Coroutine handle in _lightCoroutines)
+            AnomalyRoutines.Stop(this, handle);
+        _lightCoroutines.Clear();
 
         RestoreOriginalIntensities();
     }
@@ -251,7 +261,7 @@ public class BoothFlickeringLightsController : MonoBehaviour
         while (true)
         {
             yield return new WaitForSeconds(Random.Range(minInterval, maxInterval));
-            yield return StartCoroutine(FlickerBurst());
+            yield return FlickerBurst();
             RestoreOriginalIntensities();
         }
     }
@@ -263,11 +273,12 @@ public class BoothFlickeringLightsController : MonoBehaviour
     /// </summary>
     private IEnumerator FlickerBurst()
     {
-        SFXController.Instance.PlayAtPosition(flickerSound, transform.position, flickerSoundVolume);
+        PlayFlickerSound();
 
-        float burstEndTime = Time.time + Random.Range(minBurstDuration, maxBurstDuration);
+        float burstDuration = Random.Range(minBurstDuration, maxBurstDuration);
         int completedCount = 0;
         int activeCount = 0;
+        _lightCoroutines.Clear();
 
         for (int i = 0; i < boothLights.Length; i++)
         {
@@ -275,30 +286,43 @@ public class BoothFlickeringLightsController : MonoBehaviour
 
             float rateMultiplier = Random.Range(minRateMultiplier, maxRateMultiplier);
             activeCount++;
-            StartCoroutine(FlickerSingleLight(i, burstEndTime, rateMultiplier, () => completedCount++));
+            Coroutine handle = AnomalyRoutines.Start(this, FlickerSingleLight(i, burstDuration, rateMultiplier, () => completedCount++));
+            if (handle != null)
+                _lightCoroutines.Add(handle);
         }
 
         yield return new WaitUntil(() => completedCount >= activeCount);
+        _lightCoroutines.Clear();
     }
 
     /// <summary>
-    /// Independently flickers a single light until <paramref name="burstEndTime"/> is reached.
+    /// Independently flickers a single light for <paramref name="burstDuration"/> seconds.
     /// Each step picks a random intensity and waits a random hold time scaled by
     /// <paramref name="rateMultiplier"/>, keeping this light's rhythm distinct from others.
     /// A random startup offset further breaks initial phase alignment.
     /// Invokes <paramref name="onComplete"/> when finished.
     /// </summary>
-    private IEnumerator FlickerSingleLight(int index, float burstEndTime, float rateMultiplier, System.Action onComplete)
+    private IEnumerator FlickerSingleLight(int index, float burstDuration, float rateMultiplier, System.Action onComplete)
     {
-        yield return new WaitForSeconds(Random.Range(0f, 0.5f));
+        float startOffset = Random.Range(0f, 0.5f);
+        yield return new WaitForSeconds(startOffset);
 
-        while (Time.time < burstEndTime)
+        float remaining = burstDuration - startOffset;
+        while (remaining > 0f)
         {
             boothLights[index].intensity = SampleIntensity(index);
-            yield return new WaitForSeconds(Random.Range(minFlickerStep, maxFlickerStep) / rateMultiplier);
+            float step = Random.Range(minFlickerStep, maxFlickerStep) / rateMultiplier;
+            yield return new WaitForSeconds(step);
+            remaining -= step;
         }
 
         onComplete?.Invoke();
+    }
+
+    private void PlayFlickerSound()
+    {
+        if (flickerSound != null && SFXController.Instance != null)
+            SFXController.Instance.PlayAtPosition(flickerSound, transform.position, flickerSoundVolume);
     }
 
     /// <summary>

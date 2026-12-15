@@ -54,7 +54,8 @@ public class CockroachSpawner : MonoBehaviour
         {
             Vector3 spawnPos = SampleSpawnPosition();
             Quaternion spawnRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            GameObject cockroach = Instantiate(_cockroachPrefab, spawnPos, spawnRot);
+            // Parented to the spawner so they live in its scene (the Anomaly Lab's preview scene, in the editor).
+            GameObject cockroach = Instantiate(_cockroachPrefab, spawnPos, spawnRot, transform);
             _spawnedCockroaches.Add(cockroach);
         }
 
@@ -68,8 +69,13 @@ public class CockroachSpawner : MonoBehaviour
     {
         foreach (GameObject cockroach in _spawnedCockroaches)
         {
-            if (cockroach != null)
+            if (cockroach == null)
+                continue;
+
+            if (Application.isPlaying)
                 Destroy(cockroach);
+            else
+                DestroyImmediate(cockroach);
         }
 
         _spawnedCockroaches.Clear();

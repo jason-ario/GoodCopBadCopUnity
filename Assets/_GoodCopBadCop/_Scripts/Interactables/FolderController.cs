@@ -71,11 +71,14 @@ public class FolderController : PickableObject
     [SerializeField] private Transform applicationSlot;
 
     /// <summary>
-    /// Five generic exam-page slots used as a FIFO queue.
-    /// Pages fill slot 0 → 4 in order of insertion. When a page is removed all
+    /// Six generic exam-page slots (one per checklist category) used as a FIFO queue.
+    /// Pages fill slot 0 → 5 in order of insertion. When a page is removed all
     /// subsequent pages shift down so the queue stays contiguous from slot 0.
     /// </summary>
-    [SerializeField] private Transform[] examPageSlots = new Transform[5];
+    [SerializeField] private Transform[] examPageSlots = new Transform[ExamPageSlotCount];
+
+    /// <summary>Number of exam-page slots: one per checklist category (see <see cref="AnomalyCategory"/>).</summary>
+    public const int ExamPageSlotCount = 6;
 
     /// <summary>
     /// Slots where physical evidence items (FolderProofDocument) are placed.
@@ -88,7 +91,7 @@ public class FolderController : PickableObject
 
     // Server-side ordered list: element i is the ExamPage currently in examPageSlots[i].
     // null entries mean the slot is empty. Only written on the server.
-    private readonly ExamPage[] _examPageQueue = new ExamPage[5];
+    private readonly ExamPage[] _examPageQueue = new ExamPage[ExamPageSlotCount];
 
     // Synced queue occupancy: each slot stores the item-data name of the page it holds,
     // or an empty string when the slot is free. Written by the server, read by all clients.
@@ -102,6 +105,8 @@ public class FolderController : PickableObject
     private readonly NetworkVariable<Unity.Collections.FixedString64Bytes> _queueSlot3 =
         new NetworkVariable<Unity.Collections.FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     private readonly NetworkVariable<Unity.Collections.FixedString64Bytes> _queueSlot4 =
+        new NetworkVariable<Unity.Collections.FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<Unity.Collections.FixedString64Bytes> _queueSlot5 =
         new NetworkVariable<Unity.Collections.FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     private NetworkVariable<Unity.Collections.FixedString64Bytes>[] _queueSlots;
@@ -349,10 +354,10 @@ public class FolderController : PickableObject
                 OnFolderHandedOff?.Invoke();
         };
 
-        // Build the array accessor for the five synced queue slots.
+        // Build the array accessor for the synced queue slots.
         _queueSlots = new NetworkVariable<Unity.Collections.FixedString64Bytes>[]
         {
-            _queueSlot0, _queueSlot1, _queueSlot2, _queueSlot3, _queueSlot4
+            _queueSlot0, _queueSlot1, _queueSlot2, _queueSlot3, _queueSlot4, _queueSlot5
         };
     }
 
@@ -656,7 +661,7 @@ public class FolderController : PickableObject
             UIController.Instance?.ShowErrorNotification(AlreadyStampedMessage);
         }
 
-        if (heldItem.ItemData.name is "ID card" or "Application" or "Behavior Exam Page" or "Mutation Exam Page" or "Documentation Exam Page" or "Supernatural Exam Page" or "Biological Exam Page" or "Vitals Exam Page" )
+        if (heldItem.ItemData.name is "ID card" or "Application" or "Behavior Exam Page" or "Mutation Exam Page" or "Documentation Exam Page" or "Supernatural Exam Page" or "Biological Exam Page" or "Vitals Exam Page" or "Internal Exam Page")
         {
             AddDocument(heldItem, playerInteractionController.pickupController, true);
         }
@@ -667,7 +672,7 @@ public class FolderController : PickableObject
             AddDocument(heldItem, playerInteractionController.pickupController, true);
         }
 
-        if (heldItem.ItemData.name is "Documentation Exam Notebook" or "Supernatural Exam Notebook" or "Behavior Exam Notebook" or "Mutation Exam Notebook" or "Biological Exam Notebook" or "Vitals Exam Notebook")
+        if (heldItem.ItemData.name is "Documentation Exam Notebook" or "Supernatural Exam Notebook" or "Behavior Exam Notebook" or "Mutation Exam Notebook" or "Biological Exam Notebook" or "Vitals Exam Notebook" or "Internal Exam Notebook")
         {
             Debug.Log($"[FolderController] Notebook interaction on client {NetworkManager.Singleton.LocalClientId}: held={heldItem.ItemData.name}, hasPage={HasNotebookPage(heldItem.ItemData.name)}");
             if (HasNotebookPage(heldItem.ItemData.name) == false)
@@ -702,6 +707,7 @@ public class FolderController : PickableObject
             "Documentation Exam Notebook"  => "Documentation Exam Page",
             "Biological Exam Notebook"     => "Biological Exam Page",
             "Vitals Exam Notebook"         => "Vitals Exam Page",
+            "Internal Exam Notebook"       => "Internal Exam Page",
             _                              => null,
         };
 
@@ -735,7 +741,7 @@ public class FolderController : PickableObject
     }
 
     /// <summary>
-    /// Returns the index (0–4) of the first free queue slot, or -1 if all slots are full.
+    /// Returns the index (0–5) of the first free queue slot, or -1 if all slots are full.
     /// On the server, reads the authoritative C# array. On clients, reads the synced
     /// NetworkVariables.
     /// </summary>
@@ -1492,7 +1498,7 @@ public class FolderController : PickableObject
         // --- Exam pages: queue logic ---
         bool isExamPage = itemName is
             "Behavior Exam Page" or "Mutation Exam Page" or "Supernatural Exam Page" or
-            "Documentation Exam Page" or "Biological Exam Page" or "Vitals Exam Page";
+            "Documentation Exam Page" or "Biological Exam Page" or "Vitals Exam Page" or "Internal Exam Page";
 
         if (!isExamPage) return;
 
@@ -1784,6 +1790,11 @@ public class FolderController : PickableObject
         }
         
         if (itemName == "Documentation Exam Notebook")
+        {
+            player.HeldObject.GetComponent<ExamNotebook>().AddToFolder(this);
+        }
+
+        if (itemName == "Internal Exam Notebook")
         {
             player.HeldObject.GetComponent<ExamNotebook>().AddToFolder(this);
         }

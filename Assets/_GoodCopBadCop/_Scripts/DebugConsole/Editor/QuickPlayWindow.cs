@@ -16,13 +16,12 @@ public class QuickPlayWindow : EditorWindow
     private const float PlayerRadius = 0.58f;
 
     private static readonly Color MarkerColor = new Color(0.2f, 1f, 0.45f, 1f);
-    private static readonly Color PlayColor = new Color(0.35f, 0.85f, 0.45f, 1f);
-    private static readonly Color StopColor = new Color(0.95f, 0.45f, 0.4f, 1f);
 
     private bool _dragHover;
     private Vector3 _dragPos;
-    private GUIStyle _dragTitleStyle;
-    private GUIStyle _dragSubStyle;
+    // NonSerialized: domain reload otherwise restores these styles in a broken state (no font size/alignment).
+    [System.NonSerialized] private GUIStyle _dragTitleStyle;
+    [System.NonSerialized] private GUIStyle _dragSubStyle;
 
     [MenuItem("Good Cop Bad Cop/Quick Play")]
     public static void ShowWindow()
@@ -33,6 +32,7 @@ public class QuickPlayWindow : EditorWindow
 
     private void OnEnable()
     {
+        wantsMouseMove = true;
         SceneView.duringSceneGui += OnSceneGUI;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
@@ -59,6 +59,13 @@ public class QuickPlayWindow : EditorWindow
 
         EditorGUILayout.Space(4f);
 
+        if (!isPlaying && Object.FindFirstObjectByType<DebugConsole>(FindObjectsInactive.Include) == null)
+            EditorGUILayout.HelpBox("No DebugConsole in the open scenes — Quick Play needs Main.unity.", MessageType.Warning);
+
+        DrawPlayButton(isPlaying);
+
+        EditorGUILayout.Space(8f);
+
         using (new EditorGUI.DisabledScope(isPlaying))
         {
             Rect dragRect = GUILayoutUtility.GetRect(0f, 62f, GUILayout.ExpandWidth(true));
@@ -68,14 +75,6 @@ public class QuickPlayWindow : EditorWindow
 
         EditorGUILayout.Space(6f);
         DrawMarkerSection(marker, isPlaying);
-
-        GUILayout.FlexibleSpace();
-
-        if (!isPlaying && Object.FindFirstObjectByType<DebugConsole>(FindObjectsInactive.Include) == null)
-            EditorGUILayout.HelpBox("No DebugConsole in the open scenes — Quick Play needs Main.unity.", MessageType.Warning);
-
-        DrawPlayButton(isPlaying);
-        EditorGUILayout.Space(4f);
     }
 
     private void EnsureStyles()
@@ -198,27 +197,23 @@ public class QuickPlayWindow : EditorWindow
 
     private void DrawPlayButton(bool isPlaying)
     {
-        Color prev = GUI.backgroundColor;
-        GUI.backgroundColor = isPlaying ? StopColor : PlayColor;
+        bool enabled = !EditorApplication.isCompiling && !(EditorApplication.isPlayingOrWillChangePlaymode && !isPlaying);
+        string label = EditorApplication.isCompiling ? "Compiling..." : isPlaying ? "■  STOP" : "▶  QUICK PLAY";
 
-        using (new EditorGUI.DisabledScope(EditorApplication.isCompiling || (EditorApplication.isPlayingOrWillChangePlaymode && !isPlaying)))
+        if (BigPlayButton.Draw(label, null, isPlaying ? BigPlayButton.StopColor : BigPlayButton.PlayColor, enabled))
         {
-            string label = isPlaying ? "Stop" : "Quick Play";
-            if (GUILayout.Button(label, GUILayout.Height(40f)))
+            if (isPlaying)
             {
-                if (isPlaying)
-                {
-                    EditorApplication.isPlaying = false;
-                }
-                else
-                {
-                    QuickPlaySession.IsActive = true;
-                    EditorApplication.isPlaying = true;
-                }
+                EditorApplication.isPlaying = false;
+            }
+            else
+            {
+                QuickPlaySession.IsActive = true;
+                EditorApplication.isPlaying = true;
             }
         }
 
-        GUI.backgroundColor = prev;
+        EditorGUILayout.Space(4f);
         DebugGodMode.Enabled = EditorGUILayout.ToggleLeft(
             new GUIContent("God Mode", "No damage or radiation for any player (editor only, persists between sessions)."),
             DebugGodMode.Enabled);

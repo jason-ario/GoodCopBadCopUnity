@@ -11,6 +11,7 @@ using UnityEngine.Rendering.Universal;
 ///   1. Organs   — usually opaque + depth-writing, tinted per organ via the global _XRayPartColor.
 ///   2. Bodies   — additive glow (falls back to <see cref="_bodyMaterial"/>).
 ///   3. Skeleton — additive bone glow, on top.
+///   4. Parasites — camera-level material (every mode), tinted per part, on top of everything.
 /// A null material in the mode skips that layer.
 /// </summary>
 public class XRayBodyFeature : ScriptableRendererFeature
@@ -44,9 +45,11 @@ public class XRayBodyFeature : ScriptableRendererFeature
             public IReadOnlyList<XRayCamera.Target> Bodies;
             public IReadOnlyList<XRayCamera.Target> Skeleton;
             public IReadOnlyList<XRayCamera.Target> Organs;
+            public IReadOnlyList<XRayCamera.Target> Parasites;
             public Material BodyMaterial;
             public Material SkeletonMaterial;
             public Material OrganMaterial;
+            public Material ParasiteMaterial;
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -57,11 +60,13 @@ public class XRayBodyFeature : ScriptableRendererFeature
             Material bodyMat = xRay.CurrentBodyMaterial != null ? xRay.CurrentBodyMaterial : DefaultBodyMaterial;
             Material skeletonMat = xRay.CurrentSkeletonMaterial;
             Material organMat = xRay.CurrentOrganMaterial;
+            Material parasiteMat = xRay.ParasiteMaterial;
 
             bool anyBodies = bodyMat != null && xRay.BodyTargets.Count > 0;
             bool anySkeleton = skeletonMat != null && xRay.SkeletonTargets.Count > 0;
             bool anyOrgans = organMat != null && xRay.OrganTargets.Count > 0;
-            if (!anyBodies && !anySkeleton && !anyOrgans) return;
+            bool anyParasites = parasiteMat != null && xRay.ParasiteTargets.Count > 0;
+            if (!anyBodies && !anySkeleton && !anyOrgans && !anyParasites) return;
 
             var resources = frameData.Get<UniversalResourceData>();
 
@@ -70,9 +75,11 @@ public class XRayBodyFeature : ScriptableRendererFeature
                 data.Bodies = xRay.BodyTargets;
                 data.Skeleton = xRay.SkeletonTargets;
                 data.Organs = xRay.OrganTargets;
+                data.Parasites = xRay.ParasiteTargets;
                 data.BodyMaterial = anyBodies ? bodyMat : null;
                 data.SkeletonMaterial = anySkeleton ? skeletonMat : null;
                 data.OrganMaterial = anyOrgans ? organMat : null;
+                data.ParasiteMaterial = anyParasites ? parasiteMat : null;
 
                 builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.Write);
                 builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.ReadWrite);
@@ -87,6 +94,7 @@ public class XRayBodyFeature : ScriptableRendererFeature
             if (data.OrganMaterial != null) Draw(data.Organs, data.OrganMaterial, ctx, true);
             if (data.BodyMaterial != null) Draw(data.Bodies, data.BodyMaterial, ctx, false);
             if (data.SkeletonMaterial != null) Draw(data.Skeleton, data.SkeletonMaterial, ctx, false);
+            if (data.ParasiteMaterial != null) Draw(data.Parasites, data.ParasiteMaterial, ctx, true);
         }
 
         private static void Draw(IReadOnlyList<XRayCamera.Target> targets, Material material, RasterGraphContext ctx, bool setColor)

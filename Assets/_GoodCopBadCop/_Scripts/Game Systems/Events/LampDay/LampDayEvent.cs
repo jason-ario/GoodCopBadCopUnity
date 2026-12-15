@@ -79,7 +79,9 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     [Header("Crowd (Flock) & Movement")]
     [Tooltip("Pace (m/s) of the procession's lead point. Villagers loosely trail it on their own NavMeshAgents.")]
-    [SerializeField] private float _marchSpeed = 1.1f;
+    [SerializeField] private float _marchSpeed = 2.2f;
+    [Tooltip("Ground speed (m/s) the villagers' walk clip naturally matches. Animators speed up above this so feet keep up with a faster march.")]
+    [SerializeField] private float _walkAnimReferenceSpeed = 1.1f;
     [Tooltip("Total sideways spread (m) of the crowd across the path.")]
     [SerializeField] private float _crowdWidth = 7f;
     [Tooltip("Average front-to-back gap (m) between consecutive villagers. The crowd's length is roughly count × this.")]
@@ -456,7 +458,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
             LampDayVillager villager = go.AddComponent<LampDayVillager>();
             villager.Init(this, character, isServer: true);
-            villager.SetReferenceWalkSpeed(_marchSpeed);
+            villager.SetReferenceWalkSpeed(_walkAnimReferenceSpeed);
             villager.AlongOffset = alongOffsets[i];
             villager.LateralOffset = lateralOffsets[i];
             villager.SpeedFactor = 1f + UnityEngine.Random.Range(-_speedVariance, _speedVariance);
@@ -941,7 +943,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             v.IsChatting = false;
             v.NextGlanceTime = now + RandomIn(_hangoutGlanceInterval);
             v.NextShuffleTime = now + RandomIn(_hangoutShuffleInterval);
-            SendToSpotServer(v, v.HomeSpot, _marchSpeed * v.SpeedFactor);
+            SendToSpotServer(v, v.HomeSpot, _walkAnimReferenceSpeed * v.SpeedFactor);
             settled++;
         }
 
@@ -994,7 +996,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                     Vector3 spot = GroundToNavMesh(v.HomeSpot + new Vector3(r.x, 0f, r.y));
                     if (FlatDistance(spot, centre) >= _hangoutMinRadius && FlatDistance(spot, v.transform.position) > 0.25f)
                     {
-                        SendToSpotServer(v, spot, _marchSpeed * 0.6f * v.SpeedFactor);
+                        SendToSpotServer(v, spot, _walkAnimReferenceSpeed * 0.6f * v.SpeedFactor);
                         continue;
                     }
                 }
@@ -1016,7 +1018,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             return !agent.pathPending &&
                    (agent.remainingDistance <= agent.stoppingDistance + 0.1f || !agent.hasPath);
 
-        MoveManuallyServer(v, v.FinalSpot, _marchSpeed * v.SpeedFactor, dt);
+        MoveManuallyServer(v, v.FinalSpot, _walkAnimReferenceSpeed * v.SpeedFactor, dt);
         Vector3 d = v.FinalSpot - v.transform.position;
         d.y = 0f;
         return d.sqrMagnitude < 0.09f;
@@ -1149,7 +1151,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             villager.IsChatting = false;
             villager.NextGlanceTime = Time.time + UnityEngine.Random.Range(1.5f, 3f);
             if (FlatDistance(villager.transform.position, villager.FinalSpot) > 0.4f)
-                SendToSpotServer(villager, villager.FinalSpot, _marchSpeed * 0.6f * villager.SpeedFactor);
+                SendToSpotServer(villager, villager.FinalSpot, _walkAnimReferenceSpeed * 0.6f * villager.SpeedFactor);
         }
 
         runner.PlayDialogue(
@@ -1571,7 +1573,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         agent.updatePosition = true;
         agent.updateRotation = true;
         agent.angularSpeed = 220f;
-        agent.acceleration = 3.5f;
+        agent.acceleration = Mathf.Max(3.5f, _marchSpeed * 3f);
         agent.autoBraking = true;
         agent.stoppingDistance = 0.4f;
         agent.speed = _marchSpeed * v.SpeedFactor;
@@ -1696,7 +1698,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                 if (character == null) continue;
                 villager = no.gameObject.AddComponent<LampDayVillager>();
                 villager.Init(this, character, isServer: false);
-                villager.SetReferenceWalkSpeed(_marchSpeed);
+                villager.SetReferenceWalkSpeed(_walkAnimReferenceSpeed);
                 AttachTorchTo(villager);
             }
         }

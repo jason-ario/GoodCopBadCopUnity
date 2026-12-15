@@ -39,11 +39,26 @@ public class XRayPlaceholderInternals : MonoBehaviour
             if (anim == null || !anim.isHuman || _built.Contains(anim)) continue;
             _built.Add(anim);
 
-            // Authored internals take priority over placeholders.
-            if (anim.GetComponentInChildren<XRayInternalPart>(true) != null) continue;
+            // Authored internals take priority over placeholders. Parasite parts (internal anomalies
+            // like the subdermal worm) don't count — they sit alongside the skeleton, not instead of it.
+            if (HasAuthoredInternals(anim)) continue;
             Build(anim);
         }
         _animatorBuffer.Clear();
+    }
+
+    private static readonly List<XRayInternalPart> s_partBuffer = new List<XRayInternalPart>();
+
+    private static bool HasAuthoredInternals(Animator anim)
+    {
+        anim.GetComponentsInChildren(true, s_partBuffer);
+        bool found = false;
+        foreach (var part in s_partBuffer)
+        {
+            if (part != null && part.Kind != XRayInternalPart.PartKind.Parasite) { found = true; break; }
+        }
+        s_partBuffer.Clear();
+        return found;
     }
 
     /// <summary>Destroys every placeholder built by this component.</summary>
@@ -228,12 +243,16 @@ public class XRayPlaceholderInternals : MonoBehaviour
 
     private static void EnsureMeshes()
     {
-        if (s_sphere == null) s_sphere = GrabPrimitiveMesh(PrimitiveType.Sphere);
-        if (s_capsule == null) s_capsule = GrabPrimitiveMesh(PrimitiveType.Capsule);
+        if (s_sphere == null) s_sphere = GrabPrimitiveMesh(PrimitiveType.Sphere, "Sphere.fbx");
+        if (s_capsule == null) s_capsule = GrabPrimitiveMesh(PrimitiveType.Capsule, "Capsule.fbx");
     }
 
-    private static Mesh GrabPrimitiveMesh(PrimitiveType type)
+    private static Mesh GrabPrimitiveMesh(PrimitiveType type, string builtinName)
     {
+        // Built-in resource first: no temporary GameObject, so editor previews never touch the open scene.
+        Mesh builtin = Resources.GetBuiltinResource<Mesh>(builtinName);
+        if (builtin != null) return builtin;
+
         var temp = GameObject.CreatePrimitive(type);
         if (temp.TryGetComponent(out Collider c)) c.enabled = false;
         Mesh mesh = temp.GetComponent<MeshFilter>().sharedMesh;
