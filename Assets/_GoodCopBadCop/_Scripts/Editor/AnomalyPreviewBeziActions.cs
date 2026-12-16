@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using UnityEditor;
 using UnityEngine;
 
@@ -141,9 +143,11 @@ namespace GoodCopBadCop.Editor
             return anomaly;
         }
 
+#if GCBC_BEZI
         [BeziAction(
             "Anomaly Preview: list SuspectData assets that can be spawned in the anomaly preview sandbox. Returns JSON { suspects: [{ assetPath, label, displayName, prefabName, anomalyCount, canSpawn }] }.",
             IsReadOnly = true)]
+#endif
         public static string AnomalyPreviewListSuspects()
         {
             var result = new BridgeSuspectList();
@@ -172,17 +176,21 @@ namespace GoodCopBadCop.Editor
             return JsonUtility.ToJson(result);
         }
 
+#if GCBC_BEZI
         [BeziAction(
             "Anomaly Preview: read the sandbox preview state (play mode, spawned target, and every anomaly on it with index, type, category and active flag). Returns JSON.",
             IsReadOnly = true)]
+#endif
         public static string AnomalyPreviewGetState()
         {
             return StateJson(GetBridgeWindow(createIfMissing: false));
         }
 
+#if GCBC_BEZI
         [BeziAction(
             "Anomaly Preview: spawn the suspect for a SuspectData asset path in the AnomalyPreviewSandbox scene. Opens the sandbox and enters Play Mode if needed " +
             "(Unity may prompt to save the current scene). Returns state JSON immediately; poll AnomalyPreviewGetState until hasTarget is true.")]
+#endif
         public static string AnomalyPreviewSpawn(string suspectDataPath)
         {
             if (string.IsNullOrWhiteSpace(suspectDataPath))
@@ -203,9 +211,11 @@ namespace GoodCopBadCop.Editor
             return StateJson(window);
         }
 
+#if GCBC_BEZI
         [BeziAction(
             "Anomaly Preview: activate or deactivate one anomaly on the spawned preview suspect. index and type come from AnomalyPreviewGetState; " +
             "type is checked to guard against a stale index. exclusive=true resets every other anomaly first. Returns updated state JSON.")]
+#endif
         public static string AnomalyPreviewSetAnomaly(int index, string type, bool active, bool exclusive = false)
         {
             AnomalyPreviewWindow window = GetBridgeWindow(createIfMissing: false)
@@ -221,7 +231,9 @@ namespace GoodCopBadCop.Editor
             return StateJson(window);
         }
 
+#if GCBC_BEZI
         [BeziAction("Anomaly Preview: deactivate every anomaly on the spawned preview suspect and restore its baseline. Returns updated state JSON.")]
+#endif
         public static string AnomalyPreviewResetAll()
         {
             AnomalyPreviewWindow window = GetBridgeWindow(createIfMissing: false)
@@ -232,7 +244,9 @@ namespace GoodCopBadCop.Editor
             return StateJson(window);
         }
 
+#if GCBC_BEZI
         [BeziAction("Anomaly Preview: destroy the preview suspect and documents. exitPlayMode=true also stops Play Mode. Returns updated state JSON.")]
+#endif
         public static string AnomalyPreviewClear(bool exitPlayMode = false)
         {
             AnomalyPreviewWindow window = GetBridgeWindow(createIfMissing: false);

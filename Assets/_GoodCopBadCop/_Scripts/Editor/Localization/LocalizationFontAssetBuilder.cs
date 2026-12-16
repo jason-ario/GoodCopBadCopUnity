@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -18,10 +20,12 @@ public static class LocalizationFontAssetBuilder
         "_MainTex", "_TextureWidth", "_TextureHeight", "_GradientScale", "_WeightNormal", "_WeightBold"
     };
 
+#if GCBC_BEZI
     [BeziAction(
         "Create a Dynamic multi-atlas TMP font asset from a .ttf/.otf font file (paths start with Assets/). " +
         "templateFontAssetPath (optional) copies that font asset's material shader and properties, e.g. a '3D Lit' world font. " +
         "Overwrites nothing: fails if outputAssetPath exists. Returns the created asset path.")]
+#endif
     public static string CreateDynamicFontAsset(
         string sourceFontPath,
         string outputAssetPath,

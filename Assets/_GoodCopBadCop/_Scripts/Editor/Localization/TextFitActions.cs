@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -14,11 +16,13 @@ using UnityEngine.UI;
 /// <summary>Bezi actions that drive the Text Fit presets by path and measure pseudolocale fit without opening the window.</summary>
 public static class TextFitActions
 {
+#if GCBC_BEZI
     [BeziAction(
         "Apply a Text Fit category (Label, Header, Body, Grow, Skip, or Current to keep each text's existing preset) to TMP texts in one prefab or loaded scene, using TextFit.Apply. " +
         "assetPath: 'Assets/...prefab' or 'Assets/...unity'. objectPaths: newline-separated hierarchy paths including the prefab root name " +
         "(e.g. 'Tutorial Overlay/Top Tutorial/Screens/Daily Fax Tutorial/Header'). minRatioOverride (>0) replaces the category's min-size ratio. " +
         "growHeightForEnglish raises anchored Header/Body rect heights so English fits at design size. Returns the changed count and paths not found or skipped.")]
+#endif
     public static string ApplyTextFit(string assetPath, string objectPaths, string category, float minRatioOverride = -1f, bool growHeightForEnglish = false)
     {
         // "Current" re-applies the preset each text already matches (Label, Header or Body), e.g. to change only the min ratio.
@@ -69,9 +73,11 @@ public static class TextFitActions
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Add a TextSizeGroup on the closest common parent of the given texts (TextFit.AddSizeGroup). assetPath: 'Assets/...prefab' or a loaded " +
         "'Assets/...unity'. objectPaths: newline-separated hierarchy paths including the prefab root name. Apply presets before grouping.")]
+#endif
     public static string AddTextSizeGroup(string assetPath, string objectPaths)
     {
         var wanted = SplitPaths(objectPaths);
@@ -110,11 +116,13 @@ public static class TextFitActions
         public float scale = 1f, enScale = 1f;
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Measure every TMP text in prefabs under folder (plus loaded scenes) against its pseudo-localized length, using TMP GetPreferredValues. " +
         "Nothing is saved. Returns status counts plus rows whose status is in statuses (comma-separated: OK, SHRINK, SHRINK_HEAVY, SPILL, TRUNCATE, " +
         "ELLIPSIS, CLIP_*, EN_FAIL, LAYOUT, LAYOUT_OVERFLOW, SCROLL, SKIP).",
         IsReadOnly = true)]
+#endif
     public static string MeasurePseudoFit(string folder = "Assets/_GoodCopBadCop", string statuses = "SPILL,TRUNCATE,ELLIPSIS,LAYOUT_OVERFLOW,EN_FAIL")
     {
         if (string.IsNullOrEmpty(folder) || !AssetDatabase.IsValidFolder(folder)) return "Error: '" + folder + "' is not a folder.";

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -48,12 +50,14 @@ public static class CharLimitActions
         public int texts, instances, unkeyed, unknownKey, measured;
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Measure max_chars for localized TMP texts (LocalizedText keys) in prefabs under folder plus loaded scenes. The limit is how many visible " +
         "characters fit the text's box at its readable floor size: max(fontSizeMin, design * readableRatio), never above design. Only texts whose " +
         "pseudo version needs a scale below pseudoScaleBelow, or can't fit at the floor, get a limit. A key used in several places takes the smallest. " +
         "Keys approved in the Fit Review tab (FitReview.json) are skipped; keys reviewed as 'limit' use the reviewed value. " +
         "write=false is a dry run. write=true stores limits in the sheet CSVs; existing max_chars values are kept unless overwrite=true.")]
+#endif
     public static string ComputeCharLimits(string folder = "Assets/_GoodCopBadCop", float readableRatio = DefaultReadableRatio, float pseudoScaleBelow = DefaultPseudoScaleBelow,
                                            bool write = false, bool overwrite = false)
     {

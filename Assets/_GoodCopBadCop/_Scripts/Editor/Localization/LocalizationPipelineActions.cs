@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
@@ -12,6 +14,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class LocalizationPipelineActions
 {
+#if GCBC_BEZI
     [BeziAction(
         "Run the full Localization scan (loaded scenes, prefabs, dialogue data assets, suspect objects, code strings). Reports SourceChanged items, " +
         "new items by binding kind, and deleted sheet rows (keys no scanned source produces any more, only where every recorded source was covered by the scan). " +
@@ -19,6 +22,7 @@ public static class LocalizationPipelineActions
         "Deleted rows are only reported; delete them with DeleteLocalizationKeys. " +
         "applySourceChanged=false adds only the new items and leaves SourceChanged rows untouched (keeps frozen rows out of the next delta).",
         IsReadOnly = false)]
+#endif
     public static string ScanLocalization(bool apply = false, string addNewKinds = "CODE", int listMax = 150, bool applySourceChanged = true)
     {
         var settings = LocalizationSheetIO.LoadOrCreateSettings();
@@ -64,11 +68,13 @@ public static class LocalizationPipelineActions
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Find TMP labels whose text is filled by game code at runtime (loaded scenes + prefabs) and list their placeholder text. " +
         "apply=true deletes sheet rows used only by those labels and clears their LocalizedText key (the component stays for language fonts). " +
         "Overrides live in LocalizationSettings.runtimeTextLabels / staticTextLabels.",
         IsReadOnly = false)]
+#endif
     public static string RemoveRuntimePlaceholders(bool apply = false, int listMax = 200)
     {
         var settings = LocalizationSheetIO.LoadOrCreateSettings();
@@ -101,7 +107,9 @@ public static class LocalizationPipelineActions
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction("Delete rows from the localization sheets by key (and drop their source bindings). Sheets left empty keep only their header row.")]
+#endif
     public static string DeleteLocalizationKeys(string[] keys)
     {
         if (keys == null || keys.Length == 0) return "No keys given.";
@@ -117,9 +125,11 @@ public static class LocalizationPipelineActions
         return "Deleted " + removed + " of " + set.Count + " key(s) from " + sheets.Count + " sheet(s): " + string.Join(", ", sheets);
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Rewrite the English source of existing localization keys at their origin (ScriptableObject field, prefab/scene component field or TMP text, via " +
         "the key's bindings) and update source_en in the sheets. keys and texts are parallel arrays. Not for code.* keys (edit the C# literal instead).")]
+#endif
     public static string SetLocalizationSources(string[] keys, string[] texts)
     {
         if (keys == null || texts == null || keys.Length != texts.Length) return "Error: keys and texts must be parallel arrays of equal length.";
@@ -143,7 +153,9 @@ public static class LocalizationPipelineActions
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction("Set the translator notes column for localization keys. keys and notes are parallel arrays; append=true adds the note after the existing notes with ' | '.")]
+#endif
     public static string SetLocalizationNotes(string[] keys, string[] notes, bool append = true)
     {
         if (keys == null || notes == null || keys.Length != notes.Length) return "Error: keys and notes must be parallel arrays of equal length.";
@@ -167,7 +179,9 @@ public static class LocalizationPipelineActions
         return "Updated notes on " + n + " key(s)." + (missing.Count > 0 ? " Missing: " + string.Join(", ", missing) : "");
     }
 
+#if GCBC_BEZI
     [BeziAction("Find localization sheet rows whose source_en (or key when inKey=true) matches a .NET regex. Optional sheet filter (substring). Read only.", IsReadOnly = true)]
+#endif
     public static string FindLocalizationRows(string pattern, string sheet = "", bool inKey = false, int max = 200)
     {
         var rx = new System.Text.RegularExpressions.Regex(pattern);
@@ -178,7 +192,9 @@ public static class LocalizationPipelineActions
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction("Run the source_en style lint (whitespace, ellipsis/curly quotes, confirmed terminology, US spelling) over the sheets. Optional code filter (whitespace, typography, term, spelling) and sheet substring. Read only.", IsReadOnly = true)]
+#endif
     public static string LintLocalizationSources(string code = "", string sheet = "", int max = 300)
     {
         var table = LocalizationSheetIO.LoadAll();
@@ -188,8 +204,10 @@ public static class LocalizationPipelineActions
         return hits.Count + " warning(s) " + string.Join(", ", byCode) + "\n" + string.Join("\n", hits.Take(max));
     }
 
+#if GCBC_BEZI
     [BeziAction("Rebuild Resources/Localization/strings.txt from the sheets (the window's Build runtime table). preserveRuntimeTranslations=true " +
                 "keeps translations that exist only in the current strings.txt (test translations not in the sheets) for rows whose English is unchanged.")]
+#endif
     public static string BuildLocalizationRuntime(bool preserveRuntimeTranslations = true)
     {
         string abs = LocalizationPaths.Abs(LocalizationPaths.RuntimeStrings);
@@ -200,8 +218,10 @@ public static class LocalizationPipelineActions
         return "Built runtime table: " + table.entries.Count + " entries, languages: " + string.Join(", ", LocalizationSheetIO.StoredLanguages(table)) + ". " + merged;
     }
 
+#if GCBC_BEZI
     [BeziAction("Fill empty translation cells in Resources/Localization/strings.txt from another runtime CSV (absolute path, e.g. a git copy). " +
                 "Matches by key when the English is identical, otherwise by identical English from any row. Never overwrites existing cells.")]
+#endif
     public static string MergeRuntimeTranslations(string fromAbsolutePath)
     {
         if (!System.IO.File.Exists(fromAbsolutePath)) return "Error: file not found: " + fromAbsolutePath;
@@ -243,9 +263,11 @@ public static class LocalizationPipelineActions
                stale + " row(s) whose English changed were left untranslated.";
     }
 
+#if GCBC_BEZI
     [BeziAction("Fill translation cells in the localization sheets from a UTF-8 tab-separated file (absolute path). First line: 'key<TAB><lang codes...>'; " +
                 "then one line per key. A literal \\n in a cell becomes a line break (CRLF when the row's source uses CRLF). Leading/trailing whitespace is copied " +
                 "from source_en. overwrite=false only fills empty cells. Reports placeholder/markup mismatches and max_chars overruns. Run BuildLocalizationRuntime afterwards.")]
+#endif
     public static string ImportLocalizationTranslationsTsv(string tsvAbsolutePath, bool overwrite = false, bool dryRun = false)
     {
         if (!System.IO.File.Exists(tsvAbsolutePath)) return "Error: file not found: " + tsvAbsolutePath;

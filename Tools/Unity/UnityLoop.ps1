@@ -1,9 +1,11 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-  [ValidateSet('Info','Status','Compile','Test','Smoke','Frames')] [string]$Action='Info',
+  [ValidateSet('Info','Status','Compile','Test','Smoke','Frames','Author')] [string]$Action='Info',
   [string]$Project = $(if(Test-Path "$PSScriptRoot/../../ProjectSettings/ProjectVersion.txt"){Join-Path $PSScriptRoot '../..'}else{"$HOME\GoodCopBadCopUnity"}),
   [string]$Filter,
+  [string]$Command,
+  [hashtable]$Parameters=@{},
   [switch]$CompileFirst
 )
 $ErrorActionPreference='Stop'
@@ -25,7 +27,7 @@ function Invoke-PipelineAction([string]$Name,[hashtable]$Parameters=@{}) {
 function Wait-UnityValue($Member,$Op,$Value) {
   $condition=@{member=$Member;op=$Op}
   if($null -ne $Value){$condition.value=$Value}
-  $seconds=if($Member -like "*OrWillChange*"){1}else{25}
+  $seconds=if($Member -like "*OrWillChange*"){8}else{25}
   $r=Invoke-PipelineAction wait_for @{condition=$condition;timeout_s=$seconds}
   if(!$r.met){throw "Condition failed for $Member $($r.state) $($r.error)"}
   if($Op -eq 'changed'){Write-Host "Frames $($r.initialValue) -> $($r.value)"}
@@ -65,6 +67,10 @@ $started=$false
 try {
   if($CompileFirst -or $Action -eq 'Compile'){Invoke-CompileCheck}
   elseif($baseline.groundTruth.compilationFailed){throw 'Resolve compiler errors first.'}
+  if($Action -eq 'Author'){
+    if($Command -cnotmatch '^(AnimGen[A-Za-z]+|SuspectSetup)$'){throw 'Expected an AnimGen command or SuspectSetup.'}
+    Invoke-PipelineAction "gcbc_$Command" $Parameters
+  }
   if($Action -eq 'Test'){
     $tests=Invoke-PipelineAction run_tests @{mode='editor';filter=$Filter;timeout=75}
     $tests.summary | Format-List | Out-Host

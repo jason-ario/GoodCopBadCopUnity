@@ -1,13 +1,17 @@
 using System.Text;
+#if GCBC_BEZI
 using Bezi;
+#endif
 
 /// <summary>Editor-side preview of pseudolocale output and its QC result, without entering Play Mode.</summary>
 public static class PseudoLocalePreview
 {
+#if GCBC_BEZI
     [BeziAction(
         "Preview pseudolocalized text. code: pseudolocale code (pseudo, pseudo-latincyr, pseudo-cjk). " +
         "texts: English source strings separated by '\\n|\\n'. Returns each output plus Verify() issues.",
         IsReadOnly = true)]
+#endif
     public static string Preview(string code, string texts)
     {
         var locale = PseudoLocalizer.Get(code);
@@ -25,7 +29,9 @@ public static class PseudoLocalePreview
         return sb.ToString();
     }
 
+#if GCBC_BEZI
     [BeziAction("Play Mode only. Switches the game language with Loc.SetLanguage (codes: en, ru, zh-Hans, pseudo, ...). Returns the active language.")]
+#endif
     public static string SetLanguage(string code)
     {
         if (!UnityEngine.Application.isPlaying) return "Enter Play Mode first.";
@@ -33,10 +39,12 @@ public static class PseudoLocalePreview
         return Loc.CurrentLanguage;
     }
 
+#if GCBC_BEZI
     [BeziAction(
         "Play Mode only. Reports how many active TMP texts render localized and samples of what they render " +
         "(GetParsedText) with their fonts. pathFilter (optional) limits samples to hierarchy paths containing it.",
         IsReadOnly = true)]
+#endif
     public static string Report(string pathFilter = "", int maxSamples = 25)
     {
         if (!UnityEngine.Application.isPlaying) return "Enter Play Mode first.";

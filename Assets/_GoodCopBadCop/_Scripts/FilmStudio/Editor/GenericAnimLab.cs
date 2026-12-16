@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+#if GCBC_BEZI
 using Bezi;
+#endif
 using Newtonsoft.Json;
 using UnityEditor;
 using UnityEngine;
@@ -32,7 +34,9 @@ namespace GoodCopBadCop.FilmStudio
 
         // ── Rig inspection ────────────────────────────────────────────────────────
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: inspect an actor's base and mutated rigs for generic animation — avatar type, transform/skinned bone counts, humanoid-unmapped (extra) skinned bones, jaw/tail-like bones and blendshapes.", IsReadOnly = true)]
+#endif
         public static string FilmStudioLabInspectRig(string actorId)
         {
             StudioCatalog.ActorEntry entry = StudioCatalogBuilder.LoadOrCreate().FindActor(actorId);
@@ -80,7 +84,9 @@ namespace GoodCopBadCop.FilmStudio
 
         // ── Playback test ─────────────────────────────────────────────────────────
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: spawn an actor 4x in FilmStudio.unity (base/mutated x humanoid avatar kept/stripped) under --GENERIC_LAB, author a Generic test clip per variant (neck stretch, head scale, jaw, arm raise, blendshape), play it via a Timeline and compare Timeline evaluation against direct clip sampling. Leaves the lab posed at previewTime for capture.")]
+#endif
         public static string FilmStudioLabRunGenericTest(string actorId, float previewTime)
         {
             StudioCatalog.ActorEntry entry = StudioCatalogBuilder.LoadOrCreate().FindActor(actorId);
@@ -168,7 +174,9 @@ namespace GoodCopBadCop.FilmStudio
             return sb.ToString();
         }
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: evaluate the --GENERIC_LAB Timeline at a time (edit-mode scrub) for capture.")]
+#endif
         public static string FilmStudioLabPreviewAt(float time)
         {
             GameObject lab = StudioSceneUtility.FindRoot(SceneManager.GetActiveScene(), LabRootName);
@@ -178,7 +186,9 @@ namespace GoodCopBadCop.FilmStudio
             return $"lab at {d.time:0.00}s";
         }
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: evaluate the lab at a time and report, per lab actor, key bone world positions plus every SkinnedMeshRenderer's enabled state and whether its bones live under the bound Animator.", IsReadOnly = true)]
+#endif
         public static string FilmStudioLabProbe(float time)
         {
             GameObject lab = StudioSceneUtility.FindRoot(SceneManager.GetActiveScene(), LabRootName);
@@ -206,7 +216,9 @@ namespace GoodCopBadCop.FilmStudio
             return sb.ToString();
         }
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: evaluate the lab at each time (comma-separated) and render the named lab actor from the front with a temporary camera into one horizontal contact-sheet PNG. Returns the absolute PNG path.", IsReadOnly = true)]
+#endif
         public static string FilmStudioLabRender(string actorName, string timesCsv)
         {
             GameObject lab = StudioSceneUtility.FindRoot(SceneManager.GetActiveScene(), LabRootName);
@@ -252,7 +264,9 @@ namespace GoodCopBadCop.FilmStudio
             }
         }
 
+#if GCBC_BEZI
         [BeziAction("Film Studio lab: delete the --GENERIC_LAB root and the Lab asset folder.")]
+#endif
         public static string FilmStudioLabCleanup()
         {
             GameObject lab = StudioSceneUtility.FindRoot(SceneManager.GetActiveScene(), LabRootName);
