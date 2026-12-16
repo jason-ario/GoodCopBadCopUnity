@@ -118,6 +118,15 @@ public static class CheatConsoleActions
 
         cheats.Add(("Fake Teammate — Remove All (Shift+P)", () => FakeTeammateTester.DespawnAll()));
 
+        cheats.Add(("Cockroach Swarm — Spawn 250 Behind Me", () =>
+            GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.Instance?.SpawnBehindLocalPlayer(250)));
+
+        cheats.Add(("Cockroach Swarm — Spawn 1000 Behind Me", () =>
+            GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.Instance?.SpawnBehindLocalPlayer(1000, 18f, 7f)));
+
+        cheats.Add(("Cockroach Swarm — Clear All", () =>
+            GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.Instance?.ClearSwarm()));
+
 
 
         // Localization: LQA testers switch language without a menu. Equivalent of a "language <code>" command.

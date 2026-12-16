@@ -130,6 +130,9 @@ public class MeleeWeaponHitbox : NetworkBehaviour
 
         HitKind kind = ResolveLocalHit(attackOrigin, out NetworkBehaviour target, out Vector3 hitPoint);
 
+        // Cockroach swarm: the swing squashes roaches under the weapon down to the ground.
+        GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.ReportMeleeSwing(attackOrigin, hitRadius);
+
         // Immediate local feedback — no round trip, so the swing reads as connecting the instant it
         // does on this player's screen. Spawned at the authored effect point (typically the
         // weapon's head/tip) rather than the struck surface's closest point, so the effect always

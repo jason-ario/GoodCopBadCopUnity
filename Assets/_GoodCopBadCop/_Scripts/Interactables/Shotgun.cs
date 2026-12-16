@@ -181,6 +181,10 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
             SpawnPelletTrails(pelletEndPoints);
 
+            // Cockroach swarm: each pellet kills roaches along its path and at its impact point.
+            foreach (Vector3 pelletEnd in pelletEndPoints)
+                GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.ReportBulletSegment(cam.transform.position, pelletEnd);
+
             // Cosmetic prop reactions (wobble / shatter) play instantly for the shooter; the server
             // relays them to everyone else.
             foreach (Vector3 point in propPoints)

@@ -188,6 +188,9 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
         // already left — the shot looked like a hit locally and did nothing. See FireServerRpc.
         FireHit hit = ResolveShot(cam.transform.position, cam.transform.forward);
 
+        // Cockroach swarm: client-resolved like the shot itself; the swarm replicates its own kills.
+        GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.ReportBulletRay(cam.transform.position, cam.transform.forward, _bulletRange);
+
         // Cosmetic prop reaction plays instantly for the shooter; the server relays it to others.
         if (hit.Kind == ShotKind.Prop)
             HittableProp.TryHitAt(hit.Point, cam.transform.forward);

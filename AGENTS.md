@@ -39,3 +39,11 @@ For AI-assisted project coding tasks:
 - Check the Unity console for new errors or warnings after meaningful Unity edits.
 - For visual, scene, prefab, or UI changes, use screenshots/play checks when practical.
 - If verification cannot be run, say exactly what was not run and why.
+
+## Codex iteration in an open Unity Editor
+
+- Prefer PowerShell 7.3+ and `./Tools/Unity/UnityLoop.ps1 Status` from the repo root. This helper uses the project's local Unity Pipeline 0.8 API. Use it when CLI discovery misses the Editor. Keep the Editor open. Leave other users' Bezi and MCP workflows alone.
+- Batch related C# edits, then run one `./Tools/Unity/UnityLoop.ps1 Test -Filter FarmDogBrainTests -CompileFirst`, substituting the relevant fixture from `Assets/_GoodCopBadCop/_Scripts/Editor/Tests`. If no fixture applies, run `./Tools/Unity/UnityLoop.ps1 Compile`. Skip -CompileFirst when Unity already compiled the change successfully. Avoid forcing recompilation for tuning data.
+- For a requested runtime check use `./Tools/Unity/UnityLoop.ps1 Smoke` from Edit Mode. It plays the current scene, verifies frames advance, stops and checks new console output. This cannot verify a specific gameplay feature. Check the requested behavior separately. Use `./Tools/Unity/UnityLoop.ps1 Frames` during an existing game without stopping it. Preserve user sessions.
+- For manual gameplay iteration, Good Cop Bad Cop > Quick Play supports an offline spawn marker. Respect existing settings. Inspect live values before changing code and persist only intended tuning changes.
+- Report timing, test counts, errors and any missing verification. Separate baseline errors from new ones. Never clear the console. If disconnected, check Window > Pipeline > Start Server. Do not launch a second Editor on this checkout.

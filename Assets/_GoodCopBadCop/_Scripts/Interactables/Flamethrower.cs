@@ -381,6 +381,9 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
         // burn progress and ignition aren't multiplied by the collider count.
         HashSet<ulong> reported = new();
 
+        // Cockroach swarm: the stream burns roaches along it and where it splashes onto the ground.
+        GoodCopBadCop.CockroachSwarm.CockroachSwarmManager.ReportFlame(origin, direction, effectiveRange, _flameWidth);
+
         RaycastHit[] hits = Physics.SphereCastAll(origin, _flameWidth, direction, effectiveRange, ~0, QueryTriggerInteraction.Collide);
         foreach (RaycastHit hit in hits)
         {
