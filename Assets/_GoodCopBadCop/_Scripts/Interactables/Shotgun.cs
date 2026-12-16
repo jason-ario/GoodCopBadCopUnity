@@ -280,6 +280,16 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
                 // silently swallowed by MutantEnemy's own dormancy guard, never reaching
                 // PlayerHealth at all.
                 // CanBeDamagedByPlayers = IsActive, plus dormant lineup mutants attacking the booth window.
+                var monster = hit.collider.GetComponentInParent<GoodCopBadCop.Enemies.WaterMonster>();
+                if (monster != null && monster.IsSpawned)
+                {
+                    pelletEndPoints[i] = hit.point;
+                    if (!mutantHits.TryGetValue(monster.NetworkObject, out var contacts))
+                        mutantHits[monster.NetworkObject] = contacts = new List<Vector3>();
+                    contacts.Add(hit.point);
+                    break;
+                }
+
                 MutantEnemy enemy = hit.collider.GetComponentInParent<MutantEnemy>();
                 if (enemy != null && enemy.CanBeDamagedByPlayers)
                 {
@@ -586,6 +596,16 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
                 if (!mutantRefs[i].TryGet(out NetworkObject targetObj) || targetObj == null) continue;
 
+                if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WaterMonster monster))
+                {
+                    int validContacts = 0;
+                    int end = sliceStart + Mathf.Clamp(reportedPellets, 0, _pelletCount);
+                    for (int p = sliceStart; mutantPelletPoints != null && p < end && p < mutantPelletPoints.Length; p++)
+                        if (CombatHitUtility.DistanceToTarget(targetObj, mutantPelletPoints[p]) <= MaxReportedHitDistance)
+                            validContacts++;
+                    monster.TakeDamage(_mutantPelletDamage * validContacts);
+                    continue;
+                }
                 MutantEnemy enemy = targetObj.GetComponent<MutantEnemy>() ?? targetObj.GetComponentInChildren<MutantEnemy>();
                 if (enemy == null) continue;
 
