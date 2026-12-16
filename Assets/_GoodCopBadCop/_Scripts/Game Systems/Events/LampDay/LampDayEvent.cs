@@ -64,6 +64,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private SplineContainer _path;
     [Tooltip("Bonfire centre. Villagers face it once in position; also the centre of the fallback ring.")]
     [SerializeField] private Transform _bonfire;
+    [Tooltip("Local scenery for Day 5. Keep the path, bonfire and standing markers outside this root.")]
+    [SerializeField] private GameObject _ceremonyDecor;
     [Tooltip("Final standing positions, one per villager (assigned in spawn order). Extra villagers fall back to a ring around the bonfire.")]
     [SerializeField] private Transform[] _standingPositions;
     [SerializeField] private float _fallbackRingRadius = 6f;
@@ -313,6 +315,14 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
 
     private void Update()
     {
+        // Each peer follows the replicated shift day, including late joins and checkpoint restores.
+        if (_ceremonyDecor != null)
+        {
+            bool show = ShiftManager.Instance != null && ShiftManager.Instance.CurrentDay == 5;
+            if (_ceremonyDecor.activeSelf != show)
+                _ceremonyDecor.SetActive(show);
+        }
+
         if (_villagerSetupDirty)
             ResolveVillagersLocal();
 
