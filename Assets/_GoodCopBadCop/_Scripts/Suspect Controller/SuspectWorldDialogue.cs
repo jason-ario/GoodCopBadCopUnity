@@ -41,6 +41,12 @@ public class SuspectWorldDialogue : MonoBehaviour
     }
 
     [System.Serializable]
+    public class FollowUp
+    {
+        public DialogueOption[] options;
+    }
+
+    [System.Serializable]
     public class DaySet
     {
         [Tooltip("Which ShiftManager.CurrentDay this set applies to. Use the highest matching day if the " +
@@ -55,6 +61,9 @@ public class SuspectWorldDialogue : MonoBehaviour
         public string greetingCameraTrigger;
 
         public DialogueOption[] options;
+
+        [Tooltip("Optional rounds after the first answer. The last round remains available until Back.")]
+        public FollowUp[] followUps;
     }
 
     [Header("Source")]
@@ -120,6 +129,7 @@ public class SuspectWorldDialogue : MonoBehaviour
     }
 
     private DialogueOption[] _options;
+    private FollowUp[] _followUps;
     private string _greetingLineForCurrentConversation;
     private string _greetingCameraKeyForCurrentConversation;
     private bool _inConversation;
@@ -284,12 +294,14 @@ public class SuspectWorldDialogue : MonoBehaviour
 
     private void ResolveOptionsForConversation()
     {
+        _followUps = null;
         int currentDay = ShiftManager.Instance != null ? ShiftManager.Instance.CurrentDay : 1;
         DaySet set = GetSetForDay(currentDay);
 
         if (set != null && set.options != null && set.options.Length > 0)
         {
             _options = set.options;
+            _followUps = set.followUps;
             _greetingLineForCurrentConversation = set.greetingLine;
             _greetingCameraKeyForCurrentConversation = set.greetingCameraTrigger;
             return;
@@ -506,6 +518,11 @@ public class SuspectWorldDialogue : MonoBehaviour
             yield break;
         }
 
+        // Keep the vote menu local to this server session. The host can join mid-conversation
+        // and resolve the opening options again as part of the local interaction pre-check.
+        var options = _options;
+        var rounds = _followUps;
+        int nextRound = 0;
         if (!string.IsNullOrEmpty(_greetingLineForCurrentConversation))
             yield return StartCoroutine(ServerSayLineAndWaitForAdvance(_greetingLineForCurrentConversation, _greetingCameraKeyForCurrentConversation));
 
@@ -513,12 +530,12 @@ public class SuspectWorldDialogue : MonoBehaviour
         {
             int chosenIndex = 0;
             bool resolved = false;
-            speaking.ServerBeginWorldChoiceVote(BuildOptionTexts(), idx => { chosenIndex = idx; resolved = true; });
+            speaking.ServerBeginWorldChoiceVote(BuildOptionTexts(options), idx => { chosenIndex = idx; resolved = true; });
             yield return new WaitUntil(() => resolved);
 
             if (!speaking.HasWorldParticipants) break;
 
-            DialogueOption chosen = _options[Mathf.Clamp(chosenIndex, 0, _options.Length - 1)];
+            DialogueOption chosen = options[Mathf.Clamp(chosenIndex, 0, options.Length - 1)];
 
             // Flush the FinalizeWorldChoiceClientRpc (which shows the choice echo) before firing
             // the NPC response's own SayWorldDialogueClientRpc — mirrors
@@ -530,6 +547,12 @@ public class SuspectWorldDialogue : MonoBehaviour
                 animator.SetTrigger(chosen.animationTrigger);
 
             yield return StartCoroutine(ServerSayLineAndWaitForAdvance(chosen.npcResponse, chosen.cameraTrigger));
+
+            if (rounds != null && nextRound < rounds.Length)
+            {
+                var next = rounds[nextRound++]?.options;
+                if (next != null && next.Length > 0) options = next;
+            }
         }
 
         _serverConversationRunning = false;
@@ -544,11 +567,11 @@ public class SuspectWorldDialogue : MonoBehaviour
         yield return new WaitUntil(() => advanced);
     }
 
-    private string[] BuildOptionTexts()
+    private static string[] BuildOptionTexts(DialogueOption[] options)
     {
-        string[] texts = new string[_options.Length];
-        for (int i = 0; i < _options.Length; i++)
-            texts[i] = _options[i].playerLine;
+        string[] texts = new string[options.Length];
+        for (int i = 0; i < options.Length; i++)
+            texts[i] = options[i].playerLine;
         return texts;
     }
 
