@@ -5,12 +5,46 @@ namespace GoodCopBadCop.Broadcast
     public sealed class RadioStudio : MonoBehaviour
     {
         public Transform Seat, Switch;
+        public RadioGate Gate;
+        public PickableItemData GateKey;
+        public Material[] YardOriginals, YardSketch;
+        private Renderer[] _yard;
+        private void Start()
+        {
+            // Only replace the compound's renderers. Imported materials are shared with other locations.
+            var yard = GameObject.Find("---ENV_Radio Station");
+            if (yard == null || YardOriginals == null) return;
+            _yard = yard.GetComponentsInChildren<MeshRenderer>(true);
+            SetYardMaterials(YardOriginals, YardSketch);
+        }
+
+        private void SetYardMaterials(Material[] from, Material[] to)
+        {
+            if (_yard == null) return;
+            foreach (var renderer in _yard)
+            {
+                if (renderer == null) continue;
+                var materials = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    int index = System.Array.IndexOf(from, materials[i]);
+                    if (index < 0) continue;
+                    materials[i] = to[index];
+                    changed = true;
+                }
+                if (changed) renderer.sharedMaterials = materials;
+            }
+        }
+        private PostBox _mailbox;
+        public PostBox Mailbox => _mailbox != null ? _mailbox : _mailbox = FindAnyObjectByType<PostBox>();
+        private bool _initialized;
         private Transform _entrance;
         public GameObject LiveSign;
         public MutantEnemy OperatorPrefab;
         private NewsReceiver _monitor;
         private Transform _marked;
-        private AnswerPhoneThreat _objective;
+        private ISystemicThreat _objective;
         private RadioState _state;
         private float _nextCheck;
 
@@ -24,6 +58,8 @@ namespace GoodCopBadCop.Broadcast
         {
             if (_monitor == null) _monitor = NewsReceiver.Create(Seat, 13);
             LiveSign.SetActive(state.Audible);
+            Gate.Apply(state.GateOpen, _initialized);
+            _initialized = true;
             if (_state.Phase != state.Phase)
             {
                 ClearObjective();
@@ -31,6 +67,18 @@ namespace GoodCopBadCop.Broadcast
                 {
                     _marked = Telephone.Instance.transform;
                     _objective = new AnswerPhoneThreat();
+                }
+                else if (state.Phase == RadioPhase.CollectKey)
+                {
+                    _marked = Mailbox != null ? Mailbox.transform : null;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Collect the station key"),
+                        Loc.N("HQ left the radio station key in the postbox."));
+                }
+                else if (state.Phase == RadioPhase.UnlockGate)
+                {
+                    _marked = Gate.transform;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Unlock the radio station gate"),
+                        Loc.N("Use the key at the gate beneath the radio tower."));
                 }
                 else if (state.Phase == RadioPhase.Search)
                 {
@@ -42,13 +90,14 @@ namespace GoodCopBadCop.Broadcast
                         _entrance.localPosition = new Vector3(-.42f, 0f, 12.7f);
                     }
                     _marked = _entrance;
-                    _objective = new AnswerPhoneThreat(Loc.N("Investigate the radio station"),
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Investigate the radio station"),
                         Loc.N("Check on the operator in the studio under the radio tower."));
                 }
                 if (_objective != null)
                 {
                     TaskRegistry.Instance.AddThreat(_objective);
-                    TutorialMarkerManager.Instance?.Mark(_marked, _marked == _entrance ? 2 : .5f);
+                    if (_marked != null)
+                        TutorialMarkerManager.Instance?.Mark(_marked, _marked == _entrance ? 2 : .5f);
                 }
             }
             _state = state;
@@ -67,7 +116,7 @@ namespace GoodCopBadCop.Broadcast
                 TutorialMarkerManager.Instance?.Unmark(_marked);
                 _marked = null;
             }
-            if (_state.Phase == RadioPhase.Search && shift.IsServer && Time.time >= _nextCheck)
+            if (_state.Visiting && shift.IsServer && Time.time >= _nextCheck)
             {
                 _nextCheck = Time.time + .2f;
                 shift.CheckStudioVisit();
@@ -82,6 +131,10 @@ namespace GoodCopBadCop.Broadcast
             _objective = null;
         }
 
-        private void OnDestroy() => ClearObjective();
+        private void OnDestroy()
+        {
+            SetYardMaterials(YardSketch, YardOriginals);
+            ClearObjective();
+        }
     }
 }

@@ -1,5 +1,7 @@
 using GoodCopBadCop.Booth;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace GoodCopBadCop.Tests.Editor
 {
@@ -7,10 +9,58 @@ namespace GoodCopBadCop.Tests.Editor
     {
         private const SuspectStimulus Scan = SuspectStimulus.TemperatureTaken;
 
+        private static BoothPressure Visit(EBoothTemperament temperament, bool fearful = false)
+        {
+            return new BoothPressure(new BoothVoice { temperament = temperament }, fearful);
+        }
+
+        [Test]
+        public void Roster_HasAuthoredVoicesAndStartsCalm()
+        {
+            var ids = AssetDatabase.FindAssets("t:SuspectData", new[] { "Assets/_GoodCopBadCop/_Data/Suspects" });
+            Assert.IsNotEmpty(ids);
+            foreach (string id in ids)
+            {
+                var data = AssetDatabase.LoadAssetAtPath<SuspectData>(AssetDatabase.GUIDToAssetPath(id));
+                var visit = new BoothPressure(data.boothVoice, false);
+                Assert.AreEqual(EBoothMood.Comfortable, visit.Mood, data.name);
+                Assert.IsFalse(visit.ClueDue(60), data.name);
+                Assert.IsNotEmpty(visit.Voice.temperature, data.name);
+                Assert.IsNotEmpty(visit.Voice.repeat, data.name);
+                Assert.IsNotEmpty(visit.Voice.distress, data.name);
+                Assert.IsNotEmpty(visit.Voice.recovery, data.name);
+                var prefab = data.CharacterPrefab;
+                if (data.name == "Suspect_Ocho_BoothEncounter")
+                    prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_GoodCopBadCop/_Prefabs/Characters/NPCs/Suspect_Ocho.prefab")
+                        .GetComponent<SuspectCharacter>();
+                Assert.IsNotNull(prefab, data.name);
+                Assert.AreEqual(data, prefab.Data, data.name);
+                Assert.IsNotNull(prefab.GetComponent<SuspectReactionController>(), data.name);
+            }
+        }
+
+        [Test]
+        public void SameScans_DifferentPressureAndLines([Values] EBoothTemperament temperament)
+        {
+            var voice = new BoothVoice { temperament = temperament, temperature = "First", repeat = "Again", distress = "Stop" };
+            var visit = new BoothPressure(voice, false);
+            visit.Record(Scan, 0);
+            Assert.AreEqual("First", visit.Line(Scan));
+            visit.Record(Scan, 2);
+            Assert.AreEqual("Again", visit.Line(Scan));
+            Assert.AreNotEqual("Again", visit.Line(SuspectStimulus.RadiationScanned));
+            visit.Record(Scan, 4);
+            bool distressed = temperament == EBoothTemperament.Nervous || temperament == EBoothTemperament.Defiant;
+            Assert.AreEqual(distressed ? "Stop" : "Again", visit.Line(Scan));
+            visit.Advance(60);
+            Assert.AreEqual(EBoothMood.Comfortable, visit.Mood);
+            Assert.IsFalse(visit.ClueDue(60));
+        }
+
         [Test]
         public void Ksenia_RepeatsThenRecovers()
         {
-            var visit = new BoothPressure(true, false);
+            var visit = Visit(EBoothTemperament.Nervous);
             visit.Record(Scan, 1);
             Assert.AreEqual(0, visit.Pressure);
             visit.Record(Scan, 2);
@@ -31,7 +81,7 @@ namespace GoodCopBadCop.Tests.Editor
         [Test]
         public void Guram_SharesRepeatHistoryAcrossOfficers()
         {
-            var visit = new BoothPressure(false, false);
+            var visit = Visit(EBoothTemperament.Impatient);
             visit.Record(Scan, 1, 3);
             visit.Record(SuspectStimulus.HeartRateScanned, 2, 4);
             Assert.AreEqual(0, visit.Pressure);
@@ -47,7 +97,7 @@ namespace GoodCopBadCop.Tests.Editor
         [Test]
         public void Beam_GraceCapAndBreakAreShared()
         {
-            var visit = new BoothPressure(true, false);
+            var visit = Visit(EBoothTemperament.Nervous);
             for (int i = 0; i <= 3; i++) visit.Beam(i);
             Assert.AreEqual(0, visit.Pressure);
             visit.Beam(4);
@@ -59,11 +109,10 @@ namespace GoodCopBadCop.Tests.Editor
             Assert.AreEqual(20, visit.Pressure);
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
-        public void Fearful_RequiresInspectionAndQuiet(bool ksenia)
+        [Test]
+        public void Fearful_RequiresInspectionAndQuiet([Values] EBoothTemperament temperament)
         {
-            var visit = new BoothPressure(ksenia, true);
+            var visit = Visit(temperament, true);
             Assert.IsFalse(visit.ClueDue(10));
             visit.Record(Scan, 11);
             visit.Interrupt(15);
@@ -82,7 +131,7 @@ namespace GoodCopBadCop.Tests.Editor
         [Test]
         public void PressureAndSpeechStayWithinVisit()
         {
-            var visit = new BoothPressure(false, false);
+            var visit = Visit(EBoothTemperament.Impatient);
             visit.Record(SuspectStimulus.TakingTooLong, 75);
             Assert.AreEqual(15, visit.Pressure);
             for (int i = 0; i < 10; i++) visit.Record(Scan, 76 + i);
@@ -90,7 +139,7 @@ namespace GoodCopBadCop.Tests.Editor
             string line = visit.Line(Scan);
             visit.MarkSaid(line);
             Assert.IsTrue(visit.HasSaid(line));
-            var next = new BoothPressure(false, false);
+            var next = Visit(EBoothTemperament.Impatient);
             Assert.IsFalse(next.HasSaid(line));
             Assert.AreEqual(0, next.Pressure);
         }

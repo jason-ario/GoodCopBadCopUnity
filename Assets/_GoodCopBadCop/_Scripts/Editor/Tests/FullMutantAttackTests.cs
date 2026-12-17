@@ -156,11 +156,11 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.Less(attack.ArcStep(Vector3.forward * 3f).x, attack.ArcStep(Vector3.forward * 9f).x);
             Assert.AreEqual(Vector3.forward, attack.ArcStep(Vector3.forward));
             Assert.IsFalse(attack.Contains(Vector3.forward, Vector3.forward));
-            Assert.Less(attack.MouthPosition(attack.ContactTime).x, 0f);
-            Assert.Greater(attack.MouthPosition(attack.SweepEnd).x, 0f);
+            Assert.Less(attack.SweepPosition(attack.ContactTime).x, 0f);
+            Assert.Greater(attack.SweepPosition(attack.SweepEnd).x, 0f);
             for (int f = 18; f <= 32; f++)
             {
-                var mouth = Vector3.ProjectOnPlane(attack.MouthPosition(f / 30f), Vector3.up);
+                var mouth = Vector3.ProjectOnPlane(attack.SweepPosition(f / 30f), Vector3.up);
                 Assert.Greater(mouth.magnitude * 3.0153f - attack.HalfWidth, 0.8f);
             }
         }
@@ -190,7 +190,7 @@ namespace GoodCopBadCop.Editor.Tests
                     clip.SampleAnimation(root, t);
                     mouth.BakeMesh(mesh);
                     var actual = mouth.transform.TransformPoint(mesh.bounds.center);
-                    Assert.Less(Vector3.Distance(actual, attack.MouthPosition(t)), 0.02f, $"Frame {f}");
+                    Assert.Less(Vector3.Distance(actual, attack.SweepPosition(t)), 0.02f, $"Frame {f}");
                 }
             }
             finally
@@ -200,6 +200,92 @@ namespace GoodCopBadCop.Editor.Tests
             }
         }
 
+        [Test]
+        public void AxeChop_ServerPathMatchesDescendingBlade()
+        {
+            var attack = new FullMutantAttack(FullMutantStyle.AxeChop);
+            Assert.Less(attack.LockTime, attack.ContactTime);
+            Assert.Less(attack.SweepEnd, attack.Duration);
+            Assert.IsFalse(attack.Contains(Vector3.forward, Vector3.forward));
+            Assert.AreEqual(1f, attack.TravelFraction(attack.ContactTime));
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(
+                "Assets/_GoodCopBadCop/_Models/mutated temur/Temur Chop.anim");
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var root = new GameObject("Rig", typeof(Animator));
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+                var axe = new GameObject("Wood Axe").transform;
+                axe.SetParent(root.transform, false);
+                float height = float.PositiveInfinity;
+                for (int f = 18; f <= 22; f++)
+                {
+                    float t = f / 30f;
+                    clip.SampleAnimation(root, t);
+                    var edge = axe.TransformPoint(new Vector3(0f, 0.449f, 0.173f));
+                    Assert.Less(Vector3.Distance(edge, attack.SweepPosition(t)), 0.01f, $"Frame {f}");
+                    Assert.Less(edge.y, height);
+                    height = edge.y;
+                }
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [TestCase(1.4f)]
+        [TestCase(2.5f)]
+        public void Backhand_PassesOnLeftAndHitsBehind(float distance)
+        {
+            var attack = new FullMutantAttack(FullMutantStyle.Backhand);
+            var target = Vector3.forward * distance;
+            var facing = Quaternion.LookRotation(attack.PassHeading(target));
+            var end = facing * Vector3.forward * attack.RushDistance(distance);
+            Assert.Less(end.x, 0f);
+            Assert.Zero(attack.TravelFraction(attack.LockTime));
+            Assert.AreEqual(1f, attack.TravelFraction(attack.ContactTime));
+            Assert.IsFalse(attack.Contains(target, Vector3.forward));
+            var knuckles = attack.SweepPosition(20f / 30f) * 0.2213f;
+            Assert.Less(knuckles.z, 0f);
+            var hit = end + facing * Vector3.ProjectOnPlane(knuckles, Vector3.up);
+            Assert.Less(Vector3.Distance(hit, target), attack.HalfWidth);
+            Assert.Greater(Vector3.Distance(hit, target + Vector3.forward), attack.HalfWidth + 0.4f);
+        }
+
+        [Test]
+        public void Backhand_ServerPathMatchesMutantKnuckles()
+        {
+            var attack = new FullMutantAttack(FullMutantStyle.Backhand);
+            const string dir = "Assets/_GoodCopBadCop/_Models/Murat Mutated/";
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(dir + "Murat Backhand.anim");
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var root = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(dir + "Untitled.fbx"), scene);
+                root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                root.transform.localScale = Vector3.one;
+                var animator = root.GetComponent<Animator>();
+                animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(
+                    "Assets/_GoodCopBadCop/_Animators/Mutant Versions/Murat Mutant.overrideController");
+                animator.applyRootMotion = false;
+                animator.Rebind();
+                var hand = animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+                for (int f = 19; f <= 21; f++)
+                {
+                    float t = f / 30f;
+                    clip.SampleAnimation(root, t);
+                    Assert.Less(Vector3.Distance(hand.position, attack.SweepPosition(t)), 0.01f);
+                }
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [TestCase("Murat", FullMutantStyle.Backhand, "Murat Chase", "Murat Backhand")]
+        [TestCase("Temuri", FullMutantStyle.AxeChop, "Temur Chase", "Temur Chop")]
         [TestCase("Nini", FullMutantStyle.HeadSweep, "Nini Arc", "Nini Head Sweep")]
         [TestCase("Lasha", FullMutantStyle.Ram, "Lasha Corner", "Lasha Ram")]
         [TestCase("Guram", FullMutantStyle.Barrier, "Guram Shuffle", "Guram Barrier")]
@@ -220,11 +306,22 @@ namespace GoodCopBadCop.Editor.Tests
             var animator = mutant.GetComponentInChildren<Animator>(true);
             var controller = (AnimatorOverrideController)animator.runtimeAnimatorController;
             Assert.IsTrue(animator.avatar.isHuman);
-            var run = controller.animationClips.Single(clip => clip.name == chase);
+            // Temur keeps the two-handed grip in both walk and run slots.
+            var run = controller.animationClips.Distinct().Single(clip => clip.name == chase);
             var strike = controller.animationClips.Single(clip => clip.name == attack);
             Assert.IsTrue(run.humanMotion && run.isLooping);
             Assert.IsTrue(strike.humanMotion && !strike.isLooping);
             Assert.AreEqual(new FullMutantAttack(style).Duration, strike.length, 0.001f);
+            if (style == FullMutantStyle.AxeChop)
+            {
+                var draw = data.drawAttackController;
+                Assert.AreSame(controller.runtimeAnimatorController, draw.runtimeAnimatorController);
+                var clip = draw.animationClips.Single(c => c.name == "Temur Draw");
+                Assert.GreaterOrEqual(clip.length, FullMutantAttack.DrawDuration);
+                Assert.IsTrue(clip.humanMotion && !clip.isLooping);
+                Assert.IsNotNull(animator.transform.Find("Wood Axe").GetComponent<MeshFilter>().sharedMesh);
+                Assert.IsTrue(controller.animationClips.Any(c => c.name == "Temur Ready"));
+            }
             if (style == FullMutantStyle.Barrier)
             {
                 var advance = data.forwardAttackController;

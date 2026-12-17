@@ -146,7 +146,7 @@ public class Flashlight : PickableObject
         _beamLastOnTargetTime = Time.time;
         if (hitSuspect == _beamTarget)
         {
-            if (Time.time >= _nextBeamSample && SuspectReactionController.UsesPrototype(hitSuspect))
+            if (Time.time >= _nextBeamSample && hitSuspect.Data != null)
             {
                 _nextBeamSample = Time.time + 0.5f;
                 if (hitSuspect.TryGetComponent<SuspectReactionController>(out var reactions) && reactions.IsSpawned)

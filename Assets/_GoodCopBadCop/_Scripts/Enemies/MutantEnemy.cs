@@ -1083,10 +1083,11 @@ public class MutantEnemy : NetworkBehaviour
     public void SetAnimator(Animator a, SuspectData suspect = null)
     {
         animator = a;
+        _drawController = suspect == null ? null : suspect.drawAttackController;
         _alternateController = suspect == null ? null :
             suspect.fullMutantStyle == FullMutantStyle.Barrier
                 ? suspect.forwardAttackController : suspect.delayedAttackController;
-        if (a != null && a.runtimeAnimatorController != _alternateController)
+        if (a != null && a.runtimeAnimatorController != _alternateController && a.runtimeAnimatorController != _drawController)
             _primaryController = a.runtimeAnimatorController;
         // The mutant mesh may have been inactive when the initial network state arrived.
         if (!IsSpawned) return;
@@ -1183,6 +1184,13 @@ public class MutantEnemy : NetworkBehaviour
             {
                 // ── Chase ──────────────────────────────────────────────────────
 
+                if (_signature.Chops && _attackCue.Value.Style != FullMutantStyle.AxeChop && _knockbackCoroutine == null)
+                {
+                    BeginSignatureAttack(drawing: true);
+                    yield return null;
+                    continue;
+                }
+
                 // Re-check for a blocking fence every tick while chasing — in every mode, not just
                 // breach charge — so any mutant (ambient, aggroed, or breach) smashes through a
                 // fence standing between it and the player. Checks both the straight line to the
@@ -1233,17 +1241,17 @@ public class MutantEnemy : NetworkBehaviour
                 if (parkingAttendant)
                     _signature = FullMutantAttack.ChooseBarrier(destination - transform.position,
                         transform.forward, !_preferSideBlock && _alternateController != null);
-                if ((_signature.Deals || parkingAttendant || _signature.Sweeps) && HasClearMeleePath(_currentTarget))
+                if ((_signature.Deals || parkingAttendant || _signature.Arcs) && HasClearMeleePath(_currentTarget))
                 {
                     Vector3 offset = destination - transform.position;
-                    Vector3 step = _signature.Sweeps ? _signature.ArcStep(offset) : _signature.ShuffleStep(offset, _shuffleLeft);
+                    Vector3 step = _signature.Arcs ? _signature.ArcStep(offset) : _signature.ShuffleStep(offset, _shuffleLeft);
                     if (step != Vector3.ProjectOnPlane(offset, Vector3.up) &&
                         !_agent.Raycast(transform.position + step, out _) &&
                         !IsLineBlockedByGeometry(transform.position + Vector3.up,
                             transform.position + step + Vector3.up, _currentTarget))
                     {
                         destination = transform.position + step;
-                        if (!_signature.Sweeps) _shuffleLeft = !_shuffleLeft;
+                        if (!_signature.Arcs) _shuffleLeft = !_shuffleLeft;
                     }
                 }
                 if (_signature.Rams)
@@ -2912,8 +2920,9 @@ public class MutantEnemy : NetworkBehaviour
         public double Start;
         public FullMutantStyle Style;
         public bool Delayed;
+        public bool Drawing;
         public bool Equals(AttackCue other) =>
-            Start.Equals(other.Start) && Style == other.Style && Delayed == other.Delayed;
+            Start.Equals(other.Start) && Style == other.Style && Delayed == other.Delayed && Drawing == other.Drawing;
     }
 
     private readonly NetworkVariable<AttackCue> _attackCue =
@@ -2923,6 +2932,7 @@ public class MutantEnemy : NetworkBehaviour
     private bool _preferSideBlock;
     private RuntimeAnimatorController _primaryController;
     private AnimatorOverrideController _alternateController;
+    private AnimatorOverrideController _drawController;
     private bool _headingLocked;
     private bool _contactResolved;
     private Vector3 _rushHeading;
@@ -2932,7 +2942,7 @@ public class MutantEnemy : NetworkBehaviour
     private float _straightRun;
     private float _lastRunSample;
     private bool _ramStopped;
-    private float _lastMouthSample;
+    private float _lastSweepSample;
 
     internal bool HasClearMeleePath(Transform target)
     {
@@ -2942,7 +2952,16 @@ public class MutantEnemy : NetworkBehaviour
     private void OnSignatureChanged(AttackCue previous, AttackCue current)
     {
         if (animator == null) return;
-        if (_alternateController != null && _primaryController != null)
+        if (_drawController != null && _primaryController != null)
+        {
+            bool armed = current.Style == FullMutantStyle.AxeChop && !current.Drawing;
+            var selected = armed ? _primaryController : _drawController;
+            if (animator.runtimeAnimatorController != selected)
+                animator.runtimeAnimatorController = selected;
+            if (previous.Drawing && armed && animator.isActiveAndEnabled && !_isDead)
+                animator.Play("Idle", 0, 0f);
+        }
+        else if (_alternateController != null && _primaryController != null)
         {
             bool alternate = current.Delayed || current.Style == FullMutantStyle.Advance;
             RuntimeAnimatorController selected = alternate ? _alternateController : _primaryController;
@@ -2952,7 +2971,7 @@ public class MutantEnemy : NetworkBehaviour
         if (current.Start < 0d || !animator.isActiveAndEnabled) return;
 
         float elapsed = Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - current.Start));
-        if (elapsed < new FullMutantAttack(current.Style, current.Delayed).Duration)
+        if (elapsed < (current.Drawing ? FullMutantAttack.DrawDuration : new FullMutantAttack(current.Style, current.Delayed).Duration))
             animator.CrossFadeInFixedTime(PrimaryAttackStateName, 0.07f, 0, elapsed);
     }
 
@@ -2983,7 +3002,7 @@ public class MutantEnemy : NetworkBehaviour
         return crossing;
     }
 
-    private void BeginSignatureAttack()
+    private void BeginSignatureAttack(bool drawing = false)
     {
         _agent.isStopped = true;
         _agent.updateRotation = false;
@@ -2994,9 +3013,14 @@ public class MutantEnemy : NetworkBehaviour
         _contactResolved = false;
         _rushProgress = 0f;
         _ramStopped = false;
-        _lastMouthSample = _signature.ContactTime;
+        _lastSweepSample = _signature.ContactTime;
         _straightRun = 0f;
         _rushLength = 0f;
+        if (drawing)
+        {
+            _attackCue.Value = new AttackCue { Start = NetworkManager.ServerTime.Time, Style = _signature.Style, Drawing = true };
+            return;
+        }
         // Pick once per swing so the decision doesn't flicker on each chase update.
         if (_signature.Blocks || _signature.Advances)
             _preferSideBlock = _signature.Advances && UnityEngine.Random.value < 0.4f;
@@ -3015,6 +3039,11 @@ public class MutantEnemy : NetworkBehaviour
         }
 
         float elapsed = (float)(NetworkManager.ServerTime.Time - _attackCue.Value.Start);
+        if (_attackCue.Value.Drawing)
+        {
+            if (elapsed >= FullMutantAttack.DrawDuration) EndSignatureAttack();
+            return;
+        }
         if (!_headingLocked)
         {
             if (_currentTarget == null)
@@ -3025,6 +3054,9 @@ public class MutantEnemy : NetworkBehaviour
 
             Vector3 aim = _signature.Predicts ? PredictCrossing(elapsed) : _currentTarget.position;
             Vector3 offset = Vector3.ProjectOnPlane(aim - transform.position, Vector3.up);
+            if (_signature.Passes) offset = _signature.PassHeading(offset);
+            // Centre the left-handed downswing on the locked target.
+            if (_signature.Chops) offset = Quaternion.AngleAxis(9f, Vector3.up) * offset;
             // The barrier extends to his left. Turn the torso to put that arm over the target.
             if (_signature.Blocks) offset = Quaternion.AngleAxis(45f, Vector3.up) * offset;
             if (offset.sqrMagnitude > 0.001f)
@@ -3035,18 +3067,6 @@ public class MutantEnemy : NetworkBehaviour
             _headingLocked = true;
             _rushHeading = transform.forward;
             _rushLength = _signature.RushDistance(offset.magnitude);
-        }
-
-        if (_signature.Sweeps)
-        {
-            if (!_contactResolved && elapsed >= _signature.ContactTime && attackHitbox != null && animator != null)
-            {
-                _contactResolved = attackHitbox.SweepMouth(this, animator.transform, _signature,
-                    _lastMouthSample, elapsed, data.damagePerHit) || elapsed >= _signature.SweepEnd;
-                _lastMouthSample = elapsed;
-            }
-            if (elapsed >= _signature.Duration) EndSignatureAttack();
-            return;
         }
 
         if (_signature.Rams)
@@ -3073,9 +3093,20 @@ public class MutantEnemy : NetworkBehaviour
 
             if (elapsed >= _signature.ContactTime)
             {
-                _contactResolved = true;
-                if (attackHitbox != null)
-                    attackHitbox.PerformContact(this, _signature, data.damagePerHit);
+                if (_signature.Sweeps)
+                {
+                    if (attackHitbox != null && animator != null)
+                        _contactResolved = attackHitbox.SweepContact(this, animator.transform, _signature,
+                            _lastSweepSample, elapsed, data.damagePerHit);
+                    _contactResolved |= elapsed >= _signature.SweepEnd;
+                    _lastSweepSample = elapsed;
+                }
+                else
+                {
+                    _contactResolved = true;
+                    if (attackHitbox != null)
+                        attackHitbox.PerformContact(this, _signature, data.damagePerHit);
+                }
             }
         }
 
@@ -3120,7 +3151,8 @@ public class MutantEnemy : NetworkBehaviour
     private void EndSignatureAttack()
     {
         if (!IsServer || !InSignatureAttack) return;
-        _attackCue.Value = new AttackCue { Start = -1d };
+        // Keep the drawn state across target changes and for late joiners.
+        _attackCue.Value = new AttackCue { Start = -1d, Style = _signature.Chops ? _signature.Style : default };
         if (_agent == null) return;
         _agent.updateRotation = true;
         if (!_isDead && _agent.isActiveAndEnabled && _agent.isOnNavMesh && _knockbackCoroutine == null)

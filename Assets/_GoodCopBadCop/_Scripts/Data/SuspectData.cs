@@ -43,6 +43,7 @@ public class SuspectData : ScriptableObject
     public AnimatorOverrideController delayedAttackController;
     [Tooltip("Optional advancing strike for the parking attendant's barrier attack.")]
     public AnimatorOverrideController forwardAttackController;
+    public AnimatorOverrideController drawAttackController;
 
     [Header("Replacement System")]
     [Tooltip("Face photo used when this suspect returns as an uncanny replacement after being killed. " +
@@ -108,6 +109,9 @@ public class SuspectData : ScriptableObject
     }
 
     public QuestionResponseSet[] questionResponses;
+
+    [Header("Booth reactions")]
+    public GoodCopBadCop.Booth.BoothVoice boothVoice = new();
 
     [Header("Idle Barks — Random ambient lines while at the booth")]
     [TextArea(1, 3)] public string[] idleBarks;

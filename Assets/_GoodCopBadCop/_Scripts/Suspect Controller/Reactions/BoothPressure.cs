@@ -8,7 +8,7 @@ namespace GoodCopBadCop.Booth
     // One server-side visit. All times are scaled seconds, supplied by the controller.
     public sealed class BoothPressure
     {
-        public bool Ksenia { get; }
+        public BoothVoice Voice { get; }
         public bool Fearful { get; }
         public float Pressure { get; private set; }
         public EBoothMood Mood { get; private set; }
@@ -23,9 +23,9 @@ namespace GoodCopBadCop.Booth
         private readonly Dictionary<SuspectStimulus, (float time, ulong officer, int count)> readings = new();
         private readonly HashSet<string> spoken = new();
 
-        public BoothPressure(bool ksenia, bool fearful)
+        public BoothPressure(BoothVoice voice, bool fearful)
         {
-            Ksenia = ksenia;
+            Voice = voice ?? new BoothVoice();
             Fearful = fearful;
         }
 
@@ -56,7 +56,7 @@ namespace GoodCopBadCop.Booth
                     if (Repeat)
                     {
                         PartnerRepeat = previous.officer != officer;
-                        Change((previous.count == 1 ? 12 : 18) * (Ksenia ? 1.5f : 1));
+                        Change((previous.count == 1 ? 12 : 18) * Voice.RepeatMultiplier);
                     }
                     readings[action] = (now, officer, Repeat ? previous.count + 1 : 1);
                     break;
@@ -69,7 +69,7 @@ namespace GoodCopBadCop.Booth
                     break;
                 case SuspectStimulus.TakingTooLong:
                 case SuspectStimulus.TakingWayTooLong:
-                    Change(Ksenia ? 10 : 15);
+                    Change(Voice.WaitPressure);
                     break;
             }
         }
@@ -107,32 +107,33 @@ namespace GoodCopBadCop.Booth
         public bool HasSaid(string line) => spoken.Contains(line);
         public void MarkSaid(string line) => spoken.Add(line);
 
-        public string ClueLine() => Ksenia
-            ? (Clues == 0 ? "Why did it stop right above us?" : "It's back. Don't look up.")
-            : (Clues == 0 ? "Something just went over my head." : "There it goes again. Same spot.");
+        public string ClueLine() => Voice.Clue(Clues > 0);
 
         public string Line(SuspectStimulus action)
         {
-            if (action == SuspectStimulus.WindowHit)
-                return Ksenia ? "I didn't touch anything!" : "Easy. That's glass.";
-            if (action == SuspectStimulus.TakingTooLong || action == SuspectStimulus.TakingWayTooLong)
-                return action == SuspectStimulus.TakingTooLong
-                    ? (Ksenia ? "Did I forget something?" : "I've cleared a whole lot in less time.")
-                    : (Ksenia ? "Can I go find Mama now?" : "You charging me by the hour?");
-            if (action == SuspectStimulus.FlashlightInFace || action == SuspectStimulus.UVLightInFace)
-                return Mood == EBoothMood.Comfortable
-                    ? (Ksenia ? "I can see little stars." : "Headlights off, please.")
-                    : (Ksenia ? "Can I close my eyes now?" : "Get that light out of my eyes.");
-            if (Mood == EBoothMood.Overwhelmed)
-                return Ksenia ? "Please. I want Mama." : "That's enough. Get your supervisor.";
-            if (Repeat && PartnerRepeat)
-                return Ksenia ? "Did the other one do it wrong?" : "Ask your partner. You've got the number.";
-            if (Mood == EBoothMood.Distressed)
-                return Ksenia ? "I can stand really still. Look." : "How many readings do you need?";
+            bool nervous = Voice.temperament == EBoothTemperament.Nervous;
+            switch (action)
+            {
+                case SuspectStimulus.WindowHit:
+                    return nervous ? "I didn't touch anything!" : "Easy. That's glass.";
+                case SuspectStimulus.TakingTooLong:
+                case SuspectStimulus.TakingWayTooLong:
+                    return Voice.Wait(action == SuspectStimulus.TakingWayTooLong);
+                case SuspectStimulus.FlashlightInFace:
+                case SuspectStimulus.UVLightInFace:
+                    return Voice.Light(Mood != EBoothMood.Comfortable);
+                case SuspectStimulus.Idle:
+                    return Voice.recovery;
+            }
+
+            if (Mood == EBoothMood.Overwhelmed) return Voice.Limit;
+            if (PartnerRepeat)
+                return nervous ? "Did the other one do it wrong?" : "Ask your partner. You've got the number.";
+            if (Mood == EBoothMood.Distressed) return Voice.distress;
             if (Repeat)
-                return Ksenia ? "Was I supposed to hold my breath?" :
-                    action == SuspectStimulus.TemperatureTaken ? "Same forehead as a minute ago." : "Still the same, eh?";
-            return Ksenia ? "Can it tell if I'm cold, too?" : "Do I get a receipt?";
+                return action == SuspectStimulus.TemperatureTaken ? Voice.repeat :
+                    nervous ? "Did I move?" : "You've already checked that.";
+            return action == SuspectStimulus.TemperatureTaken ? Voice.temperature : null;
         }
     }
 }

@@ -10,6 +10,9 @@ public partial class ShiftManager
     private readonly NetworkVariable<RadioState> _radio = new();
     private RadioStudio _studio;
     private MutantEnemy _announcer;
+    private NetworkObject _stationKey;
+    private float _keyReleaseDeadline;
+    private bool _stationDelivery;
     private Action _finishVisit;
     private Coroutine _radioCall;
     private ScriptedDialogue _radioDialogue;
@@ -81,7 +84,7 @@ public partial class ShiftManager
         yield return new WaitForSeconds(9f);
         if (Telephone.Instance == null)
         {
-            SetRadioPhase(RadioPhase.Search);
+            StartStationAccess();
             yield break;
         }
         SetRadioPhase(RadioPhase.Ringing);
@@ -108,6 +111,7 @@ public partial class ShiftManager
         {
             Loc.N("We've lost contact with the district radio operator."),
             Loc.N("Same bulletin on 93.7 for nearly an hour. He won't pick up the phone."),
+            Loc.N("The perimeter is locked. We left a key in your postbox."),
             Loc.N("You're the closest unit. Head out to the tower and check on him.")
         }, line => new ScriptedDialogueNode
         {
@@ -124,7 +128,59 @@ public partial class ShiftManager
         if (Broadcast.Phase != RadioPhase.Briefing) return;
         Telephone.Instance?.NotifyScriptedCallCompleted();
         Telephone.Instance?.HangUpCurrentCaller();
-        SetRadioPhase(RadioPhase.Search);
+        StartStationAccess();
+    }
+
+    private void StartStationAccess()
+    {
+        if (Broadcast.GateOpen)
+        {
+            SetRadioPhase(RadioPhase.Search);
+            return;
+        }
+        SetRadioPhase(RadioPhase.CollectKey);
+        OfferStationKey();
+    }
+
+    private void OfferStationKey()
+    {
+        var box = _studio.Mailbox;
+        if (box == null || !box.IsSpawned || box.HasScriptedItem) return;
+        _stationDelivery = true;
+        box.PlaceScriptedItemServer(_studio.GateKey, Loc.N("Take station key"),
+            key => key.GetComponent<KeyController>().ConfigureServer(RadioGate.LockId, mustBeUsed: true),
+            item =>
+            {
+                _stationDelivery = false;
+                _stationKey = item;
+                _keyReleaseDeadline = Time.time + 5f;
+                SetRadioPhase(RadioPhase.UnlockGate);
+            });
+    }
+
+    private void RemoveStationKey()
+    {
+        if (_stationKey != null && _stationKey.IsSpawned) NetworkHelper.Despawn(_stationKey);
+        _stationKey = null;
+    }
+
+    [Rpc(SendTo.Server)]
+    public void UnlockRadioGateServerRpc(NetworkObjectReference keyRef, RpcParams rpc = default)
+    {
+        ulong sender = rpc.Receive.SenderClientId;
+        if (Broadcast.Phase != RadioPhase.UnlockGate || Broadcast.GateOpen || _studio == null ||
+            !keyRef.TryGet(out var item) || item == null || item != _stationKey ||
+            !item.TryGetComponent<KeyController>(out var key) || key.LockId != RadioGate.LockId ||
+            key.HolderClientId != sender || !NetworkManager.ConnectedClients.TryGetValue(sender, out var client)) return;
+        var player = client.PlayerObject;
+        if (player == null || (player.transform.position - _studio.Gate.transform.position).sqrMagnitude > 25f ||
+            (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead)) return;
+        SaveDataManager.Instance?.SaveUnlockedLock(RadioGate.LockId);
+        var state = Broadcast;
+        state.GateOpen = true;
+        state.Phase = RadioPhase.Search;
+        _radio.Value = state;
+        RemoveStationKey();
     }
 
     private void SetRadioPhase(RadioPhase phase)
@@ -137,7 +193,27 @@ public partial class ShiftManager
 
     internal void CheckStudioVisit()
     {
-        if (!IsServer || Broadcast.Phase != RadioPhase.Search) return;
+        if (!IsServer) return;
+        if (Broadcast.Phase == RadioPhase.CollectKey)
+        {
+            OfferStationKey();
+            return;
+        }
+        if (Broadcast.Phase == RadioPhase.UnlockGate)
+        {
+            // Give the pickup RPC time to arrive. Recover from dropped keys and disconnects.
+            if (_stationKey != null && _stationKey.IsSpawned &&
+                _stationKey.TryGetComponent<KeyController>(out var key) && key.IsHeld &&
+                NetworkManager.ConnectedClients.ContainsKey(key.HolderClientId))
+                _keyReleaseDeadline = Time.time + 5f;
+            else if (Time.time >= _keyReleaseDeadline)
+            {
+                RemoveStationKey();
+                StartStationAccess();
+            }
+            return;
+        }
+        if (Broadcast.Phase != RadioPhase.Search || !Broadcast.GateOpen) return;
         foreach (var client in NetworkManager.ConnectedClientsList)
         {
             var player = client.PlayerObject;
@@ -170,8 +246,8 @@ public partial class ShiftManager
         SaveRadio();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    public void SwitchTransmitterServerRpc(bool disabled, ServerRpcParams rpc = default)
+    [Rpc(SendTo.Server)]
+    public void SwitchTransmitterServerRpc(bool disabled, RpcParams rpc = default)
     {
         if (!Broadcast.Visiting || _studio == null ||
             !NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var client)) return;
@@ -189,7 +265,14 @@ public partial class ShiftManager
         if (!IsServer || !Broadcast.Visiting) return;
         if (_radioCall != null) StopCoroutine(_radioCall);
         if (Broadcast.Phase == RadioPhase.Ringing) Telephone.Instance?.CancelScriptedCall();
-        if (Broadcast.Phase == RadioPhase.Briefing) FinishBriefing();
+        if (Broadcast.Phase == RadioPhase.Briefing)
+        {
+            Telephone.Instance?.NotifyScriptedCallCompleted();
+            Telephone.Instance?.HangUpCurrentCaller();
+        }
+        if (_stationDelivery) _studio.Mailbox?.ClearScriptedItemServer();
+        _stationDelivery = false;
+        RemoveStationKey();
         if (_announcer != null)
         {
             _announcer.OnDamaged -= OperatorHit;

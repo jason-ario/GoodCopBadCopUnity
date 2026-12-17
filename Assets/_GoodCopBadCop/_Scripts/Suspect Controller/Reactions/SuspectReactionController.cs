@@ -111,6 +111,7 @@ public class SuspectReactionController : NetworkBehaviour
         if (!ValidateReferences()) return;
 
         StopRoutines();
+        if (IsSpawned) ResetGestureClientRpc();
         _active = true;
         _boothStartTime = Time.time;
         // Treat the entry dialogue as the first "reaction" so nothing fires on top of it.
@@ -118,10 +119,10 @@ public class SuspectReactionController : NetworkBehaviour
         _lastStimulusTime.Clear();
         _profileTypeName = ResolveProfileTypeName();
 
-        if (UsesPrototype(suspect) && (_profileTypeName == null || _profileTypeName == nameof(FearfulAnomaly))
+        if (suspect.Data != null && !suspect.IsFullMutantInPlay
             && (_drunk == null || !_drunk.IsDrunk))
         {
-            _visit = new BoothPressure(suspect.Data.FirstName == "Ksenia", _profileTypeName != null);
+            _visit = new BoothPressure(suspect.Data.boothVoice, _profileTypeName == nameof(FearfulAnomaly));
             _pressureRoutine = StartCoroutine(PressureRoutine());
         }
 
@@ -129,7 +130,7 @@ public class SuspectReactionController : NetworkBehaviour
         _impatienceRoutine = StartCoroutine(ImpatienceRoutine());
 
         SuspectReactionLibrary.BehaviorReactionProfile profile = library.GetProfile(_profileTypeName);
-        if (_visit == null && profile != null && profile.HasOutbursts)
+        if (_visit?.Fearful != true && profile != null && profile.HasOutbursts)
             _outburstRoutine = StartCoroutine(OutburstRoutine(profile));
     }
 
@@ -159,7 +160,7 @@ public class SuspectReactionController : NetworkBehaviour
         if (suspect == null || !suspect.IsAtBooth || suspect.IsDead || suspect.HasFled) return false;
         if (suspect.IsFullMutantInPlay) return false;
 
-        if (PrototypeActive)
+        if (PressureActive && !isOutburst)
         {
             if (stimulus == SuspectStimulus.Idle)
             {
@@ -169,11 +170,19 @@ public class SuspectReactionController : NetworkBehaviour
             }
             _visit.Record(stimulus, Time.time, officer);
             bool otherScan = stimulus == SuspectStimulus.HeartRateScanned || stimulus == SuspectStimulus.RadiationScanned;
-            if (stimulus != SuspectStimulus.DocumentsTaken && (!otherScan || _visit.Repeat))
+            // Preserve the library's authored anomaly blend on routine checks. Pressure
+            // takes precedence on repeats. Fearful gets separate quiet-window clues.
+            bool routineProfile = stimulus != SuspectStimulus.TakingTooLong && stimulus != SuspectStimulus.TakingWayTooLong &&
+                                  !_visit.Fearful && library.GetProfile(_profileTypeName) != null &&
+                                  !_visit.Repeat && _visit.Mood == EBoothMood.Comfortable;
+            if (!routineProfile && stimulus != SuspectStimulus.DocumentsTaken && (!otherScan || _visit.Repeat))
             {
                 // Capture the context now. A newer inspection supersedes an unsaid comment.
                 bool casual = !_visit.Repeat && _visit.Mood == EBoothMood.Comfortable;
-                QueueReaction(stimulus, _visit.Line(stimulus), casual && stimulus != SuspectStimulus.TakingTooLong);
+                string line = _visit.Line(stimulus);
+                var custom = casual ? GetOverrideLines(stimulus) : null;
+                if (custom != null) line = custom[UnityEngine.Random.Range(0, custom.Length)];
+                QueueReaction(stimulus, line, casual && stimulus != SuspectStimulus.TakingTooLong);
                 return true;
             }
         }
@@ -185,7 +194,7 @@ public class SuspectReactionController : NetworkBehaviour
         if (now - _lastReactionTime < library.globalCooldown) return false;
 
         bool isDrunk = _drunk != null && _drunk.IsDrunk;
-        string profileName = isDrunk || PrototypeActive ? null : _profileTypeName;
+        string profileName = isDrunk || _visit?.Fearful == true ? null : _profileTypeName;
 
         bool hasEntry = library.TryResolveEntry(stimulus, profileName, out SuspectReactionLibrary.ReactionEntry entry,
                                                 out bool fromProfile, out int entryIndex, isOutburst);
@@ -225,21 +234,20 @@ public class SuspectReactionController : NetworkBehaviour
     private string _pendingLine;
     private SuspectStimulus _pendingAction;
     private float _pendingUntil;
-    private bool PrototypeActive => _visit != null && (_drunk == null || !_drunk.IsDrunk);
-    public bool SuppressBarks => PrototypeActive && (_visit.Mood != EBoothMood.Comfortable ||
+    private bool PressureActive => _visit != null && (_drunk == null || !_drunk.IsDrunk);
+    public bool SuppressBarks => PressureActive && (_visit.Mood != EBoothMood.Comfortable ||
         _pendingUntil > Time.time || _visit.ClueDue(Time.time));
 
-    public static bool UsesPrototype(SuspectCharacter target)
+    [ClientRpc]
+    private void ResetGestureClientRpc()
     {
-        var data = target != null ? target.Data : null;
-        return data != null && ((data.FirstName == "Ksenia" && data.LastName == "Darnik") ||
-                                (data.FirstName == "Guram" && data.LastName == "Kopaliani"));
+        if (adapter != null) adapter.CancelReaction();
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void BeamSampleRpc()
     {
-        if (!PrototypeActive || !CanReact()) return;
+        if (!PressureActive || !CanReact()) return;
         var before = _visit.Mood;
         _visit.Beam(Time.time);
         if (before != _visit.Mood)
@@ -252,7 +260,7 @@ public class SuspectReactionController : NetworkBehaviour
     private void QueueReaction(SuspectStimulus action, string line, bool casual)
     {
         _pendingAction = action;
-        _pendingLine = casual && UnityEngine.Random.value >= 0.35f ? null : line;
+        _pendingLine = casual && UnityEngine.Random.value >= _visit.Voice.CommentChance ? null : line;
         _pendingUntil = Time.time + (casual || line == null ? 2f : 6.5f);
     }
 
@@ -263,7 +271,7 @@ public class SuspectReactionController : NetworkBehaviour
         while (_active)
         {
             yield return delay;
-            if (!PrototypeActive || !CanReact()) continue;
+            if (!PressureActive || !CanReact()) continue;
             float now = Time.time;
             bool current = ShutterController.Instance != null && ShutterController.Instance.IsOpen;
             if (current != open)
@@ -274,7 +282,7 @@ public class SuspectReactionController : NetworkBehaviour
             var before = _visit.Mood;
             _visit.Advance(now);
             if (before != _visit.Mood && _visit.Mood == EBoothMood.Comfortable && now > _pendingUntil)
-                QueueReaction(SuspectStimulus.Idle, _visit.Ksenia ? "Can I see my picture?" : "Right. Where were we?", false);
+                QueueReaction(SuspectStimulus.Idle, _visit.Voice.recovery, false);
 
             var runner = ScriptedDialogueRunner.Instance;
             if (runner != null && !runner.CanStartSpeakerSequenceNow(suspect))
@@ -311,7 +319,7 @@ public class SuspectReactionController : NetworkBehaviour
         else if (_visit.Mood != EBoothMood.Comfortable && action != SuspectStimulus.WindowHit)
         {
             // Reuse existing flinch and impatient presets without applying an anomaly.
-            action = _visit.Ksenia ? SuspectStimulus.WindowHit : SuspectStimulus.TakingTooLong;
+            action = _visit.Voice.Gesture;
         }
         if (!library.TryResolveEntry(action, profile, out var entry, out bool fromProfile, out int index, true))
             return false;

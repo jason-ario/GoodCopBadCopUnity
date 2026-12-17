@@ -12,7 +12,9 @@ namespace GoodCopBadCop.Enemies
         Barrier = 5,
         Advance = 6,
         Ram = 7,
-        HeadSweep = 8
+        HeadSweep = 8,
+        AxeChop = 9,
+        Backhand = 10
     }
 
     // Times are relative to the start of the 30 fps attack clips, not the chase loop.
@@ -24,7 +26,11 @@ namespace GoodCopBadCop.Enemies
         public readonly FullMutantStyle Style;
         public bool Enabled => Style != FullMutantStyle.Standard;
         public bool Rushes => Style == FullMutantStyle.Embrace;
-        public bool Sweeps => Style == FullMutantStyle.HeadSweep;
+        public const float DrawDuration = 31f / 30f;
+        public bool Chops => Style == FullMutantStyle.AxeChop;
+        public bool Passes => Style == FullMutantStyle.Backhand;
+        public bool Sweeps => Chops || Arcs || Passes;
+        public bool Arcs => Style == FullMutantStyle.HeadSweep;
         public bool Rams => Style == FullMutantStyle.Ram;
         public float RamEnd => 36f / 30f;
         public bool Advances => Style == FullMutantStyle.Advance;
@@ -44,6 +50,8 @@ namespace GoodCopBadCop.Enemies
             // Lock, contact and recovery end in frames, then trigger range and hit dimensions in metres.
             (int aim, int hit, int end, float range, float width, float reach) = style switch
             {
+                FullMutantStyle.Backhand => (6, 19, 54, 2.5f, 0.32f, 0f),
+                FullMutantStyle.AxeChop => (13, 18, 57, 2.75f, 0.20f, 0f),
                 FullMutantStyle.HeadSweep => (10, 18, 54, 1.75f, 0.21f, 0f),
                 FullMutantStyle.Ram => (8, 12, 74, 6f, 0.65f, 1.65f),
                 FullMutantStyle.Embrace => (15, 34, 60, 3.8f, 0.55f, 1.4f),
@@ -88,20 +96,38 @@ namespace GoodCopBadCop.Enemies
             new Vector3(.356f, .475f, .172f), new Vector3(.376f, .472f, .160f)
         };
 
-        public float SweepEnd => ContactTime + (MouthPath.Length - 1) / 15f;
-
-        public Vector3 MouthPosition(float elapsed)
+        // Cutting edge in mutant Animator space, frames 18–22 of Temur Chop.
+        private static readonly Vector3[] BladePath =
         {
-            float sample = Mathf.Clamp((elapsed - ContactTime) * 15f, 0f, MouthPath.Length - 1);
-            int index = Mathf.Min(Mathf.FloorToInt(sample), MouthPath.Length - 2);
-            return Vector3.Lerp(MouthPath[index], MouthPath[index + 1], sample - index);
+            new(-0.2761f, 1.2241f, 1.0231f), new(-0.2432f, 0.8376f, 1.1058f),
+            new(-0.1716f, 0.5760f, 1.0774f), new(-0.1109f, 0.4309f, 1.0215f),
+            new(-0.0875f, 0.3852f, 0.9934f)
+        };
+
+        // Murat's right middle knuckle, only as the fist passes his right shoulder.
+        private static readonly Vector3[] KnucklePath =
+        {
+            new(3.9336f, 9.5807f, 1.2437f), new(3.9935f, 9.0894f, -2.1569f),
+            new(3.5794f, 8.8052f, -3.0743f)
+        };
+
+        private Vector3[] SweepPath => Passes ? KnucklePath : Chops ? BladePath : MouthPath;
+        private float SampleRate => Arcs ? 15f : 30f;
+        public float SweepEnd => ContactTime + (SweepPath.Length - 1) / SampleRate;
+
+        public Vector3 SweepPosition(float elapsed)
+        {
+            var path = SweepPath;
+            float sample = Mathf.Clamp((elapsed - ContactTime) * SampleRate, 0f, path.Length - 1);
+            int index = Mathf.Min(Mathf.FloorToInt(sample), path.Length - 2);
+            return Vector3.Lerp(path[index], path[index + 1], sample - index);
         }
 
         public Vector3 ArcStep(Vector3 toTarget)
         {
             Vector3 flat = Vector3.ProjectOnPlane(toTarget, Vector3.up);
             float distance = flat.magnitude;
-            if (!Sweeps || distance <= Range + 0.65f) return flat;
+            if (!Arcs || distance <= Range + 0.65f) return flat;
             float width = Mathf.Lerp(0.35f, 1.35f, Mathf.InverseLerp(9f, 3f, distance));
             Vector3 forward = flat.normalized;
             return forward * 2f - Vector3.Cross(Vector3.up, forward) * width;
@@ -115,8 +141,22 @@ namespace GoodCopBadCop.Enemies
             return forward * 1.8f + Vector3.Cross(Vector3.up, forward) * (left ? -0.65f : 0.65f);
         }
 
+        // Leave the target on the right, level with the returning fist.
+        private const float PassOffset = 0.86f;
+        public Vector3 PassHeading(Vector3 offset)
+        {
+            float angle = Mathf.Asin(PassOffset / Mathf.Max(PassOffset, offset.magnitude));
+            return Quaternion.AngleAxis(-angle * Mathf.Rad2Deg, Vector3.up) * offset;
+        }
+
         public float RushDistance(float targetDistance)
         {
+            if (Passes)
+            {
+                float along = Mathf.Sqrt(Mathf.Max(0f, targetDistance * targetDistance - PassOffset * PassOffset));
+                return Mathf.Min(along + 0.48f, Range + 0.48f);
+            }
+            if (Chops) return Mathf.Clamp(targetDistance - 2.2f, 0f, 0.55f);
             if (Rams) return 5.6f;
             if (Advances) return Mathf.Clamp(targetDistance - 1.45f, 0f, 1.55f);
             if (Predicts) return Mathf.Clamp(targetDistance - 1.6f, 0f, 0.65f);
@@ -126,6 +166,8 @@ namespace GoodCopBadCop.Enemies
 
         public float TravelFraction(float elapsed)
         {
+            if (Passes) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, 18f / 30f, elapsed));
+            if (Chops) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, ContactTime, elapsed));
             if (Rams) return Mathf.InverseLerp(ContactTime, RamEnd, elapsed);
             if (Advances)
             {
@@ -140,7 +182,7 @@ namespace GoodCopBadCop.Enemies
 
         public bool Contains(Vector3 offset, Vector3 forward, float step = 0f)
         {
-            if (Sweeps) return false; // Only the animated mouth has contact.
+            if (Sweeps) return false; // Only the animated path has contact.
             float depth = Vector3.Dot(offset, forward);
             float lateral = Vector3.Dot(offset, Vector3.Cross(Vector3.up, forward));
             return depth >= 0f && depth <= Reach + (Rams ? step : 0f) && Mathf.Abs(lateral - LateralCenter) <= HalfWidth;

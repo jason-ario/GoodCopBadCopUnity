@@ -304,7 +304,9 @@ public class DialogueManager : NetworkBehaviour
         float timer = 0;
         int lastClipIndex = -1;
 
-        while (timer < duration)
+        // A booth suspect can despawn while a voice clip or the gap between clips is playing.
+        // Fall through to the normal owner cleanup even if the source has been destroyed.
+        while (audioSource != null && timer < duration)
         {
             int randomIndex;
 
@@ -331,6 +333,7 @@ public class DialogueManager : NetworkBehaviour
 
             float clipDuration = clip.length;
             yield return new WaitForSeconds(clipDuration);
+            if (audioSource == null) break;
 
             audioSource.pitch = basePitch;
 
@@ -340,7 +343,7 @@ public class DialogueManager : NetworkBehaviour
             timer += clipDuration + extraDelay;
         }
 
-        audioSource.pitch = basePitch;
+        if (audioSource != null) audioSource.pitch = basePitch;
 
         // A coroutine only reaches this point if it was never stopped, i.e. it is still the one
         // registered for its source (starting a new line on a source always stops the old one).

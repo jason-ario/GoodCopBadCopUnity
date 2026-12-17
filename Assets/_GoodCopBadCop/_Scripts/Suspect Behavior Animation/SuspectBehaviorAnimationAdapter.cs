@@ -186,6 +186,16 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             ApplyHighestPriorityPreset();
         }
 
+        // A new visit can reuse this character. Cancel the transient gesture only,
+        // leaving any current anomaly loops and scripted animation ownership intact.
+        public void CancelReaction()
+        {
+            if (oneShotToken == null) return;
+            var previous = oneShotToken;
+            oneShotToken = null;
+            Release(previous);
+        }
+
         private void ClearOneShotAndSuspend()
         {
             oneShotToken = null;

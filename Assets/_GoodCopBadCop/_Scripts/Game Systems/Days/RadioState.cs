@@ -1,17 +1,20 @@
 namespace GoodCopBadCop.Broadcast
 {
-    public enum RadioPhase : byte { Idle, Signal, Ringing, Briefing, Search, Visited }
+    public enum RadioPhase : byte { Idle, Signal, Ringing, Briefing, CollectKey, UnlockGate, Search, Visited }
 
     public struct RadioState : Unity.Netcode.INetworkSerializeByMemcpy
     {
         public RadioPhase Phase;
-        public bool Investigated, Attacked, Dead, Disabled;
+        public bool Investigated, Attacked, Dead, Disabled, GateOpen;
         public bool Visiting => Phase != RadioPhase.Idle;
         public bool Audible => !Disabled && !Dead && !(Visiting && Attacked);
         public bool Repeating => Visiting && Audible;
 
         public static RadioState Load(SaveSlot slot) => slot == null ? default : new RadioState
         {
+            // Stations already visited in older campaigns remain accessible.
+            GateOpen = slot.RadioStationInvestigated ||
+                System.Array.IndexOf(slot.UnlockedLockIds ?? System.Array.Empty<string>(), RadioGate.LockId) >= 0,
             Investigated = slot.RadioStationInvestigated,
             Attacked = slot.RadioOperatorAttacked,
             Dead = slot.RadioOperatorDead,

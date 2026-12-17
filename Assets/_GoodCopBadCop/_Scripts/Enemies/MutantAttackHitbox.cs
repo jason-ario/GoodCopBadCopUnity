@@ -99,7 +99,7 @@ public class MutantAttackHitbox : MonoBehaviour
         return DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack, step);
     }
 
-    internal bool SweepMouth(MutantEnemy owner, Transform rig, GoodCopBadCop.Enemies.FullMutantAttack attack,
+    internal bool SweepContact(MutantEnemy owner, Transform rig, GoodCopBadCop.Enemies.FullMutantAttack attack,
         float previous, float elapsed, float damage)
     {
         if (!owner.IsServer || !attack.Sweeps || previous > attack.SweepEnd || elapsed < attack.ContactTime)
@@ -107,11 +107,11 @@ public class MutantAttackHitbox : MonoBehaviour
 
         // Subdivide on slow ticks so a chord across the circle cannot hit the safe inside lane.
         float end = Mathf.Min(elapsed, attack.SweepEnd);
-        Vector3 from = rig.TransformPoint(attack.MouthPosition(previous));
+        Vector3 from = rig.TransformPoint(attack.SweepPosition(previous));
         do
         {
             previous = Mathf.Min(previous + 1f / 30f, end);
-            Vector3 to = rig.TransformPoint(attack.MouthPosition(previous));
+            Vector3 to = rig.TransformPoint(attack.SweepPosition(previous));
             int count = Physics.OverlapCapsuleNonAlloc(from, to, attack.HalfWidth, ContactBuffer,
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
             if (DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack))

@@ -1,8 +1,23 @@
 # Uncanny Valley Checkpoint — Booth reactions
 
-Design proposal · First playable encounter
+Roster implementation and original encounter design
 
 **What did I do to make them react, and what still doesn't add up?** Give the player a way to test that question. Put the tool down, work on the papers and watch where the suspect looks. A careful officer should learn something without having to provoke anyone.
+
+## Authoring a suspect
+
+In the character's **Suspect Data → Booth reactions → Booth Voice**, choose a temperament and write four short lines. Temperature is a possible first reading. Repeat refers to another temperature reading. Distress can follow any scan, so avoid naming a tool there. Recovery plays when the character settles. These lines belong to the individual. Light, delay, partner and Fearful responses draw on shared dialogue.
+
+| Temperament | Example | Repeat multiplier | Pressure per long wait | Casual comment chance |
+| --- | --- | ---: | ---: | ---: |
+| Steady | Dionise | 0.75 | 6 | 35% |
+| Nervous | Ksenia | 1.50 | 10 | 35% |
+| Impatient | Guram | 1.00 | 15 | 35% |
+| Reserved | Petre | 0.85 | 6 | 15% |
+| Playful | Murat | 1.00 | 6 | 55% |
+| Defiant | Lasha | 1.35 | 12 | 35% |
+
+The server starts a fresh visit when booth reactions begin. Reusing a suspect cancels any unfinished reaction gesture while keeping active anomaly loops. Fearful uses quiet intervals for clues. Other behavior profiles retain their routine reactions and timed outbursts. Drunk and full mutant encounters retain their separate handling. The examples and proposed features below are design references. Attacks, scoring and a visible pressure meter are outside this rollout.
 
 ## Play the same inspection four ways
 
