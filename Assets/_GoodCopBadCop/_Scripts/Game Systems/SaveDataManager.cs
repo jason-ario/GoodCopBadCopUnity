@@ -293,10 +293,9 @@ public class SaveDataManager : MonoBehaviour
 
     /// <summary>
     /// Records the purchase/arrival state for the guard purchase point with the given ID. It is
-    /// persisted at the next day-start checkpoint — the same moment a "purchased but not yet
-    /// arrived" guard resolves into an arrival. Safe to call repeatedly; updates the entry in place.
+    /// persisted at the next checkpoint. Safe to call repeatedly; updates the entry in place.
     /// </summary>
-    public void SaveGuardPurchasePointState(string pointId, bool purchased, bool arrived, bool unlocked)
+    public void SaveGuardPurchasePointState(string pointId, bool purchased, bool arrived, bool unlocked, int equipment = 0)
     {
         if (ActiveSlot == null || string.IsNullOrEmpty(pointId)) return;
 
@@ -311,6 +310,7 @@ public class SaveDataManager : MonoBehaviour
         entry.Purchased = purchased;
         entry.Arrived = arrived;
         entry.Unlocked = unlocked;
+        entry.Equipment = purchased && arrived ? equipment : 0;
 
         ActiveSlot.GuardPurchasePoints = list.ToArray();
         Debug.Log($"[SaveDataManager] Guard purchase point updated: '{pointId}' (purchased={purchased}, arrived={arrived}, unlocked={unlocked}).");
@@ -959,11 +959,14 @@ public class GuardPurchasePointSaveEntry
     /// <summary>Matches the owning <see cref="GuardPurchasePoint"/>'s serialized persistent ID.</summary>
     public string PointId;
 
-    /// <summary>True once a guard has been purchased at this point and not yet reset (e.g. by corpse collection).</summary>
+    /// <summary>True once a guard has been purchased at this point and is still alive.</summary>
     public bool Purchased;
 
     /// <summary>True once the purchased guard has arrived (spawned) in the world.</summary>
     public bool Arrived;
+
+    // GuardPurchasePoint.Gear flags. Legacy saves start with standard equipment.
+    public int Equipment;
 
     /// <summary>
     /// True once a day script (or a cleared corpse) has unlocked this point. Persisted so a save
@@ -1055,9 +1058,7 @@ public class SaveSlot
 
     /// <summary>
     /// Per-<see cref="GuardPurchasePoint"/> purchase/arrival state, keyed by each point's stable
-    /// persistent ID. Persists a guard purchase made just before the guard has arrived, so
-    /// reloading a save resumes with the guard still scheduled to arrive at the next day start
-    /// instead of losing the purchase.
+    /// persistent ID. Guards still on the way restart their walk on load.
     /// </summary>
     public GuardPurchasePointSaveEntry[] GuardPurchasePoints = Array.Empty<GuardPurchasePointSaveEntry>();
 

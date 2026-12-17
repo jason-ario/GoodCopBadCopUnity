@@ -8,6 +8,21 @@ using UnityEngine;
 
 public class SuspectSetupTests
 {
+    [TestCase("Female Cultist")]
+    [TestCase("Male Cultist")]
+    [TestCase("Shorena Variant")]
+    public void DayFiveCharacterUsesMatchingCivilianAndMutantAnimators(string variant)
+    {
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(
+            $"Assets/_GoodCopBadCop/_Prefabs/Characters/NPCs/Suspect_{variant}.prefab");
+        var civilian = root.transform.Find("Base Version").GetComponentInChildren<Animator>(true);
+        var mutant = root.transform.Find("Mutated Version").GetComponentInChildren<Animator>(true);
+        Assert.IsTrue(civilian.isHuman && mutant.isHuman);
+        Assert.AreEqual(civilian, root.GetComponent<SuspectCharacter>().animator);
+        Assert.AreEqual(civilian, root.GetComponent<NetworkAnimator>().Animator);
+        Assert.AreEqual(mutant, mutant.GetComponent<NetworkAnimator>().Animator);
+    }
+
     [Test]
     public void CreateAndRepairRoundTripInIsolatedRoster()
     {

@@ -15,7 +15,7 @@ using UnityEngine.Rendering.Universal;
 ///   - <see cref="XRayInternalPart"/> parasite parts   -> <see cref="ParasiteMaterial"/> (every mode, tinted per part)
 /// Internal parts sit on the XRaySkeleton layer, which normal renderers exclude, so only the
 /// X-ray feed shows them. In Play Mode, suspects without authored internals get
-/// <see cref="XRayPlaceholderInternals"/> automatically.
+/// <see cref="XRayAnatomy"/> automatically.
 ///
 /// Scan modes (<see cref="Mode"/>) also set the feed background and monitor tint.
 /// <see cref="CycleMode"/> / <see cref="SetMode"/> are driven (and network-synced) by
@@ -31,6 +31,10 @@ public class XRayCamera : MonoBehaviour
     public struct Target
     {
         public Renderer Renderer;
+        // Anatomy uses direct draws so other cameras, shadows and interaction rays never see it.
+        public Mesh Mesh;
+        public Transform Joint;
+        public Matrix4x4 Local;
         public int SubMeshCount;
         public Color Color;
     }
@@ -71,9 +75,8 @@ public class XRayCamera : MonoBehaviour
     [SerializeField] private Renderer _screenRenderer;
 
     [Header("Internals")]
-    [Tooltip("In Play Mode, add XRayPlaceholderInternals (primitive skeleton + organs) to scanned suspects " +
-             "that have no authored XRayInternalParts.")]
-    [SerializeField] private bool _autoPlaceholderInternals = true;
+    [Tooltip("Anatomy fitted to each scanned humanoid unless the rig supplies its own internal parts.")]
+    [SerializeField] private XRayAnatomy _anatomy;
 
     [Tooltip("Material for parasite parts (XRayInternalPart, Parasite — e.g. the subdermal worm), tinted per part. " +
              "Drawn on top in EVERY scan mode so internal anomalies are always readable. Null = parasites hidden.")]
@@ -160,7 +163,7 @@ public class XRayCamera : MonoBehaviour
 
     /// <summary>
     /// For editor preview cameras (e.g. the Anomaly Lab). From now on only the preview root set by
-    /// <see cref="ScanPreviewRoot"/> is scanned, and placeholder internals are built even outside Play Mode.
+    /// <see cref="ScanPreviewRoot"/> is scanned, and anatomy is fitted even outside Play Mode.
     /// With a <paramref name="source"/> (usually the X Ray Machine prefab's camera), its scan modes, parasite
     /// material and renderer are copied and the monitor screen is dropped (full-view feed). Without one (a copy
     /// of the machine's monitor), this camera keeps its own modes and screen.
@@ -173,7 +176,7 @@ public class XRayCamera : MonoBehaviour
             _modes = new List<Mode>(source._modes);
             _parasiteMaterial = source._parasiteMaterial;
             _xRayRenderer = source._xRayRenderer;
-            _autoPlaceholderInternals = source._autoPlaceholderInternals;
+            _anatomy = source._anatomy;
             _screenRenderer = null;
         }
 
@@ -265,14 +268,7 @@ public class XRayCamera : MonoBehaviour
 
         foreach (var suspect in suspects)
         {
-            bool buildPlaceholders = _previewMode || (Application.isPlaying && IsSuspectInRange(suspect, origin, sqrRadius));
-            if (_autoPlaceholderInternals && buildPlaceholders)
-            {
-                if (!suspect.TryGetComponent(out XRayPlaceholderInternals placeholder))
-                    placeholder = suspect.gameObject.AddComponent<XRayPlaceholderInternals>();
-                placeholder.EnsureBuilt();
-            }
-
+            bool visibleSkin = false;
             suspect.GetComponentsInChildren(false, _rendererBuffer);
             foreach (var r in _rendererBuffer)
             {
@@ -295,18 +291,15 @@ public class XRayCamera : MonoBehaviour
                 }
 
                 if (r.gameObject.layer == skeletonLayer) continue; // untagged hidden content
+                if (r is SkinnedMeshRenderer && r.enabled && !r.forceRenderingOff) visibleSkin = true;
                 _bodyTargets.Add(new Target { Renderer = r, SubMeshCount = subMeshes, Color = Color.white });
             }
+
+            // Pooled residents may still have an active root while their skin is hidden.
+            if (visibleSkin && _anatomy != null && (_previewMode || Application.isPlaying))
+                _anatomy.Collect(suspect, _skeletonTargets, _organTargets);
         }
         _rendererBuffer.Clear();
-    }
-
-    private bool IsSuspectInRange(SuspectCharacter suspect, Vector3 origin, float sqrRadius)
-    {
-        suspect.GetComponentsInChildren(false, _rendererBuffer);
-        foreach (var r in _rendererBuffer)
-            if (r is SkinnedMeshRenderer && r.bounds.SqrDistance(origin) <= sqrRadius) return true;
-        return false;
     }
 
     private static int GetSubMeshCount(Renderer r)

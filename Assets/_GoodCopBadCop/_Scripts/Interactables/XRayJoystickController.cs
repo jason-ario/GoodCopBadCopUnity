@@ -24,9 +24,24 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class XRayJoystickController : Interactable
 {
+    [Header("Before repair")]
+    [SerializeField] private GameObject _brokenNote;
+    [SerializeField] private Transform _handle;
+    [SerializeField] private Renderer _shaft;
+    private Quaternion _fixedRotation;
+    private Vector3 _fixedPosition;
+    private bool _repaired;
+
     [Header("X-Ray Camera")]
     [Tooltip("The X Ray Camera GameObject to activate while the player is in control.")]
     [SerializeField] private GameObject _xRayCameraGO;
+
+    [Header("Carriage motor")]
+    [SerializeField] private AudioClip _motorLoop;
+    [SerializeField, Range(0, 1)] private float _motorVolume = 0.44f;
+    private AudioSource _motor;
+    private float _lastMotion;
+    private float _motorSpeed;
 
     [Header("Monitor Movement")]
     [Tooltip("The Transform of the monitor (swivel) that slides along the rail.")]
@@ -92,7 +107,7 @@ public class XRayJoystickController : Interactable
         IsSpawned && _currentPlayer == null &&
         _netOperator.Value != NoOperator && _netOperator.Value != NetworkManager.LocalClientId;
 
-    public override bool IsInteractable => base.IsInteractable && !IsOperatedByOther;
+    public override bool IsInteractable => _repaired && base.IsInteractable && !IsOperatedByOther;
 
     // ─── State ───────────────────────────────────────────────────────────────
 
@@ -125,6 +140,12 @@ public class XRayJoystickController : Interactable
     protected override void Awake()
     {
         base.Awake();
+        if (_handle != null)
+        {
+            _fixedPosition = _handle.localPosition;
+            _fixedRotation = _handle.localRotation;
+        }
+        RefreshRepairState(CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 0);
 
         if (_monitorTransform != null)
         {
@@ -138,9 +159,26 @@ public class XRayJoystickController : Interactable
         }
     }
 
+    private void RefreshRepairState(int day)
+    {
+        _repaired = day >= Day_06.RepairDay;
+        if (_brokenNote != null) _brokenNote.SetActive(!_repaired);
+        if (_shaft != null) _shaft.enabled = _repaired;
+        if (_handle != null)
+        {
+            _handle.SetLocalPositionAndRotation(_fixedPosition, _fixedRotation);
+            if (!_repaired)
+                _handle.RotateAround(transform.position, transform.right, -62f);
+        }
+        if (!_repaired && _currentPlayer != null) ExitJoystickView();
+        if (!_repaired && IsSpawned && IsServer) _netOperator.Value = NoOperator;
+    }
+
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+        CampaignManager.OnDayChanged += RefreshRepairState;
+        RefreshRepairState(CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 0);
         _netMode.OnValueChanged += OnNetModeChanged;
         if (_xRayFeed != null) _xRayFeed.SetMode(_netMode.Value);
 
@@ -150,6 +188,8 @@ public class XRayJoystickController : Interactable
 
     public override void OnNetworkDespawn()
     {
+        CampaignManager.OnDayChanged -= RefreshRepairState;
+        StopMotor();
         _netMode.OnValueChanged -= OnNetModeChanged;
         if (IsServer && NetworkManager != null)
             NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
@@ -158,6 +198,7 @@ public class XRayJoystickController : Interactable
 
     private void Update()
     {
+        Vector3 before = _monitorTransform != null ? _monitorTransform.localPosition : Vector3.zero;
         switch (_monitorState)
         {
             case MonitorState.Off:
@@ -192,7 +233,53 @@ public class XRayJoystickController : Interactable
                     _monitorState = MonitorState.Off;
                 break;
         }
+        if (_monitorTransform != null && _motorLoop != null)
+            UpdateMotor((_monitorTransform.localPosition - before).magnitude);
     }
+
+    // Measure carriage travel, including deployment, parking and replicated movement.
+    // A short hold bridges gaps between mouse deltas and network updates.
+    private void UpdateMotor(float travel)
+    {
+        float dt = Time.unscaledDeltaTime;
+        float speed = travel / Mathf.Max(dt, 0.0001f);
+        if (speed > 0.012f && _repaired && Time.timeScale > 0)
+        {
+            if (_motor == null)
+            {
+                _motor = _monitorTransform.gameObject.AddComponent<AudioSource>();
+                _motor.playOnAwake = false;
+                _motor.clip = _motorLoop;
+                _motor.loop = true;
+                _motor.spatialBlend = 1;
+                _motor.dopplerLevel = 0;
+                _motor.minDistance = 1.8f;
+                _motor.maxDistance = 12;
+                _motor.rolloffMode = AudioRolloffMode.Linear;
+                _motor.volume = 0;
+                GoodCopBadCop.Audio.GameAudioMixer.Route(_motor);
+            }
+            _lastMotion = Time.unscaledTime;
+            _motorSpeed = Mathf.Clamp01(speed / Mathf.Max(0.1f, _transitionSpeed * 1.5f));
+            if (!_motor.isPlaying) _motor.Play();
+        }
+        if (_motor == null || !_motor.isPlaying) return;
+        bool moving = _repaired && Time.timeScale > 0 && Time.unscaledTime - _lastMotion < 0.075f;
+        float volume = moving ? _motorVolume * Mathf.Lerp(0.48f, 1, _motorSpeed) : 0;
+        _motor.volume = Mathf.MoveTowards(_motor.volume, volume, dt * (moving ? 6f : 3.2f));
+        _motor.pitch = Mathf.Lerp(_motor.pitch, moving ? 0.8f + 0.38f * _motorSpeed : 0.68f,
+            1f - Mathf.Exp(-12 * dt));
+        if (_motor.volume <= 0) _motor.Stop();
+    }
+
+    private void StopMotor()
+    {
+        if (_motor == null) return;
+        _motor.Stop();
+        _motor.volume = 0;
+    }
+
+    private void OnDisable() => StopMotor();
 
     // ─── Interaction ─────────────────────────────────────────────────────────
 
@@ -202,6 +289,7 @@ public class XRayJoystickController : Interactable
     /// </summary>
     public override void Interact(PlayerInteractionController player)
     {
+        if (!IsInteractable) return;
         base.Interact(player);
         if (_monitorState == MonitorState.Active || _monitorState == MonitorState.TurningOn) return;
         if (IsOperatedByOther) return;
@@ -354,7 +442,7 @@ public class XRayJoystickController : Interactable
         ulong sender = rpcParams.Receive.SenderClientId;
         if (operating)
         {
-            if (_netOperator.Value == NoOperator) _netOperator.Value = sender;
+            if (_repaired && _netOperator.Value == NoOperator) _netOperator.Value = sender;
         }
         else if (_netOperator.Value == sender)
         {
@@ -363,14 +451,18 @@ public class XRayJoystickController : Interactable
     }
 
     [Rpc(SendTo.Server)]
-    private void SetModeServerRpc(int mode) => _netMode.Value = Mathf.Max(0, mode);
+    private void SetModeServerRpc(int mode, RpcParams rpcParams = default)
+    {
+        if (_repaired && _netOperator.Value == rpcParams.Receive.SenderClientId)
+            _netMode.Value = Mathf.Max(0, mode);
+    }
 
     [Rpc(SendTo.Server, Delivery = RpcDelivery.Unreliable)]
     private void SetMonitorPositionServerRpc(Vector2 position, RpcParams rpcParams = default)
     {
         // Only the current operator may move the monitor.
         ulong sender = rpcParams.Receive.SenderClientId;
-        if (_netOperator.Value == sender || _netOperator.Value == NoOperator)
+        if (_repaired && _netOperator.Value == sender)
             _netMonitorPos.Value = position;
     }
 

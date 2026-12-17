@@ -1054,7 +1054,14 @@ public class MutantEnemy : NetworkBehaviour
     /// Call this before <see cref="InitialiseServer"/> when the enemy's Animator lives on a
     /// child that is only activated at runtime (e.g. the Mutated Version mesh on a SuspectCharacter prefab).
     /// </summary>
-    public void SetAnimator(Animator a) => animator = a;
+    public void SetAnimator(Animator a)
+    {
+        animator = a;
+        // The mutant mesh may have been inactive when the initial network state arrived.
+        if (!IsSpawned) return;
+        ApplyAnimatorSpeed(_networkSpeed.Value);
+        ApplyAnimatorGrounded(_networkGrounded.Value);
+    }
 
     /// <summary>
     /// Prevents <see cref="InitialiseServer"/> from firing automatically during
@@ -4128,7 +4135,7 @@ public class MutantEnemy : NetworkBehaviour
     {
         // Reuse the Speed parameter — the animator reads it for locomotion blend.
         // Optionally, set a dedicated "Fleeing" bool if the animator has one.
-        if (animator != null)
+        if (HasLocomotionParameter("Fleeing", AnimatorControllerParameterType.Bool))
             animator.SetBool("Fleeing", fleeing);
     }
 
@@ -4233,14 +4240,33 @@ public class MutantEnemy : NetworkBehaviour
         ApplyAnimatorSpeed(newValue);
     }
 
+    // Animal and humanoid controllers expose different subsets of the locomotion inputs.
+    // Cache by controller so the network speed callback doesn't allocate every frame.
+    private RuntimeAnimatorController _locomotionController;
+    private AnimatorControllerParameter[] _locomotionParameters;
+
+    private bool HasLocomotionParameter(string parameter, AnimatorControllerParameterType type)
+    {
+        if (!animator || !animator.isActiveAndEnabled || !animator.runtimeAnimatorController ||
+            string.IsNullOrEmpty(parameter)) return false;
+        if (_locomotionController != animator.runtimeAnimatorController)
+        {
+            _locomotionController = animator.runtimeAnimatorController;
+            _locomotionParameters = animator.parameters;
+        }
+        foreach (var entry in _locomotionParameters)
+            if (entry.type == type && entry.name == parameter) return true;
+        return false;
+    }
+
     private void ApplyAnimatorSpeed(float speed)
     {
         if (animator == null) return;
 
-        if (!string.IsNullOrEmpty(speedParameterName))
+        if (HasLocomotionParameter(speedParameterName, AnimatorControllerParameterType.Float))
             animator.SetFloat(speedParameterName, speed);
 
-        if (!string.IsNullOrEmpty(runningBoolName))
+        if (HasLocomotionParameter(runningBoolName, AnimatorControllerParameterType.Bool))
             animator.SetBool(runningBoolName, speed > 0.1f);
     }
 
@@ -4251,7 +4277,7 @@ public class MutantEnemy : NetworkBehaviour
 
     private void ApplyAnimatorGrounded(bool grounded)
     {
-        if (animator != null && !string.IsNullOrEmpty(groundedParameterName))
+        if (HasLocomotionParameter(groundedParameterName, AnimatorControllerParameterType.Bool))
             animator.SetBool(groundedParameterName, grounded);
     }
 

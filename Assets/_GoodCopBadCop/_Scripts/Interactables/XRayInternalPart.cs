@@ -7,7 +7,7 @@ using UnityEngine;
 /// <see cref="XRayBodyFeature"/> draws them with the current scan mode's skeleton / organ material,
 /// or the camera's parasite material for <see cref="PartKind.Parasite"/> parts (visible in every mode).
 /// Organs and parasites are tinted with <see cref="Color"/>.
-/// Used by <see cref="XRayPlaceholderInternals"/> and internal anomalies (e.g. <see cref="SubdermalWormAnomaly"/>);
+/// Used by authored internals and internal anomalies (e.g. <see cref="SubdermalWormAnomaly"/>);
 /// authored bones / organs can use it directly.
 /// </summary>
 [DisallowMultipleComponent]

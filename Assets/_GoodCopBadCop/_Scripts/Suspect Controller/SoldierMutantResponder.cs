@@ -87,7 +87,16 @@ public class SoldierMutantResponder : NetworkBehaviour
     /// </summary>
     private GuardPurchasePoint _spawnedByPurchasePoint;
 
+    private bool _deploying;
+    private Vector3? _approach;
+    private float _retryAt;
+    private GateStartShiftController _passage;
+    private Vector3 _gateExit;
+    private bool _closeAfterCrossing;
     private float _health;
+
+    private bool Equipped(GuardPurchasePoint.Gear item) =>
+        _spawnedByPurchasePoint != null && (_spawnedByPurchasePoint.Equipment & item) != 0;
 
     /// <summary>
     /// Server-authoritative "has this standalone guard's corpse been disposed of" flag.
@@ -182,14 +191,18 @@ public class SoldierMutantResponder : NetworkBehaviour
 
         _health = _maxHealth;
 
-        _postPosition = transform.position;
-        _postRotation = transform.rotation;
+        if (_spawnedByPurchasePoint == null)
+        {
+            _postPosition = transform.position;
+            _postRotation = transform.rotation;
+        }
 
         _agent.speed = _moveSpeed;
         _agent.angularSpeed = _angularSpeed;
         _agent.stoppingDistance = _engageDistance;
         _agent.updateRotation = false;
         _agent.enabled = true;
+        if (_deploying) BeginReturning();
     }
 
     public override void OnNetworkDespawn()
@@ -225,9 +238,16 @@ public class SoldierMutantResponder : NetworkBehaviour
     /// Links this guard to the GuardPurchasePoint that spawned it. Called by the point on the
     /// server, before the NetworkObject spawns.
     /// </summary>
-    public void AssignPurchasePoint(GuardPurchasePoint purchasePoint)
+    public void AssignPurchasePoint(GuardPurchasePoint purchasePoint, Vector3 post,
+        Quaternion facing, Vector3? approach, bool deploying, GateStartShiftController passage, Vector3 exit)
     {
         _spawnedByPurchasePoint = purchasePoint;
+        _postPosition = post;
+        _postRotation = facing;
+        _approach = approach;
+        _deploying = deploying;
+        _passage = passage;
+        _gateExit = exit;
     }
 
     /// <summary>True while this soldier can still be targeted/damaged by mutants.</summary>
@@ -243,7 +263,7 @@ public class SoldierMutantResponder : NetworkBehaviour
         if (!IsServer || !IsAlive)
             return;
 
-        _health -= amount;
+        _health -= Equipped(GuardPurchasePoint.Gear.Armor) ? amount * 0.65f : amount;
 
         if (_health <= 0f)
             Die();
@@ -252,14 +272,15 @@ public class SoldierMutantResponder : NetworkBehaviour
     /// <summary>
     /// Plays death visuals and turns the corpse into a collectible <see cref="JunkItem"/> (just
     /// like a player-killed suspect or a dead mutant) instead of despawning automatically. The
-    /// body stays put — still occupying its GuardPurchasePoint slot, if any — until a player
+    /// body stays put independently of any replacement guard until a player
     /// actually picks it up with a TrashBag; see <see cref="HandleCorpseCollected"/>.
     /// </summary>
     private void Die()
     {
         StopCombatRoutine();
 
-        if (_agent != null)
+        FinishGatePassage();
+        if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
         {
             _agent.isStopped = true;
             _agent.enabled = false;
@@ -276,7 +297,7 @@ public class SoldierMutantResponder : NetworkBehaviour
         // Persist the now-empty slot immediately so a reload can't resurrect this guard,
         // even if the corpse is never bagged before the next day-start checkpoint.
         if (_spawnedByPurchasePoint != null)
-            _spawnedByPurchasePoint.NotifyGuardDied();
+            _spawnedByPurchasePoint.NotifyGuardDied(this);
 
         JunkItem junkItem = _suspect.JunkItem;
         if (junkItem != null)
@@ -333,8 +354,7 @@ public class SoldierMutantResponder : NetworkBehaviour
 
     /// <summary>
     /// Fired once this guard's corpse has actually been thrown away in a TrashBag (or burned).
-    /// If this guard was spawned by a GuardPurchasePoint, that point is notified so the post
-    /// reappears and the corpse is despawned (if the JunkItem didn't already despawn it).
+    /// A purchased guard releases the post on death, so collection only removes this corpse.
     /// Otherwise (a standalone default guard) <see cref="_isDisposed"/> is flipped, which hides this guard's GameObject
     /// on every client via <see cref="OnIsDisposedChanged"/> — including clients that join after
     /// this fires, since the current value is re-applied on <see cref="OnNetworkSpawn"/>. Its
@@ -345,7 +365,7 @@ public class SoldierMutantResponder : NetworkBehaviour
     {
         if (_spawnedByPurchasePoint != null)
         {
-            _spawnedByPurchasePoint.NotifyGuardCorpseCollected();
+            if (IsSpawned) NetworkObject.Despawn();
             return;
         }
 
@@ -391,7 +411,7 @@ public class SoldierMutantResponder : NetworkBehaviour
                 break;
         }
 
-        UpdateWalkingAnim();
+        if (_agent.enabled) UpdateWalkingAnim();
     }
 
     /// <summary>Finds the nearest active, living hostile mutant within range and drives state transitions.</summary>
@@ -488,7 +508,8 @@ public class SoldierMutantResponder : NetworkBehaviour
         _currentTarget = null;
         _agent.stoppingDistance = 0.15f;
         _agent.isStopped = false;
-        _agent.SetDestination(_postPosition);
+        _agent.SetDestination(_approach ?? _postPosition);
+        _retryAt = Time.time + 1f;
         _state = State.Returning;
     }
 
@@ -502,16 +523,71 @@ public class SoldierMutantResponder : NetworkBehaviour
             return;
         }
 
-        if (!_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + 0.2f &&
+        if (_agent.pathPending) return;
+        Vector3 destination = _approach ?? _postPosition;
+        if (_deploying && (destination - transform.position).sqrMagnitude > 0.36f)
+        {
+            if (_agent.velocity.sqrMagnitude > 0.01f)
+                FaceDirection(transform.position + _agent.velocity);
+            if ((!_agent.hasPath || _agent.pathStatus != NavMeshPathStatus.PathComplete)
+                && Time.time >= _retryAt)
+                BeginReturning();
+            return;
+        }
+
+        if (_agent.remainingDistance <= _agent.stoppingDistance + 0.2f &&
             _agent.velocity.sqrMagnitude < 0.02f)
         {
+            if (_approach.HasValue)
+            {
+                _approach = null;
+                if (_passage != null) StartCoroutine(CrossShiftGate());
+                else BeginReturning();
+                return;
+            }
             transform.rotation = Quaternion.RotateTowards(transform.rotation, _postRotation, _turnSpeed * Time.deltaTime);
             if (Quaternion.Angle(transform.rotation, _postRotation) < 1f)
             {
                 transform.rotation = _postRotation;
                 _state = State.Idle;
+                if (_deploying)
+                {
+                    _deploying = false;
+                    _spawnedByPurchasePoint.NotifyGuardArrived(this);
+                }
             }
         }
+    }
+
+    private IEnumerator CrossShiftGate()
+    {
+        // Walk the short unbaked doorway without adding a public path through the locked gate.
+        _agent.enabled = false;
+        _closeAfterCrossing = !_passage.IsOpen;
+        if (_closeAfterCrossing) _passage.OpenGate();
+        yield return new WaitForSeconds(0.65f);
+        if (!IsAlive) yield break;
+
+        _isWalkingAnim = true;
+        if (_suspect.animator != null) _suspect.animator.SetBool("Walking", true);
+        while (IsAlive && Vector3.Distance(transform.position, _gateExit) > 0.01f)
+        {
+            FaceDirection(_gateExit);
+            transform.position = Vector3.MoveTowards(transform.position, _gateExit, _moveSpeed * Time.deltaTime);
+            yield return null;
+        }
+        if (!IsAlive) yield break;
+        FinishGatePassage();
+        _agent.enabled = true;
+        BeginReturning();
+    }
+
+    private void FinishGatePassage()
+    {
+        if (_closeAfterCrossing && _passage != null && _passage.IsSpawned && _passage.IsOpen)
+            _passage.CloseGate();
+        _closeAfterCrossing = false;
+        _passage = null;
     }
 
     /// <summary>Rotates smoothly toward <paramref name="worldPoint"/> on the horizontal plane.</summary>
@@ -585,7 +661,8 @@ public class SoldierMutantResponder : NetworkBehaviour
             MutantEnemy hitEnemy = hit.collider.GetComponentInParent<MutantEnemy>();
             if (hitEnemy == _currentTarget)
             {
-                hitEnemy.TakeDamage(_damagePerShot, hit.point, knockbackDirection: direction);
+                float damage = Equipped(GuardPurchasePoint.Gear.Rifle) ? _damagePerShot * 2f : _damagePerShot;
+                hitEnemy.TakeDamage(damage, hit.point, knockbackDirection: direction);
             }
         }
 

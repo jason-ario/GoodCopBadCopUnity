@@ -57,6 +57,8 @@ public static class AnomalyDisplayNames
 
         // Internal (X-ray)
         { "SubdermalWormAnomaly",       "Subdermal Worm" },
+        { "EggClusterAnomaly",           "Egg Cluster" },
+        { "RibSpursAnomaly",             "Rib Spurs" },
     };
 
     private static readonly Regex WordBoundary =

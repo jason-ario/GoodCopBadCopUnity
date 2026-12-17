@@ -1,5 +1,7 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 namespace GoodCopBadCop.Ambient
 {
@@ -11,8 +13,8 @@ namespace GoodCopBadCop.Ambient
     /// online, level time offline), so every peer computes the same farmer pose, bale and manger hay locally with no RPCs,
     /// NetworkTransform or ownership, and late joiners land mid-chore in the right place.
     ///
-    /// While enabled this swaps the farmer's Animator onto <see cref="choresController"/>; disabling restores the original
-    /// controller so the suspect flow can take him over again (call <see cref="StopChores"/>).
+    /// Chores drive the pose through a local playable. The NPC controller stays assigned because
+    /// NetworkAnimator caches its parameters in Awake, including on late-joining peers.
     /// </summary>
     [DisallowMultipleComponent]
     public class FarmerHayChoresView : MonoBehaviour
@@ -81,7 +83,8 @@ namespace GoodCopBadCop.Ambient
         [SerializeField, Range(0f, 1f)] float hayMinFill = 0.15f;
 
         FarmerChoresTimeline _timeline;
-        RuntimeAnimatorController _originalController;
+        PlayableGraph _graph;
+        AnimatorControllerPlayable _chores;
         bool _originalRootMotion;
         Transform _leftHand, _rightHand;
         Collider _baleCollider;
@@ -118,10 +121,13 @@ namespace GoodCopBadCop.Ambient
                 return;
             }
 
-            _originalController = farmerAnimator.runtimeAnimatorController;
             _originalRootMotion = farmerAnimator.applyRootMotion;
-            farmerAnimator.runtimeAnimatorController = choresController;
             farmerAnimator.applyRootMotion = false;
+            _graph = PlayableGraph.Create("Farmer chores");
+            _chores = AnimatorControllerPlayable.Create(_graph, choresController);
+            var output = AnimationPlayableOutput.Create(_graph, "Farmer", farmerAnimator);
+            output.SetSourcePlayable(_chores);
+            _graph.Play();
             _leftHand = farmerAnimator.GetBoneTransform(HumanBodyBones.LeftHand);
             _rightHand = farmerAnimator.GetBoneTransform(HumanBodyBones.RightHand);
             _modelScale = Mathf.Max(0.01f, farmerAnimator.transform.lossyScale.y);
@@ -134,12 +140,9 @@ namespace GoodCopBadCop.Ambient
 
         void OnDisable()
         {
-            if (farmerAnimator != null && _originalController != null)
-            {
-                farmerAnimator.runtimeAnimatorController = _originalController;
-                farmerAnimator.applyRootMotion = _originalRootMotion;
-                farmerAnimator.speed = 1f;
-            }
+            if (!_graph.IsValid()) return;
+            _graph.Destroy();
+            if (farmerAnimator != null) farmerAnimator.applyRootMotion = _originalRootMotion;
             _timeline = null;
         }
 
@@ -220,7 +223,7 @@ namespace GoodCopBadCop.Ambient
                 default: state = StateIdle; speed = 1f; break;
             }
 
-            farmerAnimator.speed = speed;
+            _chores.SetSpeed(speed);
             if (pose.SegmentIndex == _lastSegment && !snap) return;
             _lastSegment = pose.SegmentIndex;
 
@@ -228,7 +231,7 @@ namespace GoodCopBadCop.Ambient
             _currentState = state;
             bool oneShot = state == StatePickUp || state == StatePutDown || state == StateBreak || state == StateWipeBrow;
             float offset = oneShot ? pose.LocalTime : 0f;
-            farmerAnimator.CrossFadeInFixedTime(state, snap ? 0f : crossFade, 0, offset);
+            _chores.CrossFadeInFixedTime(state, snap ? 0f : crossFade, 0, offset);
         }
 
         void LateUpdate()

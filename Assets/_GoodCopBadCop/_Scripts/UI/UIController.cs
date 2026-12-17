@@ -1020,10 +1020,10 @@ public class UIController : MonoBehaviour
         PlayerInstance.Instance.OpenedUIPanel();
     }
 
-    /// <summary>Opens the Guard Purchase Screen in hired mode — shows confirmation message and Okay button only.</summary>
-    public void OpenGuardPurchaseScreenHired()
+    /// <summary>Opens the Guard Purchase Screen in hired mode — shows deployment status and equipment.</summary>
+    public void OpenGuardPurchaseScreenHired(GuardPurchasePoint post)
     {
-        guardPurchaseScreenUI.SetHiredMode();
+        guardPurchaseScreenUI.SetHiredMode(post);
         ShowCursor();
         guardPurchaseScreen.SetActive(true);
         PlayerInstance.Instance.OpenedUIPanel();

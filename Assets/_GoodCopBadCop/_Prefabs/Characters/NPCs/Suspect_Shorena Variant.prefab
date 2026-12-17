@@ -436,6 +436,20 @@ MonoBehaviour:
     TransitionDuration: 0.25
     TriggerNameHash: -264245426
     TransitionIndex: 13
+  - IsCrossFadeExit: 0
+    Layer: 3
+    OriginatingState: -1459219776
+    DestinationState: 668160816
+    TransitionDuration: 0.25
+    TriggerNameHash: 1654612129
+    TransitionIndex: 14
+  - IsCrossFadeExit: 0
+    Layer: 3
+    OriginatingState: -1459219776
+    DestinationState: -2100498874
+    TransitionDuration: 0.25
+    TriggerNameHash: -2100498874
+    TransitionIndex: 15
   AnimatorParameterEntries:
     ParameterEntries:
     - name: Walking
@@ -582,6 +596,10 @@ MonoBehaviour:
       NameHash: -600691554
       Synchronize: 1
       ParameterType: 4
+    - name: Swat
+      NameHash: -2100498874
+      Synchronize: 1
+      ParameterType: 9
   AnimatorParametersExpanded: 0
 --- !u!1001 &6709414947242176574
 PrefabInstance:
@@ -1378,10 +1396,10 @@ PrefabInstance:
     - target: {fileID: 6280671352970633788, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: m_Animator
       value: 
-      objectReference: {fileID: 1601202155611536859}
+      objectReference: {fileID: 2990965110195855960}
     - target: {fileID: 6280671352970633788, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: AnimatorParameterEntries.ParameterEntries.Array.size
-      value: 36
+      value: 37
       objectReference: {fileID: 0}
     - target: {fileID: 6479156936672784102, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: GlobalObjectIdHash

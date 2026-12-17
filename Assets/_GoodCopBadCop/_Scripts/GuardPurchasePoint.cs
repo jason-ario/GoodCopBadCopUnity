@@ -1,23 +1,24 @@
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// World interactable that opens the Guard Purchase Screen when the player interacts with it.
-/// Uses NetworkVariables to synchronise purchase and arrival state across all clients.
-/// The guard arrives at the start of the next in-game day after the purchase, at which point
-/// the server spawns a fresh <see cref="_guardPrefab"/> instance over the network.
-///
-/// Locked by default (see <see cref="_unlocked"/>) so it stays hidden and non-interactable
-/// until a day script (e.g. Day_03) calls <see cref="SetUnlocked"/>. This GameObject must
-/// remain active in the scene at all times so Netcode spawns it as an in-scene placed
-/// NetworkObject at scene load — the locked state is purely a visual/interaction gate,
-/// not a GameObject activation toggle.
-/// </summary>
+using UnityEngine.AI;
+
+/// <summary>Server-owned guard slot. The sign stays usable while the soldier is on duty.</summary>
 public class GuardPurchasePoint : Interactable
 {
     [Header("Purchase Settings")]
     [Tooltip("Cost in coupons to purchase a guard.")]
     [SerializeField] private int _guardPrice = 50;
+
+    [SerializeField, Min(1)] private int _riflePrice = 30;
+    [SerializeField, Min(1)] private int _armorPrice = 25;
+
+    // The checkpoint fences split the baked NavMesh into separate lanes.
+    [Tooltip("World offset from the checkpoint gate to this post's walkable entrance.")]
+    [SerializeField] private Vector3 _entranceOffset = new Vector3(4, 0, 0);
+    [Tooltip("Optional intermediate destination relative to the gate for long routes.")]
+    [SerializeField] private Vector3 _approachOffset;
+    [SerializeField] private bool _throughShiftGate;
 
     [Header("Guard Spawning")]
     [Tooltip("Networked guard prefab spawned by the server when a purchased guard arrives. Must have " +
@@ -51,351 +52,234 @@ public class GuardPurchasePoint : Interactable
     private Material _defaultPostMaterial;
 
     [Header("Persistence")]
-    [Tooltip("Stable, unique ID for this purchase point (e.g. 'GuardPost_Checkpoint'). Used to " +
-             "persist purchase/arrival state to the save file so a guard bought right before " +
-             "quitting still arrives on the next day after reloading. Leave empty to disable " +
-             "persistence for this point (not recommended).")]
     [SerializeField] private string _guardPointId;
 
-    private readonly NetworkVariable<bool> _guardPurchased = new NetworkVariable<bool>(
-        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    [System.Flags]
+    public enum Gear : byte { None = 0, Rifle = 1, Armor = 2 }
 
-    private readonly NetworkVariable<bool> _guardArrived = new NetworkVariable<bool>(
-        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-
-    /// <summary>
-    /// Whether this purchase point is unlocked and available to the players. Locked (false)
-    /// by default so the point stays hidden and non-interactable until a day script (e.g.
-    /// Day_03) calls <see cref="SetUnlocked"/>.
-    /// </summary>
-    private readonly NetworkVariable<bool> _unlocked = new NetworkVariable<bool>(
-        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-
-    /// <summary>
-    /// Server-only. True while this slot's guard is dead but its corpse still occupies the slot
-    /// (<see cref="_guardArrived"/> stays true so the body remains visible/collectible). Not
-    /// persisted — corpses aren't saved, so a reload simply shows the empty, purchasable post.
-    /// </summary>
-    private bool _guardDead;
-
-    /// <summary>Server-only. The guard instance currently spawned for this post (alive or corpse).</summary>
-    private NetworkObject _spawnedGuard;
-
-    /// <summary>
-    /// Unlock request received before this NetworkObject spawned (e.g. a day's DayActivated
-    /// running before NGO spawns scene objects). Applied in <see cref="OnNetworkSpawn"/> on the server.
-    /// </summary>
+    private readonly NetworkVariable<bool> _unlocked = new();
+    private readonly NetworkVariable<bool> _guardPurchased = new();
+    private readonly NetworkVariable<bool> _guardArrived = new();
+    private readonly NetworkVariable<Gear> _gear = new();
+    private readonly NetworkVariable<ulong> _guardId = new();
+    private SoldierMutantResponder _guard;
     private bool _pendingUnlock;
 
-    // Must override (not hide) Interactable.Awake: the base caches the HighlightEffect used by
-    // Highlight(). Hiding it left that null, so hovering the post threw a NullReferenceException
-    // inside PlayerInteractionController.HandleReticle, aborting its Update before the Interact
-    // key was processed — the hire screen never opened.
+    public bool Hired => _guardPurchased.Value;
+    public bool Arrived => _guardArrived.Value;
+    public Gear Equipment => _gear.Value;
+    public int RiflePrice => _riflePrice;
+    public int ArmorPrice => _armorPrice;
+    public event System.Action Changed;
+
     protected override void Awake()
     {
         base.Awake();
-
         if (_postRenderer == null && _guardPurchasePost != null)
             _postRenderer = _guardPurchasePost.GetComponent<Renderer>();
-
-        if (_postRenderer != null)
-            _defaultPostMaterial = _postRenderer.sharedMaterial;
+        if (_postRenderer != null) _defaultPostMaterial = _postRenderer.sharedMaterial;
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-
-        _guardPurchased.OnValueChanged += OnGuardPurchasedChanged;
-        _guardArrived.OnValueChanged += OnGuardArrivedChanged;
-        _unlocked.OnValueChanged += OnUnlockedChanged;
-
-        // Restore purchase/arrival state saved before the last quit, before anyone reads the
-        // NetworkVariables below — so a guard purchased but not yet arrived resumes correctly
-        // (still scheduled to arrive at the next OnDayStart) instead of the purchase being lost.
         if (IsServer)
         {
-            ApplySavedPurchaseState();
-
-            if (_pendingUnlock && !_unlocked.Value)
-            {
-                _unlocked.Value = true;
-                PersistState();
-            }
-
-            // A save that already has a guard on duty spawns it straight away.
-            SyncSpawnedGuard();
+            var saved = string.IsNullOrEmpty(_guardPointId) ? null :
+                SaveDataManager.Instance?.GetGuardPurchasePointState(_guardPointId);
+            _unlocked.Value = _pendingUnlock || saved?.Unlocked == true || saved?.Purchased == true;
+            _guardPurchased.Value = saved?.Purchased == true;
+            _guardArrived.Value = Hired && saved.Arrived;
+            _gear.Value = Arrived ? (Gear)saved.Equipment : Gear.None;
+            if (Hired) StartCoroutine(RestoreGuard());
+            if (_pendingUnlock) PersistState();
         }
         _pendingUnlock = false;
-
-        // Apply state immediately for late-joining clients.
+        _guardPurchased.OnValueChanged += RefreshPost;
+        _guardArrived.OnValueChanged += RefreshPost;
+        _unlocked.OnValueChanged += RefreshPost;
+        _gear.OnValueChanged += GearChanged;
         RefreshVisualState();
+    }
 
-        if (ShiftManager.Instance != null)
-            ShiftManager.Instance.OnDayStart += OnDayStart;
-        else
-            Debug.LogError("[GuardPurchasePoint] ShiftManager.Instance is null on network spawn.", this);
+    private System.Collections.IEnumerator RestoreGuard()
+    {
+        // Let scene networking and navigation finish initializing before restoring old pending hires.
+        yield return null;
+        if (!IsSpawned || !Hired || _guard != null) yield break;
+        if (!TrySpawn(Arrived))
+            Debug.LogError($"Cannot restore guard at {_guardPointId}. Check the entrance and post.", this);
     }
 
     public override void OnNetworkDespawn()
     {
-        if (IsServer)
-            DespawnGuard();
-
+        StopAllCoroutines();
+        _guardPurchased.OnValueChanged -= RefreshPost;
+        _guardArrived.OnValueChanged -= RefreshPost;
+        _unlocked.OnValueChanged -= RefreshPost;
+        _gear.OnValueChanged -= GearChanged;
+        if (IsServer && _guard != null && _guard.IsSpawned && !NetworkManager.ShutdownInProgress)
+            _guard.NetworkObject.Despawn();
+        _guard = null;
         base.OnNetworkDespawn();
-
-        _guardPurchased.OnValueChanged -= OnGuardPurchasedChanged;
-        _guardArrived.OnValueChanged -= OnGuardArrivedChanged;
-        _unlocked.OnValueChanged -= OnUnlockedChanged;
-
-        if (ShiftManager.Instance != null)
-            ShiftManager.Instance.OnDayStart -= OnDayStart;
     }
 
-    public override string GetInteractVerb(PlayerInteractionController player)
+    private void RefreshPost(bool oldValue, bool newValue)
     {
-        if (!string.IsNullOrEmpty(interactVerb)) return interactVerb;
-        return _guardPurchased.Value ? Loc.N("Inspect") : Loc.N("Hire guard");
+        RefreshVisualState();
+        Changed?.Invoke();
     }
+
+    private void GearChanged(Gear previous, Gear current) => Changed?.Invoke();
+
+    public override string GetInteractVerb(PlayerInteractionController player) =>
+        Hired ? (Arrived ? Loc.N("Upgrade guard") : Loc.N("Inspect")) : Loc.N("Hire guard");
 
     public override void Interact(PlayerInteractionController player)
     {
         if (!_unlocked.Value) return;
-
         base.Interact(player);
-
-        if (_guardPurchased.Value)
-            UIController.Instance.OpenGuardPurchaseScreenHired();
-        else
-            UIController.Instance.OpenGuardPurchaseScreen(_guardPrice, OnPurchaseConfirmed);
+        if (Hired) UIController.Instance.OpenGuardPurchaseScreenHired(this);
+        else UIController.Instance.OpenGuardPurchaseScreen(_guardPrice, HireServerRpc);
     }
 
-    /// <summary>
-    /// Unlocks (or re-locks) this purchase point, making it visible and interactable. Called
-    /// by day scripts (e.g. Day_03) at day start. Server-only; safe to call from all clients
-    /// since day activation logic runs on every client.
-    /// </summary>
     public void SetUnlocked(bool unlocked)
     {
-        if (!IsSpawned)
-        {
-            _pendingUnlock = unlocked;
-            return;
-        }
-
+        if (!IsSpawned) { _pendingUnlock = unlocked; return; }
         if (!IsServer || _unlocked.Value == unlocked) return;
         _unlocked.Value = unlocked;
         PersistState();
     }
 
-    private void OnPurchaseConfirmed()
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void HireServerRpc()
     {
-        GlobalHostVariables.Instance.SubtractMoneyFromClient(_guardPrice);
-        SetGuardPurchasedServerRpc();
-    }
+        var wallet = GlobalHostVariables.Instance;
+        if (!_unlocked.Value || Hired || _guard != null || wallet == null ||
+            _guardPrice < 0 || wallet.money.Value < _guardPrice) return;
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SetGuardPurchasedServerRpc()
-    {
-        if (_guardPurchased.Value) return;
-
+        if (!TrySpawn(false))
+        {
+            NotifyClientRpc(false);
+            return;
+        }
+        if (!wallet.SubtractMoney(_guardPrice))
+        {
+            _guard.NetworkObject.Despawn();
+            _guard = null;
+            return;
+        }
         _guardPurchased.Value = true;
         PersistState();
+        NotifyClientRpc(true);
     }
 
-    private void OnGuardPurchasedChanged(bool previousValue, bool newValue)
+    [ClientRpc]
+    private void NotifyClientRpc(bool success)
     {
-        RefreshVisualState();
-
-        if (!newValue) return;
-        UIController.Instance.ShowPurchaseNotification(Loc.T("Guard hired! Will arrive tomorrow."));
+        UIController.Instance?.ShowPurchaseNotification(success
+            ? Loc.T("Guard hired. On the way from the checkpoint gate.")
+            : Loc.T("Guard route blocked. No coupons spent."));
     }
 
-    /// <summary>
-    /// Called on all clients at the start of each day. Sets arrival state on the server, which
-    /// spawns the guard. A replacement bought while the previous guard's corpse still occupies
-    /// the slot (arrived already true) despawns that corpse and spawns a fresh guard instead.
-    /// </summary>
-    private void OnDayStart()
+    public void BuyUpgrade(Gear item) => UpgradeServerRpc(item, _guardId.Value);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void UpgradeServerRpc(Gear item, ulong guardId)
     {
-        if (!IsServer) return;
-        if (!_guardPurchased.Value) return;
+        if (!_unlocked.Value || !Hired || !Arrived || _guard == null || !_guard.IsAlive ||
+            _guard.NetworkObjectId != guardId || (Equipment & item) != 0) return;
+        int price = item == Gear.Rifle ? _riflePrice : item == Gear.Armor ? _armorPrice : 0;
+        if (price <= 0 || GlobalHostVariables.Instance == null ||
+            !GlobalHostVariables.Instance.SubtractMoney(price)) return;
 
-        if (_guardArrived.Value)
-        {
-            if (!_guardDead) return;
+        _gear.Value |= item;
+        PersistState();
+    }
 
-            _guardDead = false;
-            DespawnGuard();
-            SyncSpawnedGuard();
-            PersistState();
-            return;
-        }
-
+    public void NotifyGuardArrived(SoldierMutantResponder soldier)
+    {
+        if (!IsServer || soldier != _guard || !Hired || Arrived) return;
         _guardArrived.Value = true;
-        SyncSpawnedGuard();
         PersistState();
     }
 
-    private void OnGuardArrivedChanged(bool previousValue, bool newValue)
+    public void NotifyGuardDied(SoldierMutantResponder soldier)
     {
-        RefreshVisualState();
-        SyncSpawnedGuard();
-    }
-
-    private void OnUnlockedChanged(bool previousValue, bool newValue)
-    {
-        RefreshVisualState();
-        SyncSpawnedGuard();
-    }
-
-    /// <summary>
-    /// Called by <c>SoldierMutantResponder</c> the moment this slot's guard dies. Clears
-    /// <see cref="_guardPurchased"/> immediately so interacting with the post opens the hire
-    /// screen right away, while <see cref="_guardArrived"/> stays true so the corpse remains
-    /// visible/collectible this session. Persists the slot as empty (not purchased, not arrived)
-    /// so a reload never restores a living guard — corpses aren't saved. Server-only.
-    /// </summary>
-    public void NotifyGuardDied()
-    {
-        if (!IsServer) return;
-
-        _guardDead = true;
+        if (!IsServer || soldier != _guard) return;
+        // The corpse owns its own cleanup. A replacement can deploy before it is collected.
+        _guard = null;
         _guardPurchased.Value = false;
-        _unlocked.Value = true;
-        PersistState();
-    }
-
-    /// <summary>
-    /// Called by <c>SoldierMutantResponder</c> once this slot's guard corpse has been bagged or
-    /// burned. Frees the slot (post reappears) and despawns the corpse if the JunkItem didn't
-    /// already. Keeps <see cref="_guardPurchased"/> as-is, so a replacement already bought while
-    /// the corpse was lying there still arrives at the next day start. Server-only.
-    /// </summary>
-    public void NotifyGuardCorpseCollected()
-    {
-        if (!IsServer) return;
-
-        _guardDead = false;
         _guardArrived.Value = false;
-        _unlocked.Value = true;
-        SyncSpawnedGuard();
+        _gear.Value = Gear.None;
         PersistState();
     }
 
-    // -------------------------------------------------------------------------
-    // Guard spawning (server-only)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Server-only, idempotent. Ensures a guard instance exists exactly while the post is
-    /// unlocked and a guard has arrived (alive or as an uncollected corpse).
-    /// </summary>
-    private void SyncSpawnedGuard()
+    private bool TrySpawn(bool atPost)
     {
-        if (!IsServer) return;
-
-        bool wantGuard = _unlocked.Value && _guardArrived.Value;
-        bool hasGuard = _spawnedGuard != null && _spawnedGuard.IsSpawned;
-
-        if (wantGuard && !hasGuard)
-            SpawnGuard();
-        else if (!wantGuard)
-            DespawnGuard();
-    }
-
-    private void SpawnGuard()
-    {
-        if (_guardPrefab == null)
-        {
-            Debug.LogError("[GuardPurchasePoint] No guard prefab assigned — cannot spawn the purchased guard.", this);
-            return;
-        }
+        if (_guardPrefab == null || !_guardPrefab.TryGetComponent(out NavMeshAgent agent) ||
+            !_guardPrefab.TryGetComponent<NetworkObject>(out _) ||
+            !_guardPrefab.TryGetComponent<SoldierMutantResponder>(out _)) return false;
 
         Transform anchor = _guardSpawnPoint != null ? _guardSpawnPoint : transform;
-        Quaternion rotation = Quaternion.Euler(0f, anchor.eulerAngles.y, 0f);
-
-        GameObject instance = Instantiate(_guardPrefab, anchor.position, rotation);
-        NetworkObject netObj = instance.GetComponent<NetworkObject>();
-        if (netObj == null)
+        var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+        if (!NavMesh.SamplePosition(anchor.position, out var post, 2f, filter)) return false;
+        Quaternion facing = Quaternion.Euler(0, anchor.eulerAngles.y, 0);
+        Vector3 start = post.position;
+        Vector3? via = null;
+        GateStartShiftController passage = null;
+        Vector3 exit = default;
+        if (!atPost)
         {
-            Debug.LogError($"[GuardPurchasePoint] Guard prefab '{_guardPrefab.name}' has no NetworkObject on its root.", this);
-            Destroy(instance);
-            return;
+            var gate = FindAnyObjectByType<CheckpointGateController>();
+            if (gate == null || !NavMesh.SamplePosition(gate.transform.position + _entranceOffset,
+                    out var entrance, 2f, filter)) return false;
+            start = entrance.position;
+            var path = new NavMeshPath();
+            bool Reachable(Vector3 a, Vector3 b) => NavMesh.CalculatePath(a, b, filter, path)
+                && path.status == NavMeshPathStatus.PathComplete;
+            if (_throughShiftGate)
+            {
+                // The gate divides two separate baked surfaces. Check both walks before charging.
+                passage = FindAnyObjectByType<GateStartShiftController>();
+                if (passage == null) return false;
+                var gateFrame = passage.transform;
+                Vector3 center = gateFrame.position - gateFrame.forward;
+                Vector3 side = gateFrame.right * 1.55f;
+                if (!NavMesh.SamplePosition(center + side, out var outside, 0.6f, filter) ||
+                    !NavMesh.SamplePosition(center - side, out var inside, 0.6f, filter) ||
+                    !Reachable(start, outside.position) || !Reachable(inside.position, post.position))
+                    return false;
+                via = outside.position;
+                exit = inside.position;
+            }
+            else if (!Reachable(start, post.position))
+            {
+                if (_approachOffset == Vector3.zero ||
+                    !NavMesh.SamplePosition(gate.transform.position + _approachOffset, out var approach, 2f, filter)
+                    || !Reachable(start, approach.position) || !Reachable(approach.position, post.position))
+                    return false;
+                via = approach.position;
+            }
         }
 
-        SoldierMutantResponder responder = instance.GetComponent<SoldierMutantResponder>();
-        if (responder != null)
-            responder.AssignPurchasePoint(this);
-        else
-            Debug.LogWarning($"[GuardPurchasePoint] Guard prefab '{_guardPrefab.name}' has no SoldierMutantResponder — " +
-                             "its death/corpse won't free this post.", this);
-
-        netObj.Spawn(destroyWithScene: true);
-        _spawnedGuard = netObj;
+        var rotation = atPost ? facing : Quaternion.LookRotation(Vector3.ProjectOnPlane(
+            (via ?? post.position) - start, Vector3.up));
+        var instance = Instantiate(_guardPrefab, start, rotation);
+        _guard = instance.GetComponent<SoldierMutantResponder>();
+        _guard.AssignPurchasePoint(this, post.position, facing, via, !atPost, passage, exit);
+        _guard.NetworkObject.Spawn(destroyWithScene: true);
+        _guardId.Value = _guard.NetworkObjectId;
+        return true;
     }
 
-    private void DespawnGuard()
-    {
-        if (_spawnedGuard != null && _spawnedGuard.IsSpawned &&
-            NetworkManager != null && !NetworkManager.ShutdownInProgress)
-        {
-            _spawnedGuard.Despawn(destroy: true);
-        }
-
-        _spawnedGuard = null;
-    }
-
-    // -------------------------------------------------------------------------
-    // Persistence
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Server-only. Restores purchase/arrival state from the save file for <see cref="_guardPointId"/>,
-    /// so a guard purchased just before quitting is not silently lost on reload. A saved
-    /// "purchased but not yet arrived" state is restored exactly as-is — the guard remains
-    /// scheduled to arrive at the next <see cref="ShiftManager.OnDayStart"/> rather than spawning
-    /// immediately or reverting to unpurchased.
-    /// </summary>
-    private void ApplySavedPurchaseState()
-    {
-        if (string.IsNullOrEmpty(_guardPointId) || SaveDataManager.Instance == null) return;
-
-        GuardPurchasePointSaveEntry saved = SaveDataManager.Instance.GetGuardPurchasePointState(_guardPointId);
-        if (saved == null) return;
-
-        _guardPurchased.Value = saved.Purchased;
-        _guardArrived.Value = saved.Arrived;
-        if (saved.Unlocked)
-            _unlocked.Value = true;
-    }
-
-    /// <summary>
-    /// Server-only. Persists the current purchased/arrived/unlocked state for <see cref="_guardPointId"/>
-    /// to the save file, if a persistent ID is configured. A dead guard's corpse is saved as
-    /// "not arrived" so it never comes back alive on reload. No-op without an ID.
-    /// </summary>
     private void PersistState()
     {
-        if (string.IsNullOrEmpty(_guardPointId) || SaveDataManager.Instance == null) return;
-        SaveDataManager.Instance.SaveGuardPurchasePointState(
-            _guardPointId,
-            _guardPurchased.Value,
-            _guardArrived.Value && !_guardDead,
-            _unlocked.Value);
+        if (!string.IsNullOrEmpty(_guardPointId))
+            SaveDataManager.Instance?.SaveGuardPurchasePointState(_guardPointId, Hired, Arrived,
+                _unlocked.Value, (int)Equipment);
     }
 
-    /// <summary>
-    /// Applies the correct visibility for the sign/post children, the post's material and the
-    /// placeholder guard, based on the current locked/purchased/arrived state. Runs on every peer.
-    ///   - Locked: sign and post hidden — nothing is visible or interactable.
-    ///   - Unlocked, not purchased, not arrived: sign and post visible (buyable) with the default
-    ///     post material.
-    ///   - Unlocked, purchased, not yet arrived: sign and post visible, post swapped to the
-    ///     pending-arrival material.
-    ///   - Unlocked, guard arrived: sign visible, post hidden (the spawned guard stands there).
-    ///   - Any unlocked state: the story placeholder guard is deactivated.
-    /// </summary>
     private void RefreshVisualState()
     {
         bool showPost = _unlocked.Value && !_guardArrived.Value;

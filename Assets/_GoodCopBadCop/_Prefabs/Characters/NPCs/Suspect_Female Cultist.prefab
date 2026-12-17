@@ -151,7 +151,7 @@ PrefabInstance:
     - target: {fileID: 1549626828937643178, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: animator
       value: 
-      objectReference: {fileID: 0}
+      objectReference: {fileID: 1582312133511305762}
     - target: {fileID: 2637578589128851314, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: parentBones.Array.size
       value: 7
@@ -191,7 +191,7 @@ PrefabInstance:
     - target: {fileID: 4239237952860749559, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: Mecanim
       value: 
-      objectReference: {fileID: 0}
+      objectReference: {fileID: 1582312133511305762}
     - target: {fileID: 4239237952860749559, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: SpineBone
       value: 
@@ -228,6 +228,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Suspect_Female Cultist
       objectReference: {fileID: 0}
+    - target: {fileID: 4425771342621210441, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+      propertyPath: animator
+      value: 
+      objectReference: {fileID: 611340612637206940}
     - target: {fileID: 4528955243091184220, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: m_IsActive
       value: 0
@@ -263,7 +267,7 @@ PrefabInstance:
     - target: {fileID: 6270557809546838554, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: animator
       value: 
-      objectReference: {fileID: 0}
+      objectReference: {fileID: 1582312133511305762}
     - target: {fileID: 6270557809546838554, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: suspectData
       value: 
@@ -271,10 +275,10 @@ PrefabInstance:
     - target: {fileID: 6280671352970633788, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: m_Animator
       value: 
-      objectReference: {fileID: 0}
+      objectReference: {fileID: 1582312133511305762}
     - target: {fileID: 6280671352970633788, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: AnimatorParameterEntries.ParameterEntries.Array.size
-      value: 0
+      value: 37
       objectReference: {fileID: 0}
     - target: {fileID: 6479156936672784102, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: m_InScenePlaced
@@ -296,6 +300,10 @@ PrefabInstance:
       propertyPath: Hips
       value: 
       objectReference: {fileID: 1354340027893617522}
+    - target: {fileID: 8318376949120846684, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+      propertyPath: Mecanim
+      value: 
+      objectReference: {fileID: 611340612637206940}
     - target: {fileID: 8318376949120846684, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: SpineBone
       value: 
@@ -735,6 +743,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -3321919801592875672, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
   m_PrefabInstance: {fileID: 4944694183768876979}
   m_PrefabAsset: {fileID: 0}
+--- !u!95 &1582312133511305762 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
+  m_PrefabInstance: {fileID: 4944694183768876979}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &1718879613797152950 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6000407479487422213, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
@@ -900,6 +913,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 8253563836519525749}
   m_SourcePrefab: {fileID: 100100000, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
+--- !u!95 &611340612637206940 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
+  m_PrefabInstance: {fileID: 6418050194046325773}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &1354340027893617522 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5465940246521907071, guid: e025e1d032ebbcf46b93ba22f5f8e491, type: 3}
@@ -950,7 +968,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkAnimatorExpanded: 0
   AuthorityMode: 0
-  m_Animator: {fileID: 0}
+  m_Animator: {fileID: 611340612637206940}
   TransitionStateInfoList:
   - IsCrossFadeExit: 0
     Layer: 0
@@ -1093,7 +1111,155 @@ MonoBehaviour:
     TriggerNameHash: -2100498874
     TransitionIndex: 15
   AnimatorParameterEntries:
-    ParameterEntries: []
+    ParameterEntries:
+    - name: Walking
+      NameHash: 1744665739
+      Synchronize: 1
+      ParameterType: 4
+    - name: Give
+      NameHash: 607913104
+      Synchronize: 1
+      ParameterType: 9
+    - name: ShotUp
+      NameHash: 904796290
+      Synchronize: 1
+      ParameterType: 9
+    - name: Restraining
+      NameHash: 92647627
+      Synchronize: 1
+      ParameterType: 4
+    - name: BeingRestrained
+      NameHash: -1453481290
+      Synchronize: 1
+      ParameterType: 4
+    - name: Shocked
+      NameHash: 1339033456
+      Synchronize: 1
+      ParameterType: 9
+    - name: Die
+      NameHash: 20298039
+      Synchronize: 1
+      ParameterType: 9
+    - name: Aiming Rifle
+      NameHash: 532204138
+      Synchronize: 1
+      ParameterType: 4
+    - name: FiringRifle
+      NameHash: 456538031
+      Synchronize: 1
+      ParameterType: 4
+    - name: TalkSlightSurprise
+      NameHash: 117766982
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkCocky
+      NameHash: 1652864696
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkDismissing
+      NameHash: 1247194270
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkShrug
+      NameHash: -1407593864
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkLookAway
+      NameHash: -205858835
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkPoint
+      NameHash: 1268078276
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkBigCocky
+      NameHash: 959393126
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkBigLaugh
+      NameHash: -2062647880
+      Synchronize: 1
+      ParameterType: 9
+    - name: TalkSarcasticNod
+      NameHash: 932452850
+      Synchronize: 1
+      ParameterType: 9
+    - name: OpeningDoorInwards
+      NameHash: -1234971109
+      Synchronize: 1
+      ParameterType: 4
+    - name: FakeCough
+      NameHash: -1045351539
+      Synchronize: 1
+      ParameterType: 9
+    - name: ShortLaugh
+      NameHash: -1846816292
+      Synchronize: 1
+      ParameterType: 9
+    - name: ThrowFolder
+      NameHash: -984792713
+      Synchronize: 1
+      ParameterType: 9
+    - name: RandomTwitch
+      NameHash: -750325912
+      Synchronize: 1
+      ParameterType: 3
+    - name: Talk1
+      NameHash: 506564194
+      Synchronize: 1
+      ParameterType: 9
+    - name: Talk2
+      NameHash: -2026315816
+      Synchronize: 1
+      ParameterType: 9
+    - name: Talk3
+      NameHash: -264245426
+      Synchronize: 1
+      ParameterType: 9
+    - name: Hit
+      NameHash: 1654612129
+      Synchronize: 1
+      ParameterType: 9
+    - name: ForceIdle
+      NameHash: -1151509048
+      Synchronize: 1
+      ParameterType: 9
+    - name: Running
+      NameHash: -526601997
+      Synchronize: 1
+      ParameterType: 4
+    - name: climbing
+      NameHash: -947335621
+      Synchronize: 1
+      ParameterType: 4
+    - name: Attack
+      NameHash: 1080829965
+      Synchronize: 1
+      ParameterType: 4
+    - name: Death
+      NameHash: 646380074
+      Synchronize: 1
+      ParameterType: 4
+    - name: BangOnShutters
+      NameHash: -1415816482
+      Synchronize: 1
+      ParameterType: 9
+    - name: Sitting
+      NameHash: 655049087
+      Synchronize: 1
+      ParameterType: 4
+    - name: Vomit
+      NameHash: -1318316133
+      Synchronize: 1
+      ParameterType: 9
+    - name: RunningHuman
+      NameHash: -600691554
+      Synchronize: 1
+      ParameterType: 4
+    - name: Swat
+      NameHash: -2100498874
+      Synchronize: 1
+      ParameterType: 9
   AnimatorParametersExpanded: 0
 --- !u!4 &6817262194980254694 stripped
 Transform:

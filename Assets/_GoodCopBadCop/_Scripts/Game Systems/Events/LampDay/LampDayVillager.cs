@@ -64,6 +64,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
     // ── Local cosmetic animation state (every peer) ───────────────────────────
 
     private const string TorchLayerName = "Torch Hold";
+    private const int UnresolvedLayer = -2;
     private const float TorchLayerBlendSpeed = 3f;
 
     private Animator[] _animators = System.Array.Empty<Animator>();
@@ -98,7 +99,8 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
         {
             if (a == null || a.runtimeAnimatorController == null) continue;
             anims.Add(a);
-            layers.Add(a.GetLayerIndex(TorchLayerName));
+            // Hidden mutant variants have no live controller until their mesh is enabled.
+            layers.Add(a.isActiveAndEnabled ? a.GetLayerIndex(TorchLayerName) : UnresolvedLayer);
         }
         _animators = anims.ToArray();
         _torchLayers = layers.ToArray();
@@ -135,6 +137,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
             if (a == null || !a.isActiveAndEnabled) continue;
 
             a.speed = _animSpeedBase * speedMul;
+            if (_torchLayers[i] == UnresolvedLayer) _torchLayers[i] = a.GetLayerIndex(TorchLayerName);
             if (_torchLayers[i] >= 0) a.SetLayerWeight(_torchLayers[i], _torchWeight);
         }
 

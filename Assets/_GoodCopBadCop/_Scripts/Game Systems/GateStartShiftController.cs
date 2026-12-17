@@ -49,6 +49,8 @@ public class GateStartShiftController : Interactable
 
     private bool _beingInteractedWith = false;
 
+    public bool IsOpen => _gateOpen.Value;
+
     public override bool IsInteractable => base.IsInteractable && HasCampaignStarted;
 
     private bool HasCampaignStarted =>

@@ -485,7 +485,7 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         }
 
         // Child of the suspect (so XRayCamera finds it) but outside the rig, so it never
-        // suppresses XRayPlaceholderInternals or follows a deactivated base/mutant version.
+        // suppresses fitted X-ray anatomy or follows a deactivated base/mutant version.
         _xRayWorm.transform.SetParent(root, false);
         _xRayWorm.transform.localPosition = Vector3.zero;
         _xRayWorm.transform.localRotation = Quaternion.identity;

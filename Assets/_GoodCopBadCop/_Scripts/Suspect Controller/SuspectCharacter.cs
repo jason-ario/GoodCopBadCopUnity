@@ -1423,7 +1423,22 @@ public class SuspectCharacter : Interactable
         // Start()/OnEnable(), and disabling the component before its first Start() ever runs
         // would permanently skip that initialization — Blend has no such lifecycle pitfall. This
         // runs identically and locally on every peer, so no RPC is needed.
-        SetLegsAnimatorsBlend(0f);
+        foreach (var legs in GetComponentsInChildren<LegsAnimator>(true))
+        {
+            legs.LegsAnimatorBlend = 0f;
+            // Some variants inherit an empty rig. Bind each version to its own skeleton
+            // before LegsAnimator.Start, including mutants that are activated later.
+            if (legs.Hips && legs.Legs.Count > 0 && !legs.CheckIfSomeOfTheLegsHasNullBone()) continue;
+            var rig = legs.GetComponentInChildren<Animator>(true);
+            if (rig && rig.isHuman)
+            {
+                legs.Mecanim = rig;
+                if (!legs.Hips) legs.Hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+                legs.Finder_AutoFindLegsIfHuman(rig);
+            }
+            if (!legs.Hips || legs.Legs.Count == 0 || legs.CheckIfSomeOfTheLegsHasNullBone())
+                legs.enabled = false;
+        }
 
         // Booth suspects with authored SuspectData.questionResponses get a SuspectWorldDialogue
         // created automatically, sourced from that data, so direct interaction opens the same

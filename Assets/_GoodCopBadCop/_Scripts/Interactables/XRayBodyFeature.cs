@@ -102,6 +102,15 @@ public class XRayBodyFeature : ScriptableRendererFeature
             for (int t = 0; t < targets.Count; t++)
             {
                 var target = targets[t];
+                if (target.Mesh != null)
+                {
+                    if (target.Joint == null || !target.Joint.gameObject.activeInHierarchy) continue;
+                    if (setColor) ctx.cmd.SetGlobalColor(PartColorId, target.Color);
+                    var model = target.Joint.localToWorldMatrix * target.Local;
+                    for (int sub = 0; sub < target.SubMeshCount; sub++)
+                        ctx.cmd.DrawMesh(target.Mesh, model, material, sub, 0);
+                    continue;
+                }
                 var r = target.Renderer;
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
 
