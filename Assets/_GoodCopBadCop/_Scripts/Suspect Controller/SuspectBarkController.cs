@@ -86,6 +86,7 @@ public class SuspectBarkController : NetworkBehaviour
             if (DialogueManager.Instance == null) continue;
             if (DialogueManager.Instance.IsSpeaking) continue;
 
+            if (_suspect.TryGetComponent<SuspectReactionController>(out var reactions) && reactions.SuppressBarks) continue;
             string bark = ResolveBark();
             if (!string.IsNullOrEmpty(bark) && _suspect.Speaking != null)
                 _suspect.Speaking.Say(bark);

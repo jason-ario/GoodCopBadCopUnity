@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using FIMSpace.FProceduralAnimation;
 using Unity.Collections;
+using GoodCopBadCop.Enemies;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -652,7 +653,26 @@ public class MutantEnemy : NetworkBehaviour
     /// Dormant player-corpse mutants stay false so shots still reach PlayerHealth.
     /// </summary>
     public bool CanBeDamagedByPlayers =>
-        _isActive.Value || (_suspectBehaviour != null && _suspectBehaviour.IsWindowAttackHittable);
+        _isActive.Value || _passiveOperator.Value ||
+        (_suspectBehaviour != null && _suspectBehaviour.IsWindowAttackHittable);
+
+    // A dormant operator can be hit without registering as an active threat to guards.
+    private readonly NetworkVariable<bool> _passiveOperator = new();
+
+    private void UpdateOperatorSeat(bool previous, bool seated)
+    {
+        if (seated) gameObject.AddComponent<GoodCopBadCop.Broadcast.OperatorPose>();
+        else if (TryGetComponent<GoodCopBadCop.Broadcast.OperatorPose>(out var pose))
+        {
+            pose.enabled = false;
+            Destroy(pose);
+        }
+    }
+
+    public void SeatRadioOperatorServer()
+    {
+        if (IsServer && !_isActive.Value) _passiveOperator.Value = true;
+    }
 
     /// <summary>
     /// Server-side: whether this active mutant currently has a living player or responder target.
@@ -789,6 +809,8 @@ public class MutantEnemy : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+        _passiveOperator.OnValueChanged += UpdateOperatorSeat;
+        if (_passiveOperator.Value) UpdateOperatorSeat(false, true);
 
         if (IsServer && _autoInitialiseOnSpawn)
         {
@@ -796,6 +818,8 @@ public class MutantEnemy : NetworkBehaviour
         }
 
         // All clients track the synced speed and grounded state for animation
+        _attackCue.OnValueChanged += OnSignatureChanged;
+        OnSignatureChanged(default, _attackCue.Value);
         _networkSpeed.OnValueChanged += OnNetworkSpeedChanged;
         ApplyAnimatorSpeed(_networkSpeed.Value);
 
@@ -827,7 +851,9 @@ public class MutantEnemy : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        _passiveOperator.OnValueChanged -= UpdateOperatorSeat;
         base.OnNetworkDespawn();
+        _attackCue.OnValueChanged -= OnSignatureChanged;
         _networkSpeed.OnValueChanged -= OnNetworkSpeedChanged;
         _networkGrounded.OnValueChanged -= OnNetworkGroundedChanged;
         _networkLookTargetId.OnValueChanged -= OnNetworkLookTargetChanged;
@@ -1054,13 +1080,19 @@ public class MutantEnemy : NetworkBehaviour
     /// Call this before <see cref="InitialiseServer"/> when the enemy's Animator lives on a
     /// child that is only activated at runtime (e.g. the Mutated Version mesh on a SuspectCharacter prefab).
     /// </summary>
-    public void SetAnimator(Animator a)
+    public void SetAnimator(Animator a, SuspectData suspect = null)
     {
         animator = a;
+        _alternateController = suspect == null ? null :
+            suspect.fullMutantStyle == FullMutantStyle.Barrier
+                ? suspect.forwardAttackController : suspect.delayedAttackController;
+        if (a != null && a.runtimeAnimatorController != _alternateController)
+            _primaryController = a.runtimeAnimatorController;
         // The mutant mesh may have been inactive when the initial network state arrived.
         if (!IsSpawned) return;
         ApplyAnimatorSpeed(_networkSpeed.Value);
         ApplyAnimatorGrounded(_networkGrounded.Value);
+        OnSignatureChanged(default, _attackCue.Value);
     }
 
     /// <summary>
@@ -1077,7 +1109,11 @@ public class MutantEnemy : NetworkBehaviour
     /// <see cref="InitialiseServer"/> scales starting health by <see cref="_fullMutantHealthMultiplier"/>.
     /// Server-only; called from <see cref="SuspectCharacter.ActivateFullMutantForm"/>.
     /// </summary>
-    public void MarkAsFullMutant() => _isFullMutant = true;
+    public void MarkAsFullMutant(SuspectData suspect = null)
+    {
+        _isFullMutant = true;
+        _signature = new FullMutantAttack(suspect != null ? suspect.fullMutantStyle : FullMutantStyle.Standard);
+    }
 
     // ── Server Loops ───────────────────────────────────────────────────────────
 
@@ -1101,6 +1137,18 @@ public class MutantEnemy : NetworkBehaviour
             {
                 yield return new WaitForSeconds(retargetInterval);
                 continue;
+            }
+
+            if (InSignatureAttack)
+            {
+                yield return null;
+                continue;
+            }
+
+            if (_signature.Enabled)
+            {
+                _agent.speed = data.moveSpeed;
+                _agent.stoppingDistance = data.stoppingDistance;
             }
 
             if (_isHeld)
@@ -1174,7 +1222,44 @@ public class MutantEnemy : NetworkBehaviour
 
                 if (Time.time < _forceRepathUntilTime)
                     InvalidateDestination();
-                SetAgentDestination(_currentTarget.position, _currentTarget);
+                if (_signature.Enabled)
+                {
+                    // The shared agent stops three metres away, out of reach for a planted crush.
+                    _agent.stoppingDistance = _signature.Rushes ? 1.1f : 0.95f;
+                    if (_signature.Rushes) _agent.speed = Mathf.Min(data.moveSpeed, 1.15f);
+                }
+                Vector3 destination = _signature.Predicts ? PredictCrossing(0f) : _currentTarget.position;
+                bool parkingAttendant = _signature.Blocks || _signature.Advances;
+                if (parkingAttendant)
+                    _signature = FullMutantAttack.ChooseBarrier(destination - transform.position,
+                        transform.forward, !_preferSideBlock && _alternateController != null);
+                if ((_signature.Deals || parkingAttendant || _signature.Sweeps) && HasClearMeleePath(_currentTarget))
+                {
+                    Vector3 offset = destination - transform.position;
+                    Vector3 step = _signature.Sweeps ? _signature.ArcStep(offset) : _signature.ShuffleStep(offset, _shuffleLeft);
+                    if (step != Vector3.ProjectOnPlane(offset, Vector3.up) &&
+                        !_agent.Raycast(transform.position + step, out _) &&
+                        !IsLineBlockedByGeometry(transform.position + Vector3.up,
+                            transform.position + step + Vector3.up, _currentTarget))
+                    {
+                        destination = transform.position + step;
+                        if (!_signature.Sweeps) _shuffleLeft = !_shuffleLeft;
+                    }
+                }
+                if (_signature.Rams)
+                {
+                    Vector3 heading = Vector3.ProjectOnPlane(destination - transform.position, Vector3.up).normalized;
+                    bool straight = Vector3.Dot(_lastRamHeading, heading) > 0.97f &&
+                        Vector3.Dot(transform.forward, heading) > 0.94f &&
+                        Time.time - _lastRunSample < retargetInterval * 1.6f &&
+                        _agent.velocity.sqrMagnitude > 0.1f && !_agent.Raycast(destination, out _) &&
+                        HasClearMeleePath(_currentTarget);
+                    _straightRun = straight ? Mathf.Min(1f, _straightRun + retargetInterval) : 0f;
+                    _lastRamHeading = heading;
+                    _lastRunSample = Time.time;
+                    _agent.speed = data.moveSpeed * Mathf.Lerp(0.78f, 1.25f, _straightRun);
+                }
+                SetAgentDestination(destination, _currentTarget);
 
                 float distanceToTarget = Vector3.Distance(transform.position, _currentTarget.position);
                 bool pathBlocked = !_agent.pathPending
@@ -1188,7 +1273,9 @@ public class MutantEnemy : NetworkBehaviour
                                                                       _currentTarget.position + Vector3.up,
                                                                       _currentTarget);
 
-                if (distanceToTarget <= data.attackRange && !sealedOffBehindWall)
+                float meleeRange = _signature.Enabled ? _signature.Range : data.attackRange;
+                if (distanceToTarget <= meleeRange && !sealedOffBehindWall &&
+                    (!_signature.Enabled || HasClearMeleePath(_currentTarget)))
                 {
                     ResetFrustration();
                     TryAttack();
@@ -2183,6 +2270,12 @@ public class MutantEnemy : NetworkBehaviour
             _footstepTimer = 0f;
         }
 
+        if (InSignatureAttack)
+        {
+            TickSignatureAttack();
+            return;
+        }
+
         // ── Rotation Tracking ──────────────────────────────────────────────────
         // If we are in range to attack something, ensure we rotate to face it 
         // regardless of whether the NavMeshAgent is currently "moving".
@@ -2290,6 +2383,7 @@ public class MutantEnemy : NetworkBehaviour
     /// </summary>
     public void SetHeld(bool held)
     {
+        if (held) EndSignatureAttack();
         _isHeld = held;
     }
 
@@ -2306,6 +2400,7 @@ public class MutantEnemy : NetworkBehaviour
     /// </summary>
     public void SuspendForLineup()
     {
+        EndSignatureAttack();
         StopAllCoroutines();
     }
 
@@ -2808,9 +2903,238 @@ public class MutantEnemy : NetworkBehaviour
 
     // ── Attack ─────────────────────────────────────────────────────────────────
 
+    // Server-only attack state. Replicate the start time so that late joiners can
+    // enter the correct part of the clip without repeating an impact.
+    private FullMutantAttack _signature;
+    // Keep the timing and variant atomic, including on a client joining mid-windup.
+    internal struct AttackCue : INetworkSerializeByMemcpy, IEquatable<AttackCue>
+    {
+        public double Start;
+        public FullMutantStyle Style;
+        public bool Delayed;
+        public bool Equals(AttackCue other) =>
+            Start.Equals(other.Start) && Style == other.Style && Delayed == other.Delayed;
+    }
+
+    private readonly NetworkVariable<AttackCue> _attackCue =
+        new NetworkVariable<AttackCue>(new AttackCue { Start = -1d });
+    private bool InSignatureAttack => _attackCue.Value.Start >= 0d;
+    private bool _shuffleLeft;
+    private bool _preferSideBlock;
+    private RuntimeAnimatorController _primaryController;
+    private AnimatorOverrideController _alternateController;
+    private bool _headingLocked;
+    private bool _contactResolved;
+    private Vector3 _rushHeading;
+    private float _rushLength;
+    private float _rushProgress;
+    private Vector3 _lastRamHeading;
+    private float _straightRun;
+    private float _lastRunSample;
+    private bool _ramStopped;
+    private float _lastMouthSample;
+
+    internal bool HasClearMeleePath(Transform target)
+    {
+        return !IsLineBlockedByGeometry(transform.position + Vector3.up, target.position + Vector3.up, target);
+    }
+
+    private void OnSignatureChanged(AttackCue previous, AttackCue current)
+    {
+        if (animator == null) return;
+        if (_alternateController != null && _primaryController != null)
+        {
+            bool alternate = current.Delayed || current.Style == FullMutantStyle.Advance;
+            RuntimeAnimatorController selected = alternate ? _alternateController : _primaryController;
+            if (animator.runtimeAnimatorController != selected)
+                animator.runtimeAnimatorController = selected;
+        }
+        if (current.Start < 0d || !animator.isActiveAndEnabled) return;
+
+        float elapsed = Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - current.Start));
+        if (elapsed < new FullMutantAttack(current.Style, current.Delayed).Duration)
+            animator.CrossFadeInFixedTime(PrimaryAttackStateName, 0.07f, 0, elapsed);
+    }
+
+    private Transform _sampledTarget;
+    private Vector3 _sampledPosition;
+    private float _sampleTime;
+    private Vector3 _targetVelocity;
+
+    private Vector3 PredictCrossing(float elapsed)
+    {
+        Vector3 current = _currentTarget.position;
+        float dt = Time.time - _sampleTime;
+        // Sample across multiple server ticks so interpolated targets don't alternate
+        // between standing still and jumping forward during the short windup.
+        bool reset = _sampledTarget != _currentTarget || dt > 0.75f;
+        if (reset || dt >= 0.06f)
+        {
+            _targetVelocity = reset ? Vector3.zero : (current - _sampledPosition) / dt;
+            _sampledTarget = _currentTarget;
+            _sampledPosition = current;
+            _sampleTime = Time.time;
+        }
+
+        Vector3 crossing = _signature.PredictPosition(current, _targetVelocity, elapsed);
+        if (crossing == current || _agent.Raycast(crossing, out _) ||
+            IsLineBlockedByGeometry(transform.position + Vector3.up, crossing + Vector3.up, _currentTarget))
+            return current;
+        return crossing;
+    }
+
+    private void BeginSignatureAttack()
+    {
+        _agent.isStopped = true;
+        _agent.updateRotation = false;
+        _agent.ResetPath();
+        InvalidateDestination();
+        ResetStuckWatchdog();
+        _headingLocked = false;
+        _contactResolved = false;
+        _rushProgress = 0f;
+        _ramStopped = false;
+        _lastMouthSample = _signature.ContactTime;
+        _straightRun = 0f;
+        _rushLength = 0f;
+        // Pick once per swing so the decision doesn't flicker on each chase update.
+        if (_signature.Blocks || _signature.Advances)
+            _preferSideBlock = _signature.Advances && UnityEngine.Random.value < 0.4f;
+        bool delayed = _signature.Deals && _alternateController != null && UnityEngine.Random.value < 0.5f;
+        _signature = new FullMutantAttack(_signature.Style, delayed);
+        _attackCooldownTimer = Time.time + Mathf.Max(data.attackCooldown, _signature.Duration);
+        _attackCue.Value = new AttackCue { Start = NetworkManager.ServerTime.Time, Style = _signature.Style, Delayed = delayed };
+    }
+
+    private void TickSignatureAttack()
+    {
+        if (!_agent.isOnNavMesh || _isHeld || _knockbackCoroutine != null)
+        {
+            EndSignatureAttack();
+            return;
+        }
+
+        float elapsed = (float)(NetworkManager.ServerTime.Time - _attackCue.Value.Start);
+        if (!_headingLocked)
+        {
+            if (_currentTarget == null)
+            {
+                EndSignatureAttack();
+                return;
+            }
+
+            Vector3 aim = _signature.Predicts ? PredictCrossing(elapsed) : _currentTarget.position;
+            Vector3 offset = Vector3.ProjectOnPlane(aim - transform.position, Vector3.up);
+            // The barrier extends to his left. Turn the torso to put that arm over the target.
+            if (_signature.Blocks) offset = Quaternion.AngleAxis(45f, Vector3.up) * offset;
+            if (offset.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation,
+                    Quaternion.LookRotation(offset), data.angularSpeed * Time.deltaTime);
+
+            if (elapsed < _signature.LockTime) return;
+            _headingLocked = true;
+            _rushHeading = transform.forward;
+            _rushLength = _signature.RushDistance(offset.magnitude);
+        }
+
+        if (_signature.Sweeps)
+        {
+            if (!_contactResolved && elapsed >= _signature.ContactTime && attackHitbox != null && animator != null)
+            {
+                _contactResolved = attackHitbox.SweepMouth(this, animator.transform, _signature,
+                    _lastMouthSample, elapsed, data.damagePerHit) || elapsed >= _signature.SweepEnd;
+                _lastMouthSample = elapsed;
+            }
+            if (elapsed >= _signature.Duration) EndSignatureAttack();
+            return;
+        }
+
+        if (_signature.Rams)
+        {
+            TickRam(elapsed);
+            return;
+        }
+
+        if (!_contactResolved)
+        {
+            float travel = _rushLength * _signature.TravelFraction(elapsed);
+            if (travel > _rushProgress)
+            {
+                float step = travel - _rushProgress;
+                Vector3 end = transform.position + _rushHeading * (step + _agent.radius);
+                // Never steer around a newly closed door or slide down a NavMesh boundary.
+                if (_agent.Raycast(end, out _) ||
+                    IsLineBlockedByGeometry(transform.position + Vector3.up, end + Vector3.up))
+                    _rushLength = 0f;
+                else
+                    _agent.Move(_rushHeading * step);
+                _rushProgress = travel;
+            }
+
+            if (elapsed >= _signature.ContactTime)
+            {
+                _contactResolved = true;
+                if (attackHitbox != null)
+                    attackHitbox.PerformContact(this, _signature, data.damagePerHit);
+            }
+        }
+
+        if (elapsed >= _signature.Duration)
+            EndSignatureAttack();
+    }
+
+    private void TickRam(float elapsed)
+    {
+        if (elapsed >= _signature.Duration)
+        {
+            EndSignatureAttack();
+            return;
+        }
+        if (_ramStopped || elapsed < _signature.ContactTime) return;
+
+        float travel = _rushLength * _signature.TravelFraction(elapsed);
+        // Only a miss slides past the target. The skid cannot deal damage.
+        float skid = Mathf.InverseLerp(_signature.RamEnd, _signature.RamEnd + 0.6f, elapsed);
+        float slide = 0.9f * skid * (2f - skid);
+        float step = Mathf.Max(0f, travel + slide - _rushProgress);
+        Vector3 end = transform.position + _rushHeading * (step + _agent.radius);
+        bool blocked = _agent.Raycast(end, out _) ||
+            IsLineBlockedByGeometry(transform.position + Vector3.up, end + Vector3.up);
+        bool hit = !_contactResolved && attackHitbox != null &&
+            attackHitbox.PerformContact(this, _signature, data.damagePerHit,
+                blocked ? 0f : Mathf.Max(0f, travel - _rushProgress));
+        _contactResolved = elapsed >= _signature.RamEnd || hit || blocked;
+        if (blocked || hit)
+        {
+            _ramStopped = true;
+            // Jump directly to the recoil on every peer, including late joiners.
+            if (elapsed < _signature.RamEnd)
+                _attackCue.Value = new AttackCue { Style = _signature.Style,
+                    Start = NetworkManager.ServerTime.Time - _signature.RamEnd };
+            return;
+        }
+        _agent.Move(_rushHeading * step);
+        _rushProgress += step;
+    }
+
+    private void EndSignatureAttack()
+    {
+        if (!IsServer || !InSignatureAttack) return;
+        _attackCue.Value = new AttackCue { Start = -1d };
+        if (_agent == null) return;
+        _agent.updateRotation = true;
+        if (!_isDead && _agent.isActiveAndEnabled && _agent.isOnNavMesh && _knockbackCoroutine == null)
+            _agent.isStopped = false;
+    }
+
     private void TryAttack()
     {
         if (Time.time < _attackCooldownTimer)
+            return;
+
+        if (_signature.Enabled && (_knockbackCoroutine != null || _agent.isStopped ||
+            _currentTarget == null || Vector3.Dot(transform.forward,
+                (_currentTarget.position - transform.position).normalized) < 0.6f))
             return;
 
         _attackCooldownTimer = Time.time + data.attackCooldown;
@@ -2847,6 +3171,12 @@ public class MutantEnemy : NetworkBehaviour
                 if (extraTarget == null || !extraTarget.IsMutantTargetAlive)
                     return;
             }
+        }
+
+        if (_signature.Enabled)
+        {
+            BeginSignatureAttack();
+            return;
         }
 
         float hitDelay = PlayAttackAnimation();
@@ -2970,6 +3300,7 @@ public class MutantEnemy : NetworkBehaviour
     public void Immobilize(float duration)
     {
         if (!IsServer || _isDead) return;
+        EndSignatureAttack();
         StartCoroutine(ImmobilizeCoroutine(duration));
     }
 
@@ -2999,6 +3330,7 @@ public class MutantEnemy : NetworkBehaviour
             return;
         direction.Normalize();
 
+        EndSignatureAttack();
         if (_knockbackCoroutine != null)
             StopCoroutine(_knockbackCoroutine);
         _knockbackCoroutine = StartCoroutine(KnockbackCoroutine(direction));
@@ -3064,7 +3396,13 @@ public class MutantEnemy : NetworkBehaviour
 
         if (!_isActive.Value)
         {
-            if (_suspectBehaviour == null || !_suspectBehaviour.TryActivateFromWindowHit())
+            if (_passiveOperator.Value)
+            {
+                if (amount <= 0f) return;
+                _passiveOperator.Value = false;
+                InitialiseServer();
+            }
+            else if (_suspectBehaviour == null || !_suspectBehaviour.TryActivateFromWindowHit())
                 return;
         }
 
@@ -3690,6 +4028,7 @@ public class MutantEnemy : NetworkBehaviour
         // standing, solid and un-ragdolled on every screen. Core corpse state therefore runs
         // first, and every side effect is isolated through RunDeathStep.
         _isDead = true;
+        EndSignatureAttack();
         RunDeathStep("zero boss health", SyncBossHealth);
         RunDeathStep("stop agent", () =>
         {

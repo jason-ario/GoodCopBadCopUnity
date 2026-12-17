@@ -38,6 +38,11 @@ public class SuspectData : ScriptableObject
              "Must be assigned for the full-mutant path to activate — mirrors introDialogue in structure and usage. " +
              "Leave null to disable the full-mutant booth encounter for this suspect.")]
     public ScriptedDialogue fullMutantDialogue;
+    public GoodCopBadCop.Enemies.FullMutantStyle fullMutantStyle;
+    [Tooltip("Optional delayed strike using the same base controller as the mutant's usual attack.")]
+    public AnimatorOverrideController delayedAttackController;
+    [Tooltip("Optional advancing strike for the parking attendant's barrier attack.")]
+    public AnimatorOverrideController forwardAttackController;
 
     [Header("Replacement System")]
     [Tooltip("Face photo used when this suspect returns as an uncanny replacement after being killed. " +

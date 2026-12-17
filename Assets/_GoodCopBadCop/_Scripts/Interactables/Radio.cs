@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using GoodCopBadCop.Broadcast;
 using UnityEngine;
 
 /// <summary>
@@ -20,6 +21,28 @@ public class Radio : Interactable
 
     /// <summary>Whether the radio is currently switched on (audible), for systems outside the audio pipeline (e.g. AmbientMusicManager).</summary>
     public bool IsOn => _isOn.Value;
+    private readonly NetworkVariable<bool> _news = new();
+    private NewsReceiver _receiver;
+
+    public override string GetHoldInteractVerb(PlayerInteractionController player) =>
+        _news.Value ? Loc.N("Tune to 88.4 FM · Music") : Loc.N("Tune to 93.7 FM · News");
+
+    public override void InteractHold(PlayerInteractionController player) => TuneServerRpc(!_news.Value);
+
+    [ServerRpc(RequireOwnership = false)]
+    private void TuneServerRpc(bool news, ServerRpcParams rpc = default)
+    {
+        if (!NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var client) ||
+            client.PlayerObject == null || (client.PlayerObject.transform.position - transform.position).sqrMagnitude > 25f) return;
+        _news.Value = news;
+        if (!IsOn) HandleToggleServer();
+    }
+
+    private void StationChanged(bool previous, bool news)
+    {
+        audioSource.mute = !IsOn || news;
+        _receiver.Tune();
+    }
 
     /// <summary>Distance within which this radio is considered close enough to duck ambient music while it is on.</summary>
     public float AmbientDuckRange => ambientDuckRange;
@@ -70,6 +93,9 @@ public class Radio : Interactable
         // Route the song source into the Music mixer group so the Music volume setting applies.
         GoodCopBadCop.Audio.GameAudioMixer.Route(audioSource);
 
+        if (_receiver == null) _receiver = NewsReceiver.Create(transform, ambientDuckRange);
+        _receiver.gameObject.SetActive(true);
+        _news.OnValueChanged += StationChanged;
         _isOn.OnValueChanged             += OnIsOnChanged;
         _currentSongIndex.OnValueChanged += OnSongIndexChanged;
         ShiftManager.OnDayTransitionBlackout += HandleDayTransitionBlackout;
@@ -79,12 +105,14 @@ public class Radio : Interactable
         if (_stationRunning.Value && _currentSongIndex.Value >= 0)
         {
             PlayAtCurrentNetworkPosition(_currentSongIndex.Value);
-            audioSource.mute = !_isOn.Value;
+            audioSource.mute = !IsOn || _news.Value;
         }
     }
 
     public override void OnNetworkDespawn()
     {
+        _news.OnValueChanged -= StationChanged;
+        if (_receiver != null) _receiver.gameObject.SetActive(false);
         _isOn.OnValueChanged             -= OnIsOnChanged;
         _currentSongIndex.OnValueChanged -= OnSongIndexChanged;
         ShiftManager.OnDayTransitionBlackout -= HandleDayTransitionBlackout;
@@ -101,11 +129,15 @@ public class Radio : Interactable
     }
 
     // -------------------------------------------------------------------------
-    // Update — server only, checks when the current song finishes
+    // Local receiver and server playlist clock
     // -------------------------------------------------------------------------
 
     private void Update()
     {
+        if (!IsSpawned || _receiver == null || !NetworkManager.IsListening) return;
+        var signal = ShiftManager.Instance != null ? ShiftManager.Instance.Broadcast : default;
+        _receiver.Listen(IsOn && _news.Value, IsOn && !_news.Value, signal, NetworkManager.ServerTime.Time);
+
         if (!IsServer || !_stationRunning.Value) return;
         if (songs == null || songs.Length == 0) return;
         if (NetworkManager.Singleton == null) return;
@@ -125,7 +157,7 @@ public class Radio : Interactable
     public override string GetInteractVerb(PlayerInteractionController player)
     {
         if (!string.IsNullOrEmpty(interactVerb)) return interactVerb;
-        return _isOn.Value ? Loc.N("Turn off") : Loc.N("Turn on");
+        return IsOn ? (_news.Value ? Loc.N("Turn off · 93.7 FM") : Loc.N("Turn off · 88.4 FM")) : Loc.N("Turn on");
     }
 
     public override void Interact(PlayerInteractionController player)
@@ -237,7 +269,7 @@ public class Radio : Interactable
             if (!audioSource.isPlaying && _currentSongIndex.Value >= 0)
                 PlayAtCurrentNetworkPosition(_currentSongIndex.Value);
 
-            audioSource.mute = false;
+            audioSource.mute = _news.Value;
         }
         else
         {
@@ -251,7 +283,7 @@ public class Radio : Interactable
 
         // Play the new song at the correct position; respect the current mute state.
         PlayAtCurrentNetworkPosition(newValue);
-        audioSource.mute = !_isOn.Value;
+        audioSource.mute = !IsOn || _news.Value;
     }
 
     // -------------------------------------------------------------------------

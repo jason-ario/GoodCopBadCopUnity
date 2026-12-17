@@ -8,7 +8,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Playables;
 
-public class ShiftManager : NetworkBehaviour
+public partial class ShiftManager : NetworkBehaviour
 {
     public static ShiftManager Instance;
 
@@ -876,6 +876,7 @@ public class ShiftManager : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+        StartRadioSync();
         _networkCurrentDay.OnValueChanged += OnCurrentDayChanged;
         ClearIntroCutsceneInProgress();
 
@@ -891,6 +892,7 @@ public class ShiftManager : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        StopRadioSync();
         _networkCurrentDay.OnValueChanged -= OnCurrentDayChanged;
         ClearIntroCutsceneInProgress();
         ClearLocalIntroCutsceneActive();

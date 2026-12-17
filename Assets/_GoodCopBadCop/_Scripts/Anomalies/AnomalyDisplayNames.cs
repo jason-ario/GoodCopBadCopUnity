@@ -58,6 +58,7 @@ public static class AnomalyDisplayNames
         // Internal (X-ray)
         { "SubdermalWormAnomaly",       "Subdermal Worm" },
         { "EggClusterAnomaly",           "Egg Cluster" },
+        { "RottingOrgansAnomaly",       "Rotting Organs" },
         { "RibSpursAnomaly",             "Rib Spurs" },
     };
 

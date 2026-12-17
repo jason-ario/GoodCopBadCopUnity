@@ -112,6 +112,7 @@ public class Flashlight : PickableObject
     private const float BeamUpperBodyHeight = 1.1f;
 
     private float _beamCheckTimer;
+    private float _nextBeamSample;
     private SuspectCharacter _beamTarget;
     private float _beamLastOnTargetTime = -999f;
 
@@ -143,7 +144,17 @@ public class Flashlight : PickableObject
         }
 
         _beamLastOnTargetTime = Time.time;
-        if (hitSuspect == _beamTarget) return;
+        if (hitSuspect == _beamTarget)
+        {
+            if (Time.time >= _nextBeamSample && SuspectReactionController.UsesPrototype(hitSuspect))
+            {
+                _nextBeamSample = Time.time + 0.5f;
+                if (hitSuspect.TryGetComponent<SuspectReactionController>(out var reactions) && reactions.IsSpawned)
+                    reactions.BeamSampleRpc();
+            }
+            return;
+        }
+        _nextBeamSample = Time.time + 0.5f;
 
         _beamTarget = hitSuspect;
         SuspectReactionController.Report(hitSuspect,

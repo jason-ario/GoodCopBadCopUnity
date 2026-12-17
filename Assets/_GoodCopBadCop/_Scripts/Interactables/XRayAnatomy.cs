@@ -26,6 +26,7 @@ public sealed class XRayAnatomy : ScriptableObject
 
     public void Collect(SuspectCharacter suspect, List<XRayCamera.Target> bones, List<XRayCamera.Target> organs)
     {
+        var rot = suspect.GetComponentInChildren<RottingOrgansAnomaly>();
         suspect.GetComponentsInChildren(false, _rigs);
         foreach (var rig in _rigs)
         {
@@ -42,7 +43,13 @@ public sealed class XRayAnatomy : ScriptableObject
                 _fits.Add(rig, fit);
             }
             bones.AddRange(fit.Bones);
-            organs.AddRange(fit.Organs);
+            // Copy the current lesions into this scan, leaving the cached fit healthy.
+            foreach (var organ in fit.Organs)
+            {
+                var target = organ;
+                if (rot != null && rot.isActiveAndEnabled) target.Lesion = rot.Lesion(target.Site);
+                organs.Add(target);
+            }
         }
         _rigs.Clear();
     }
@@ -144,6 +151,19 @@ public sealed class XRayAnatomy : ScriptableObject
                     Joint = joint, Mesh = part.Mesh, Local = Frame(joint).inverse * map * part.Model,
                     Color = part.Tint, SubMeshCount = part.Mesh.subMeshCount
                 };
+                // Resolve the imported mesh names only once per rig.
+                if (part.Organ)
+                {
+                    target.Site = part.Mesh.name switch
+                    {
+                        "l_lung" => RottingOrgansAnomaly.Site.LeftLung,
+                        "r_lung" => RottingOrgansAnomaly.Site.RightLung,
+                        "heart" => RottingOrgansAnomaly.Site.Heart,
+                        "liver" => RottingOrgansAnomaly.Site.Liver,
+                        "small_intestine001" => RottingOrgansAnomaly.Site.Bowel,
+                        _ => RottingOrgansAnomaly.Site.None
+                    };
+                }
                 (part.Organ ? Organs : Bones).Add(target);
             }
         }

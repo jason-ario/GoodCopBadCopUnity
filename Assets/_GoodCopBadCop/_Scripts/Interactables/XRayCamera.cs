@@ -37,6 +37,8 @@ public class XRayCamera : MonoBehaviour
         public Matrix4x4 Local;
         public int SubMeshCount;
         public Color Color;
+        public RottingOrgansAnomaly.Site Site;
+        public Vector4 Lesion;
     }
 
     /// <summary>One scan mode of the machine (e.g. Skeletal, Deep Tissue, Organs).</summary>

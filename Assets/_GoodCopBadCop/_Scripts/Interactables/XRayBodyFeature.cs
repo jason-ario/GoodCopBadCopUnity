@@ -38,6 +38,8 @@ public class XRayBodyFeature : ScriptableRendererFeature
     {
         private static readonly int PartColorId = Shader.PropertyToID("_XRayPartColor");
 
+        private static readonly int LesionId = Shader.PropertyToID("_XRayLesion");
+
         public Material DefaultBodyMaterial;
 
         private class PassData
@@ -106,9 +108,11 @@ public class XRayBodyFeature : ScriptableRendererFeature
                 {
                     if (target.Joint == null || !target.Joint.gameObject.activeInHierarchy) continue;
                     if (setColor) ctx.cmd.SetGlobalColor(PartColorId, target.Color);
+                    if (target.Lesion.w > 0) ctx.cmd.SetGlobalVector(LesionId, target.Lesion);
                     var model = target.Joint.localToWorldMatrix * target.Local;
                     for (int sub = 0; sub < target.SubMeshCount; sub++)
                         ctx.cmd.DrawMesh(target.Mesh, model, material, sub, 0);
+                    if (target.Lesion.w > 0) ctx.cmd.SetGlobalVector(LesionId, Vector4.zero);
                     continue;
                 }
                 var r = target.Renderer;

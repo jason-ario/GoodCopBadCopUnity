@@ -28,6 +28,7 @@ public class MutantAttackHitbox : MonoBehaviour
     private MutantEnemy _owner;
 
     private static readonly Collider[] OverlapBuffer = new Collider[8];
+    private static readonly Collider[] ContactBuffer = new Collider[48];
 
     private void Awake()
     {
@@ -61,12 +62,80 @@ public class MutantAttackHitbox : MonoBehaviour
 
         Debug.Log($"[MutantAttackHitbox] PerformHitScan at {transform.position} radius={sphereRadius} - {hitCount} colliders overlapped.", this);
 
+        DamageFirstTarget(OverlapBuffer, hitCount, damage, null, default);
+    }
+
+    // The attack point can be inactive on a suspect. Use the server's actual root pose
+    // after NavMesh movement, independent of the client's animated hand transforms.
+    public bool PerformContact(MutantEnemy owner, GoodCopBadCop.Enemies.FullMutantAttack attack, float damage, float step = 0f)
+    {
+        if (!owner.IsServer || !attack.Enabled || attack.Sweeps) return false;
+
+        Transform origin = owner.transform;
+        // Sweep the entire step, including a long frame, before advancing the agent.
+        float depth = attack.Reach + step;
+        Vector3 centre = origin.position + Vector3.up + origin.forward * (depth * 0.5f)
+                         + origin.right * attack.LateralCenter;
+        int count = Physics.OverlapBoxNonAlloc(centre,
+            new Vector3(attack.HalfWidth, 0.85f, depth * 0.5f), ContactBuffer,
+            origin.rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        if (attack.Rams)
+        {
+            // OverlapBox returns colliders in arbitrary order. Resolve the nearest valid root first.
+            for (int i = 1; i < count; i++)
+            {
+                Collider next = ContactBuffer[i];
+                float distance = Vector3.Dot(next.transform.root.position - origin.position, origin.forward);
+                int j = i;
+                while (j > 0 && Vector3.Dot(ContactBuffer[j - 1].transform.root.position - origin.position,
+                           origin.forward) > distance)
+                {
+                    ContactBuffer[j] = ContactBuffer[j - 1];
+                    j--;
+                }
+                ContactBuffer[j] = next;
+            }
+        }
+        return DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack, step);
+    }
+
+    internal bool SweepMouth(MutantEnemy owner, Transform rig, GoodCopBadCop.Enemies.FullMutantAttack attack,
+        float previous, float elapsed, float damage)
+    {
+        if (!owner.IsServer || !attack.Sweeps || previous > attack.SweepEnd || elapsed < attack.ContactTime)
+            return false;
+
+        // Subdivide on slow ticks so a chord across the circle cannot hit the safe inside lane.
+        float end = Mathf.Min(elapsed, attack.SweepEnd);
+        Vector3 from = rig.TransformPoint(attack.MouthPosition(previous));
+        do
+        {
+            previous = Mathf.Min(previous + 1f / 30f, end);
+            Vector3 to = rig.TransformPoint(attack.MouthPosition(previous));
+            int count = Physics.OverlapCapsuleNonAlloc(from, to, attack.HalfWidth, ContactBuffer,
+                Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            if (DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack))
+                return true;
+            from = to;
+        } while (previous < end);
+        return false;
+    }
+
+    private bool DamageFirstTarget(Collider[] contacts, int hitCount, float damage, MutantEnemy owner,
+        GoodCopBadCop.Enemies.FullMutantAttack attack, float step = 0f)
+    {
         for (int i = 0; i < hitCount; i++)
         {
-            Collider col = OverlapBuffer[i];
+            Collider col = contacts[i];
+            if (col == null) continue;
 
             // Walk up to the root to find a tagged player object.
             Transform root = col.transform.root;
+
+            if (owner != null && (root == owner.transform.root ||
+                (!attack.Sweeps && !attack.Contains(root.position - owner.transform.position, owner.transform.forward, step)) ||
+                !owner.HasClearMeleePath(root)))
+                continue;
 
             if (root.CompareTag(playerTag))
             {
@@ -85,7 +154,7 @@ public class MutantAttackHitbox : MonoBehaviour
                 Debug.Log($"[MutantAttackHitbox] Hit player '{root.name}' via collider '{col.name}' for {damage} damage.", this);
 
                 // Only damage once per swing even if multiple colliders on same player.
-                break;
+                return true;
             }
 
             // Not a tagged player — check for a guard soldier target instead, so mutants can
@@ -97,7 +166,7 @@ public class MutantAttackHitbox : MonoBehaviour
                 Debug.Log($"[MutantAttackHitbox] Hit soldier '{root.name}' via collider '{col.name}' for {damage} damage.", this);
 
                 // Only damage once per swing even if multiple colliders on same soldier.
-                break;
+                return true;
             }
 
             // Registered extra targets (e.g. Day 5's escorted procession villagers).
@@ -106,9 +175,10 @@ public class MutantAttackHitbox : MonoBehaviour
             {
                 extraTarget.TakeMutantHit(damage, col.ClosestPoint(transform.position));
                 Debug.Log($"[MutantAttackHitbox] Hit mutant target '{root.name}' via collider '{col.name}' for {damage} damage.", this);
-                break;
+                return true;
             }
         }
+        return false;
     }
 
     /// <summary>

@@ -173,20 +173,22 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 		// needs no keyword: _WormParams.w == 0 (the default) skips everything.
 		// The worm is a chain of capsules through points on the skin, so it can crawl in any direction.
 		// _WormPoints[i] : xyz = world point on the skin for body segment i (head = 0), w = thickness (0-1 taper)
-		// _WormSides[i]  : xyz = outward ray from the neck→head axis through that point (depth is measured along it)
-		// _WormParams    : x = bulge height, y = width sigma (world), z = depth tolerance off the skin, w = segment count
+		// _WormSides[i]  : xyz = outward ray from the local bone axis through that point (depth is measured along it)
+		// _WormParams    : x = bulge height, y = width sigma (world), z = depth tolerance off the skin, w = worm count
 		// _WormTint      : rgb = bruise tint, a = tint strength
 		// _WormShade     : x = per-pixel bump strength (normal tilt multiplier), y = flank crease darkening
 		#define WORM_MAX_SEGMENTS 8
-		float4 _WormPoints[WORM_MAX_SEGMENTS];
-		float4 _WormSides[WORM_MAX_SEGMENTS];
+		#define WORM_MAX_COUNT 5
+		float4 _WormBounds[WORM_MAX_COUNT]; // center.xyz and squared influence radius
+		float4 _WormPoints[WORM_MAX_SEGMENTS * WORM_MAX_COUNT];
+		float4 _WormSides[WORM_MAX_SEGMENTS * WORM_MAX_COUNT];
 		float4 _WormParams;
 		float4 _WormTint;
 		float4 _WormShade;
 
 		float SubdermalWormMask(float3 positionWS)
 		{
-			int count = min((int)_WormParams.w, WORM_MAX_SEGMENTS);
+			int count = min((int)_WormParams.w, WORM_MAX_COUNT);
 			float sigma2 = max(_WormParams.y * _WormParams.y, 1e-10);
 			float invSigma2 = 1.0 / sigma2;
 			float cutoff2 = 9.0 * sigma2;
@@ -194,32 +196,42 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 			float mask = 0.0;
 
 			[loop]
-			for (int i = 0; i < count - 1; i++)
+			for (int worm = 0; worm < count; worm++)
 			{
-				float3 a = _WormPoints[i].xyz;
-				float3 ab = _WormPoints[i + 1].xyz - a;
-				float3 w = positionWS - a;
+				float3 delta = positionWS - _WormBounds[worm].xyz;
+				if (dot(delta, delta) > _WormBounds[worm].w) continue;
 
-				// _WormSides holds the outward ray each path point was placed along. Everything on
-				// that ray counts as "under" the worm, so depth is stripped along it before measuring
-				// width. This keeps the ridge on steep, recessed skin (beside the nose, eye sockets,
-				// mouth corners), where the measured surface steps away from the real one.
-				float3 n = _WormSides[i].xyz + _WormSides[i + 1].xyz;
-				n *= rsqrt(max(dot(n, n), 1e-10));
-				float3 abT = ab - dot(ab, n) * n;
-				float3 wT = w - dot(w, n) * n;
-				float t = saturate(dot(wT, abT) / max(dot(abT, abT), 1e-10));
+				// Each chain is independent. Never join one tail to the next head.
+				int first = worm * WORM_MAX_SEGMENTS;
+				[loop]
+				for (int segment = 0; segment < WORM_MAX_SEGMENTS - 1; segment++)
+				{
+					int i = first + segment;
+					float3 a = _WormPoints[i].xyz;
+					float3 ab = _WormPoints[i + 1].xyz - a;
+					float3 w = positionWS - a;
 
-				// Off-skin offset along the ray: ignored within tolerance.
-				float dn = dot(w - ab * t, n);
-				if (abs(dn) > depthTolerance) continue;
+					// _WormSides holds the outward ray each path point was placed along. Everything on
+					// that ray counts as "under" the worm, so depth is stripped along it before measuring
+					// width. This keeps the ridge on steep, recessed skin (beside the nose, eye sockets,
+					// mouth corners), where the measured surface steps away from the real one.
+					float3 n = _WormSides[i].xyz + _WormSides[i + 1].xyz;
+					n *= rsqrt(max(dot(n, n), 1e-10));
+					float3 abT = ab - dot(ab, n) * n;
+					float3 wT = w - dot(w, n) * n;
+					float t = saturate(dot(wT, abT) / max(dot(abT, abT), 1e-10));
 
-				float3 vt = wT - abT * t;
-				float d2 = dot(vt, vt);
-				if (d2 > cutoff2) continue;
+					// Off-skin offset along the ray: ignored within tolerance.
+					float dn = dot(w - ab * t, n);
+					if (abs(dn) > depthTolerance) continue;
 
-				float taper = lerp(_WormPoints[i].w, _WormPoints[i + 1].w, t);
-				mask = max(mask, exp(-d2 * invSigma2) * taper);
+					float3 vt = wT - abT * t;
+					float d2 = dot(vt, vt);
+					if (d2 > cutoff2) continue;
+
+					float taper = lerp(_WormPoints[i].w, _WormPoints[i + 1].w, t);
+					mask = max(mask, exp(-d2 * invSigma2) * taper);
+				}
 			}
 			return mask;
 		}

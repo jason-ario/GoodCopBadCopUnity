@@ -1,4 +1,5 @@
 using System;
+using GoodCopBadCop.Booth;
 using System.Collections;
 using System.Collections.Generic;
 using GoodCopBadCop.SuspectBehaviorAnimation;
@@ -87,16 +88,17 @@ public class SuspectReactionController : NetworkBehaviour
         if (controller == null || !controller.IsSpawned) return;
 
         if (controller.IsServer)
-            controller.HandleStimulus(stimulus);
+            controller.HandleStimulusInternal(stimulus, false, controller.NetworkManager.LocalClientId);
         else
             controller.ReportStimulusServerRpc((int)stimulus);
     }
 
     [ServerRpc(RequireOwnership = false)]
-    private void ReportStimulusServerRpc(int stimulus)
+    private void ReportStimulusServerRpc(int stimulus, ServerRpcParams rpc = default)
     {
-        if (!Enum.IsDefined(typeof(SuspectStimulus), stimulus)) return;
-        HandleStimulus((SuspectStimulus)stimulus);
+        // Only inspection tools originate on clients. Timers and window hits are server events.
+        if (stimulus < (int)SuspectStimulus.TemperatureTaken || stimulus > (int)SuspectStimulus.UVLightInFace) return;
+        HandleStimulusInternal((SuspectStimulus)stimulus, false, rpc.Receive.SenderClientId);
     }
 
     /// <summary>
@@ -116,11 +118,18 @@ public class SuspectReactionController : NetworkBehaviour
         _lastStimulusTime.Clear();
         _profileTypeName = ResolveProfileTypeName();
 
+        if (UsesPrototype(suspect) && (_profileTypeName == null || _profileTypeName == nameof(FearfulAnomaly))
+            && (_drunk == null || !_drunk.IsDrunk))
+        {
+            _visit = new BoothPressure(suspect.Data.FirstName == "Ksenia", _profileTypeName != null);
+            _pressureRoutine = StartCoroutine(PressureRoutine());
+        }
+
         _idleRoutine = StartCoroutine(IdleRoutine());
         _impatienceRoutine = StartCoroutine(ImpatienceRoutine());
 
         SuspectReactionLibrary.BehaviorReactionProfile profile = library.GetProfile(_profileTypeName);
-        if (profile != null && profile.HasOutbursts)
+        if (_visit == null && profile != null && profile.HasOutbursts)
             _outburstRoutine = StartCoroutine(OutburstRoutine(profile));
     }
 
@@ -143,12 +152,31 @@ public class SuspectReactionController : NetworkBehaviour
     // Server logic
     // -------------------------------------------------------------------------
 
-    private bool HandleStimulusInternal(SuspectStimulus stimulus, bool isOutburst)
+    private bool HandleStimulusInternal(SuspectStimulus stimulus, bool isOutburst, ulong officer = 0)
     {
         if (!IsServer || !_active) return false;
         if (!ValidateReferences()) return false;
         if (suspect == null || !suspect.IsAtBooth || suspect.IsDead || suspect.HasFled) return false;
         if (suspect.IsFullMutantInPlay) return false;
+
+        if (PrototypeActive)
+        {
+            if (stimulus == SuspectStimulus.Idle)
+            {
+                if (!SuppressBarks && Time.time - _visit.QuietSince > 5f)
+                    QueueReaction(stimulus, null, false);
+                return true;
+            }
+            _visit.Record(stimulus, Time.time, officer);
+            bool otherScan = stimulus == SuspectStimulus.HeartRateScanned || stimulus == SuspectStimulus.RadiationScanned;
+            if (stimulus != SuspectStimulus.DocumentsTaken && (!otherScan || _visit.Repeat))
+            {
+                // Capture the context now. A newer inspection supersedes an unsaid comment.
+                bool casual = !_visit.Repeat && _visit.Mood == EBoothMood.Comfortable;
+                QueueReaction(stimulus, _visit.Line(stimulus), casual && stimulus != SuspectStimulus.TakingTooLong);
+                return true;
+            }
+        }
 
         ScriptedDialogueRunner runner = ScriptedDialogueRunner.Instance;
         if (runner != null && !runner.CanStartSpeakerSequenceNow(suspect)) return false;
@@ -157,7 +185,7 @@ public class SuspectReactionController : NetworkBehaviour
         if (now - _lastReactionTime < library.globalCooldown) return false;
 
         bool isDrunk = _drunk != null && _drunk.IsDrunk;
-        string profileName = isDrunk ? null : _profileTypeName;
+        string profileName = isDrunk || PrototypeActive ? null : _profileTypeName;
 
         bool hasEntry = library.TryResolveEntry(stimulus, profileName, out SuspectReactionLibrary.ReactionEntry entry,
                                                 out bool fromProfile, out int entryIndex, isOutburst);
@@ -190,6 +218,104 @@ public class SuspectReactionController : NetworkBehaviour
         }
 
         return true;
+    }
+
+    private BoothPressure _visit;
+    private Coroutine _pressureRoutine;
+    private string _pendingLine;
+    private SuspectStimulus _pendingAction;
+    private float _pendingUntil;
+    private bool PrototypeActive => _visit != null && (_drunk == null || !_drunk.IsDrunk);
+    public bool SuppressBarks => PrototypeActive && (_visit.Mood != EBoothMood.Comfortable ||
+        _pendingUntil > Time.time || _visit.ClueDue(Time.time));
+
+    public static bool UsesPrototype(SuspectCharacter target)
+    {
+        var data = target != null ? target.Data : null;
+        return data != null && ((data.FirstName == "Ksenia" && data.LastName == "Darnik") ||
+                                (data.FirstName == "Guram" && data.LastName == "Kopaliani"));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void BeamSampleRpc()
+    {
+        if (!PrototypeActive || !CanReact()) return;
+        var before = _visit.Mood;
+        _visit.Beam(Time.time);
+        if (before != _visit.Mood)
+            QueueReaction(SuspectStimulus.FlashlightInFace, _visit.Line(SuspectStimulus.FlashlightInFace), false);
+    }
+
+    private bool CanReact() => _active && suspect != null && suspect.IsAtBooth &&
+        !suspect.IsDead && !suspect.HasFled && !suspect.IsFullMutantInPlay;
+
+    private void QueueReaction(SuspectStimulus action, string line, bool casual)
+    {
+        _pendingAction = action;
+        _pendingLine = casual && UnityEngine.Random.value >= 0.35f ? null : line;
+        _pendingUntil = Time.time + (casual || line == null ? 2f : 6.5f);
+    }
+
+    private IEnumerator PressureRoutine()
+    {
+        var delay = new WaitForSeconds(0.2f);
+        bool open = ShutterController.Instance != null && ShutterController.Instance.IsOpen;
+        while (_active)
+        {
+            yield return delay;
+            if (!PrototypeActive || !CanReact()) continue;
+            float now = Time.time;
+            bool current = ShutterController.Instance != null && ShutterController.Instance.IsOpen;
+            if (current != open)
+            {
+                open = current;
+                _visit.Interrupt(now);
+            }
+            var before = _visit.Mood;
+            _visit.Advance(now);
+            if (before != _visit.Mood && _visit.Mood == EBoothMood.Comfortable && now > _pendingUntil)
+                QueueReaction(SuspectStimulus.Idle, _visit.Ksenia ? "Can I see my picture?" : "Right. Where were we?", false);
+
+            var runner = ScriptedDialogueRunner.Instance;
+            if (runner != null && !runner.CanStartSpeakerSequenceNow(suspect))
+            {
+                _visit.Interrupt(now);
+                continue;
+            }
+            if (now - _lastReactionTime < library.globalCooldown || DialogueManager.Instance == null ||
+                DialogueManager.Instance.IsSpeaking || adapter.IsPlayingOneShot || adapter.IsSuspended) continue;
+
+            bool clue = _visit.ClueDue(now);
+            if (!clue && now >= _pendingUntil) continue;
+            var action = clue ? SuspectStimulus.Idle : _pendingAction;
+            string line = clue ? _visit.ClueLine() : _pendingLine;
+            bool said = !_visit.HasSaid(line) && TrySay(line);
+            if (said) _visit.MarkSaid(line);
+            bool moved = PlayVisitGesture(action, clue);
+            _pendingUntil = 0;
+            if (!said && !moved) continue;
+            if (clue) _visit.MarkClue(now);
+            _lastReactionTime = now;
+            OnReactionPlayed?.Invoke(suspect, action);
+        }
+    }
+
+    private bool PlayVisitGesture(SuspectStimulus action, bool clue)
+    {
+        string profile = null;
+        if (clue)
+        {
+            profile = nameof(FearfulAnomaly);
+            action = SuspectStimulus.Idle;
+        }
+        else if (_visit.Mood != EBoothMood.Comfortable && action != SuspectStimulus.WindowHit)
+        {
+            // Reuse existing flinch and impatient presets without applying an anomaly.
+            action = _visit.Ksenia ? SuspectStimulus.WindowHit : SuspectStimulus.TakingTooLong;
+        }
+        if (!library.TryResolveEntry(action, profile, out var entry, out bool fromProfile, out int index, true))
+            return false;
+        return TryPlayAnimation(entry, fromProfile, profile, index, false);
     }
 
     private bool TryPlayAnimation(SuspectReactionLibrary.ReactionEntry entry, bool fromProfile, string profileName,
@@ -308,6 +434,10 @@ public class SuspectReactionController : NetworkBehaviour
 
     private void StopRoutines()
     {
+        if (_pressureRoutine != null) { StopCoroutine(_pressureRoutine); _pressureRoutine = null; }
+        _visit = null;
+        _pendingUntil = 0;
+        _pendingLine = null;
         if (_idleRoutine != null) { StopCoroutine(_idleRoutine); _idleRoutine = null; }
         if (_impatienceRoutine != null) { StopCoroutine(_impatienceRoutine); _impatienceRoutine = null; }
         if (_outburstRoutine != null) { StopCoroutine(_outburstRoutine); _outburstRoutine = null; }

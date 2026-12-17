@@ -41,6 +41,7 @@ Shader "GoodCopBadCop/XRay Organ"
 
             // Set per organ by XRayBodyFeature (not a material property).
             half4 _XRayPartColor;
+            float4 _XRayLesion; // local X/Z center, Y noise seed, W radius (zero for healthy tissue)
 
             CBUFFER_START(UnityPerMaterial)
                 half _Intensity;
@@ -113,6 +114,24 @@ Shader "GoodCopBadCop/XRay Organ"
                 return o;
             }
 
+            // Sample in organ space so a wound stays put as the patient and carriage move.
+            half3 Decay(float3 pos, half3 healthy)
+            {
+                float3 p = pos - float3(_XRayLesion.x, 0, _XRayLesion.z);
+                p /= _XRayLesion.w;
+                p.y *= 0.24;
+                float3 q = p + _XRayLesion.y;
+                float coarse = ValueNoise3(q * 2.7);
+                float fine = ValueNoise3(q * 9.0);
+                float speck = ValueNoise3(q * 22.0);
+                float damage = 1.0 - length(p) + (coarse - .5) * .89
+                             + (fine - .5) * .44 + (speck - .5) * .18;
+                // Erode the core and leave an uneven lip of dead tissue around it.
+                clip(.68 - damage);
+                // Fade the living tissue to black along the torn edge.
+                return healthy * (1.0h - smoothstep(-.30, .03, damage));
+            }
+
             half4 frag (Varyings i) : SV_Target
             {
                 float3 n = normalize(i.normalWS);
@@ -132,6 +151,7 @@ Shader "GoodCopBadCop/XRay Organ"
                 half3 col = _XRayPartColor.rgb * shade * mottling * _Intensity * pulse;
                 // Rim keeps the organ's hue so colours stay saturated.
                 col += lerp(_XRayPartColor.rgb, _RimColor.rgb, 0.35h) * pow(1.0h - ndv, _RimPower) * _RimIntensity;
+                if (_XRayLesion.w > 0) col = Decay(i.positionOS, col);
                 return half4(col, 1.0h);
             }
             ENDHLSL

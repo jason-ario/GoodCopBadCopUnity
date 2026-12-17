@@ -353,7 +353,7 @@ public class SuspectCharacter : Interactable
         // false, so there is nothing to reset here before InitialiseServer() runs.
 
         // Full mutants start with boosted health (see MutantEnemy._fullMutantHealthMultiplier).
-        _mutantEnemy?.MarkAsFullMutant();
+        _mutantEnemy?.MarkAsFullMutant(suspectData);
 
         AssignMutatedAnimator();
         ActivateFullMutantFormClientRpc();
@@ -394,7 +394,7 @@ public class SuspectCharacter : Interactable
         var adapter = GetComponent<GoodCopBadCop.SuspectBehaviorAnimation.SuspectBehaviorAnimationAdapter>();
         adapter?.UpdateAnimatorReference(mutantAnim);
 
-        _mutantEnemy?.SetAnimator(mutantAnim);
+        _mutantEnemy?.SetAnimator(mutantAnim, suspectData);
         _mutantSuspectBehaviour?.SetAnimator(mutantAnim);
         _setOnFire?.SetAnimator(mutantAnim);
 

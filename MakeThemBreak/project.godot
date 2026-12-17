@@ -1,0 +1,16 @@
+config_version=5
+[application]
+config/name="Good Cop Bad Cop • Make Them Break"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/positional_shadow/atlas_size=4096
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=2
+environment/volumetric_fog/volume_size=96
+environment/volumetric_fog/volume_depth=64

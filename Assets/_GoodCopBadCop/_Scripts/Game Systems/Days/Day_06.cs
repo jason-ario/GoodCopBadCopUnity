@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class Day_06 : DayBase
+public class Day_06 : DayBase, IDailyTask
 {
     public const int RepairDay = 6;
 
@@ -9,6 +9,8 @@ public class Day_06 : DayBase
     public override void DayActivated()
     {
         base.DayActivated();
+        ShiftManager.OnLastSuspectProcessed -= TriggerDailyTask;
+        ShiftManager.OnLastSuspectProcessed += TriggerDailyTask;
         TimecardMachine.OnClockInServer -= AnnounceRepair;
         TimecardMachine.OnClockInServer += AnnounceRepair;
         FaxMachine.DeferDailyFaxForDay = DayNumber;
@@ -17,14 +19,28 @@ public class Day_06 : DayBase
     public override void DayDeactivated()
     {
         Disarm();
+        ShiftManager.Instance?.EndRadioVisit();
         base.DayDeactivated();
     }
 
     private void OnDestroy() => Disarm();
 
+    public string DailyTaskId => "Day6_RadioStation";
+    public event System.Action OnDailyTaskCompleted;
+
+    public void TriggerDailyTask()
+    {
+        var shift = ShiftManager.Instance;
+        if (shift == null || !shift.IsServer) return;
+        ShiftManager.OnLastSuspectProcessed -= TriggerDailyTask;
+        shift.RegisterPendingDailyTask(this);
+        shift.BeginRadioVisit(() => OnDailyTaskCompleted?.Invoke());
+    }
+
     private void Disarm()
     {
         TimecardMachine.OnClockInServer -= AnnounceRepair;
+        ShiftManager.OnLastSuspectProcessed -= TriggerDailyTask;
         if (FaxMachine.DeferDailyFaxForDay == DayNumber)
             FaxMachine.DeferDailyFaxForDay = -1;
     }

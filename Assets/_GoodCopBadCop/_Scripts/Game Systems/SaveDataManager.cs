@@ -1014,6 +1014,12 @@ public class SaveSlot
     /// </summary>
     public bool HasSeenGiorgiPhantom;
 
+    // Dead Air. Negative flag keeps transmitters enabled in older slots.
+    public bool RadioStationInvestigated;
+    public bool RadioOperatorAttacked;
+    public bool RadioOperatorDead;
+    public bool RadioTransmitterDisabled;
+
     /// <summary>
     /// Names of shop items unlocked through gameplay progression.
     /// Items absent from this list (and with _unlockedByDefault = false) appear as '???' in the shop.
