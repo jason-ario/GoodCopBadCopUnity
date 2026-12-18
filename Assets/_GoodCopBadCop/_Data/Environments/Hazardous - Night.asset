@@ -12,24 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ce3b1cdf05657f34f9514927bd169019, type: 3}
   m_Name: Hazardous - Night
   m_EditorClassIdentifier: Assembly-CSharp::Environment
-  fogColor: {r: 0, g: 0.10188681, b: 0.000000006072927, a: 0}
-  volumetricFogProfile: {fileID: 11400000, guid: 1d5e734dffd774ece90048d54e0e25d7, type: 2}
-  Skybox: {fileID: 2100000, guid: 90175bea7098cc24aa82dfcf3eb22124, type: 2}
-  fogDensity: 0.1
+  fogColor: {r: 0.03137255, g: 0.1254902, b: 0.10980392, a: 0}
+  volumetricFogProfile: {fileID: 11400000, guid: fc9b223082cb842899c25458b4070bad, type: 2}
+  Skybox: {fileID: 2100000, guid: 9f256cc4ce04c482985c161f64193be9, type: 2}
+  fogDensity: 0.048
   ambientLighting:
-    skyColor: {r: 0.3283019, g: 0.3283019, b: 0.3283019, a: 1}
-    equatorColor: {r: 0.18490559, g: 0.18490559, b: 0.18490559, a: 1}
-    groundColor: {r: 0, g: 0, b: 0, a: 1}
+    skyColor: {r: 0.25, g: 0.34, b: 0.35, a: 1}
+    equatorColor: {r: 0.166, g: 0.225, b: 0.23, a: 1}
+    groundColor: {r: 0.0627451, g: 0.08627451, b: 0.10980392, a: 1}
   groundFog:
     enabled: 1
-    colorSource: 2
-    colorMatchStrength: 0.619
-    colorBrightness: 0.035
+    colorSource: 1
+    colorMatchStrength: 1
+    colorBrightness: 1.15
     groundShade: 0.516
     flatColor: 0.8
     customLitColor: {r: 0.82, g: 0.86, b: 0.9, a: 1}
     customGroundColor: {r: 0.45, g: 0.5, b: 0.58, a: 1}
-    densityMultiplier: 0.225
+    densityMultiplier: 0.14
     heightMultiplier: 0.479
     tilingMultiplier: 3.516
     lightingMultiplier: 0

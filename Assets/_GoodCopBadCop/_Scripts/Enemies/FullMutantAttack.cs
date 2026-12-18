@@ -63,6 +63,7 @@ namespace GoodCopBadCop.Enemies
         public float JumpBack(float elapsed) => Mathf.SmoothStep(0f, 1.8f, Mathf.InverseLerp(PushOff, Landing, elapsed));
         public bool Grabs => Style == FullMutantStyle.FaceGrab;
         public bool Jabs => Style == FullMutantStyle.PulseJab;
+        public const float TripleSwipeStandOff = 0.88f;
         public bool TripleSwipe => Style == FullMutantStyle.TripleSwipe;
         public bool Hooks => Style == FullMutantStyle.RunningHook;
         public bool Pounces => Style == FullMutantStyle.Pounce;
@@ -78,7 +79,8 @@ namespace GoodCopBadCop.Enemies
 
         public bool Snips => Style == FullMutantStyle.SalonSnip;
         public bool BrakesForStrike => Hooks || Style == FullMutantStyle.DoubleSwipe || Jabs || Grabs ||
-                                        Spins || Chops || Arcs || Headbutts;
+                                        Spins || Chops || Arcs || Headbutts || Deals || ChecksShoulder ||
+                                        Style == FullMutantStyle.Crush;
         public bool Sweeps => TripleSwipe || Hooks || Slashes || Snips || Overhead || DoubleSwipe || Jabs || Grabs || Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
         public bool Arcs => Style == FullMutantStyle.HeadSweep;
         public bool Rams => Style == FullMutantStyle.Ram;
@@ -126,7 +128,7 @@ namespace GoodCopBadCop.Enemies
                 FullMutantStyle.DirectLunge => (2, 8, 48, 3.65f, 0.24f, 0f),
                 FullMutantStyle.Headbutt => (6, 11, 48, 2.6f, 0.34f, 0f),
                 FullMutantStyle.Ambush => (20, 33, 88, 2.85f, 0.24f, 0f),
-                FullMutantStyle.ShoulderCheck => (10, 18, 58, 2.1f, 0.38f, 0f),
+                FullMutantStyle.ShoulderCheck => (10, 18, 58, 2.6f, 0.38f, 0f),
                 FullMutantStyle.Backhand => (6, 19, 54, 2.5f, 0.32f, 0f),
                 FullMutantStyle.AxeChop => (13, 18, 57, 2.75f, 0.20f, 0f),
                 FullMutantStyle.HeadSweep => (10, 18, 54, 1.75f, 0.21f, 0f),
@@ -431,7 +433,7 @@ namespace GoodCopBadCop.Enemies
             if (Snips) return Mathf.Clamp(targetDistance - 1.32f, 0f, 1.98f);
             if (Overhead) return Mathf.Clamp(targetDistance - 2f, 0f, 1.45f);
             if (Slashes) return Mathf.Clamp(targetDistance - 1.33f, 0f, 1.77f) + 1.9f;
-            if (TripleSwipe) return Mathf.Clamp(targetDistance - 0.58f, 0f, 3.57f);
+            if (TripleSwipe) return Mathf.Clamp(targetDistance - TripleSwipeStandOff, 0f, Range - TripleSwipeStandOff);
             if (Hooks) return Mathf.Clamp(targetDistance - 1.22f, 0f, 1.48f);
             if (LongArmSwipe) return Mathf.Clamp(targetDistance - 1.65f, 0f, 0.4f);
             if (DoubleSwipe) return Mathf.Clamp(targetDistance - 1.05f, 0f, 1.65f);
@@ -440,7 +442,7 @@ namespace GoodCopBadCop.Enemies
             if (Lunges) return Mathf.Clamp(targetDistance - 2.4f, 0f, 1.25f);
             if (Headbutts) return Mathf.Clamp(targetDistance - 1.2f, 0f, 1.4f);
             if (Ambushes) return Mathf.Clamp(targetDistance - 1.7f, 0f, 1.15f);
-            if (ChecksShoulder) return Mathf.Clamp(targetDistance - 0.9f, 0f, 1.2f);
+            if (ChecksShoulder) return Mathf.Clamp(targetDistance - 1.4f, 0f, Range - 1.4f);
             if (Chops) return Mathf.Clamp(targetDistance - 2.2f, 0f, 0.55f);
             if (Grabs) return Mathf.Clamp(targetDistance - 1.7f, 0f, 0.6f);
             if (Pounces) return Mathf.Clamp(targetDistance - 1.25f, 0f, 4.1f);

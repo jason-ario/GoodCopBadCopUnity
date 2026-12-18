@@ -708,7 +708,7 @@ public class MutantEnemy : NetworkBehaviour
         NetworkVariableWritePermission.Server
     );
 
-    // Synced NetworkObjectId of the player the look animator should aim at (0 = none).
+    // The chased object ID plus one. Zero means no target, and object ID zero is valid.
     // Resolved locally on every client into a Transform so FLookAnimator can be driven
     // without requiring the target reference itself to be replicated.
     private readonly NetworkVariable<ulong> _networkLookTargetId = new NetworkVariable<ulong>(
@@ -1091,9 +1091,9 @@ public class MutantEnemy : NetworkBehaviour
         if (suspect != null && suspect.fullMutantStyle == FullMutantStyle.TripleSwipe &&
             TryGetComponent<CapsuleCollider>(out var body))
         {
-            body.radius = 0.32f;
-            body.height = 1.42f;
-            body.center = Vector3.up * 0.71f;
+            body.radius = 0.49f;
+            body.height = 2.19f;
+            body.center = Vector3.up * (body.height * 0.5f);
         }
         _drawController = suspect == null ? null : suspect.drawAttackController;
         _alternateController = suspect == null ? null :
@@ -1253,7 +1253,7 @@ public class MutantEnemy : NetworkBehaviour
                     if (_signature.Spins) _agent.stoppingDistance = 2.1f;
                     if (_signature.TripleSwipe)
                     {
-                        _agent.stoppingDistance = 0.58f;
+                        _agent.stoppingDistance = FullMutantAttack.TripleSwipeStandOff;
                         _agent.speed = 1.45f;
                     }
                     if (_signature.Hooks)
@@ -5165,11 +5165,18 @@ public class MutantEnemy : NetworkBehaviour
         {
             NetworkObject targetNetObj = _currentTarget.GetComponent<NetworkObject>();
             if (targetNetObj != null)
-                newLookTargetId = targetNetObj.NetworkObjectId;
+                newLookTargetId = targetNetObj.NetworkObjectId + 1;
         }
 
         if (_networkLookTargetId.Value != newLookTargetId)
             _networkLookTargetId.Value = newLookTargetId;
+    }
+
+    protected override void OnNetworkSessionSynchronized()
+    {
+        base.OnNetworkSessionSynchronized();
+        // A late joiner can spawn the mutant before the player it is chasing.
+        if (_networkLookTargetId.Value != 0) ApplyLookTarget(_networkLookTargetId.Value);
     }
 
     private void OnNetworkLookTargetChanged(ulong oldValue, ulong newValue)
@@ -5194,11 +5201,20 @@ public class MutantEnemy : NetworkBehaviour
         }
 
         if (NetworkManager.Singleton != null
-            && NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(targetId, out NetworkObject targetObj)
+            && NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(targetId - 1, out NetworkObject targetObj)
             && targetObj != null)
         {
-            if (lookAnimator.ObjectToFollow != targetObj.transform)
-                lookAnimator.SetLookTarget(targetObj.transform);
+            // A player's root is at their feet. The body head follows crouching and is
+            // available on remote players even when their first-person camera is disabled.
+            Transform focus = targetObj.transform;
+            if (targetObj.TryGetComponent<PlayerInstance>(out var player))
+            {
+                var head = player.PlayerAnimationController?.GetBoneTransform(HumanBodyBones.Head);
+                if (head != null) focus = head;
+                else if (player.CameraTransform != null) focus = player.CameraTransform;
+            }
+            if (lookAnimator.ObjectToFollow != focus)
+                lookAnimator.SetLookTarget(focus);
         }
     }
 }

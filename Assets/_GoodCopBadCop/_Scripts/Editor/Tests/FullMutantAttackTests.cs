@@ -20,6 +20,7 @@ namespace GoodCopBadCop.Editor.Tests
         [Test]
         public void Crush_StaysPlantedAndAllowsRetreat()
         {
+            Assert.IsTrue(Crush.BrakesForStrike);
             Assert.Zero(Crush.RushDistance(1.7f));
             Assert.AreEqual(1f, Crush.ContactTime);
             Assert.IsTrue(Crush.Contains(new Vector3(0.9f, 0, 1.3f), Vector3.forward));
@@ -56,6 +57,7 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.AreEqual(aim / 30f, deal.LockTime, 0.001f);
             Assert.AreEqual(hit / 30f, deal.ContactTime, 0.001f);
             Assert.AreEqual(duration / 30f, deal.Duration, 0.001f);
+            Assert.IsTrue(deal.BrakesForStrike);
             Assert.Zero(deal.RushDistance(1.5f));
             Assert.IsTrue(deal.Contains(Vector3.forward, Vector3.forward));
             Assert.IsFalse(deal.Contains(Vector3.forward + Vector3.left, Vector3.forward));
@@ -316,7 +318,8 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.Zero(attack.TravelFraction(attack.LockTime));
             Assert.Zero(attack.TravelFraction(13f / 30f));
             Assert.AreEqual(1f, attack.TravelFraction(attack.ContactTime));
-            Assert.Zero(attack.RushDistance(0.6f));
+            Assert.IsTrue(attack.BrakesForStrike);
+            Assert.Zero(attack.RushDistance(1.4f));
             Assert.AreEqual(1.2f, attack.RushDistance(attack.Range), 0.001f);
             Assert.IsFalse(attack.Contains(Vector3.forward, Vector3.forward));
             Assert.AreEqual(22f / 30f, attack.SweepEnd, 0.001f);
@@ -324,7 +327,8 @@ namespace GoodCopBadCop.Editor.Tests
             var target = Vector3.forward * attack.Range;
             var shoulder = Vector3.forward * attack.RushDistance(attack.Range)
                 + Vector3.ProjectOnPlane(attack.SweepPosition(20f / 30f), Vector3.up) * 0.4268f;
-            Assert.Less(Vector3.Distance(shoulder, target), attack.HalfWidth);
+            // The shoulder meets the near side of the player capsule.
+            Assert.Less(Vector3.Distance(shoulder, target), attack.HalfWidth + 0.4f);
             Assert.Greater(Vector3.Distance(shoulder, target + Vector3.left), attack.HalfWidth + 0.4f);
         }
 
@@ -531,7 +535,8 @@ namespace GoodCopBadCop.Editor.Tests
             var attack = new FullMutantAttack(FullMutantStyle.TripleSwipe);
             Assert.AreEqual(3, attack.SwipeCount);
             Assert.AreEqual(0f, attack.RushDistance(.5f));
-            Assert.AreEqual(3.57f, attack.RushDistance(20f), .001f);
+            Assert.AreEqual(3.27f, attack.RushDistance(20f), .001f);
+            Assert.AreEqual(0.88f, attack.Range - attack.RushDistance(attack.Range), .001f);
             float previous = attack.LockTime;
             for (int i = 0; i < 3; i++)
             {
