@@ -1,6 +1,8 @@
 # District Radio art sources
 
-These models and textures are from [Poly Haven](https://polyhaven.com/license) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The station uses the FBX meshes with selected 1K maps and project-specific Sketch Shader materials.
+## Poly Haven
+
+The following source files come from [Poly Haven](https://polyhaven.com/license) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Some models remain in this directory from earlier revisions. The station uses selected meshes and 1K maps with project-specific Sketch Shader materials.
 
 - [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver) by Mateusz Sadek
 - [Portable Cassette Player](https://polyhaven.com/a/portable_cassette_player) by Mateusz Sadek
@@ -14,4 +16,10 @@ These models and textures are from [Poly Haven](https://polyhaven.com/license) u
 - [Book Encyclopedia Set 01](https://polyhaven.com/a/book_encyclopedia_set_01) by John Malcolm
 - [Boombox](https://polyhaven.com/a/boombox) by Thomas Paul Mouilleron
 
-The gate uses the existing project lock from `_Prefabs/Lock.prefab`. Its local point-filtered texture is a copy of `_Models/Lock/Image_0.jpg`.
+## Project assets
+
+The station uses the shared `_Prefabs/Environment/Decor/Gate.prefab` and `_Prefabs/Lock.prefab`. The server spawns them at Gate mount and Padlock mount under Restricted compound / Eastern checkpoint. Keep both placement points fixed relative to the fence when repositioning the building.
+
+The studio rug uses `carpets02.prefab` and a local point-filtered copy of the carpet atlas from ALP Assets Interior Props Pack 2, already in this project.
+
+The announcer console, ten-channel mixer, playback cabinet, reel deck, tape cabinet, transmitter cabinets, acoustic panels, monitor brackets and station print are original meshes built for District Radio. Their parts are combined by material in each Unity mesh asset. The interactive transmitter remains a separate object.

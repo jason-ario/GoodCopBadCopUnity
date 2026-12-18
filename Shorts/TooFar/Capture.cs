@@ -249,8 +249,8 @@ public static class TooFar {
   Host(43,"Being Cocky",.6f,1.25f,1.56f,1.25f,0);
   Host(31,"Pointing",.41f,1.4f,2,1.66f,-18);
   Guest();
-  s.Get<EggClusterAnomaly>().ActivateAnomaly();
-  Scan(0);
+  s.Get<RottingOrgansAnomaly>().ActivateWithSeed(43);
+  Scan(2);
   Shot(72,(t,u)=>{
    s.Pose("Breathing Idle",t);
    Photo(s.head.position-up*.71f,2.4f-1.39f*(1-Mathf.Pow(1-u,3)),12-22*u,0);

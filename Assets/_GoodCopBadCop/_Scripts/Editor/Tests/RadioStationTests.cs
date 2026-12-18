@@ -19,10 +19,10 @@ namespace GoodCopBadCop.Tests.Editor
         public void StationRequiresItsOwnKeyAndRemembersTheUnlock()
         {
             var slot = new SaveSlot { UnlockedLockIds = new[] { "OtherGate" } };
-            Assert.IsFalse(RadioState.Load(slot).GateOpen);
-            slot.UnlockedLockIds = new[] { RadioGate.LockId };
-            Assert.IsTrue(RadioState.Load(JsonUtility.FromJson<SaveSlot>(JsonUtility.ToJson(slot))).GateOpen);
-            Assert.IsTrue(RadioState.Load(new SaveSlot { RadioStationInvestigated = true }).GateOpen);
+            Assert.IsFalse(RadioState.Load(slot).GateUnlocked);
+            slot.UnlockedLockIds = new[] { RadioStudio.GateLockId };
+            Assert.IsTrue(RadioState.Load(JsonUtility.FromJson<SaveSlot>(JsonUtility.ToJson(slot))).GateUnlocked);
+            Assert.IsTrue(RadioState.Load(new SaveSlot { RadioStationInvestigated = true }).GateUnlocked);
         }
 
         [Test]
@@ -30,11 +30,25 @@ namespace GoodCopBadCop.Tests.Editor
         {
             var studio = Resources.Load<RadioStudio>("DistrictRadio");
             Assert.IsNotNull(studio.GateKey.PickUpPrefab.GetComponent<KeyController>());
-            Assert.IsNotNull(studio.Gate.Padlock);
-            var door = studio.Gate.GetComponent<BoxCollider>();
-            Assert.IsTrue(door.enabled && !door.isTrigger);
-            Assert.Greater(Mathf.Abs(studio.Gate.Travel), door.size.x);
+            var gate = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_GoodCopBadCop/_Prefabs/Environment/Decor/Gate.prefab").GetComponent<GateController>();
+            Assert.AreSame(gate, studio.GatePrefab);
+            Assert.AreSame(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_GoodCopBadCop/_Prefabs/Lock.prefab").GetComponent<LockController>(), studio.PadlockPrefab);
+            Assert.IsNotNull(studio.GateMount);
+            Assert.IsNotNull(studio.PadlockMount);
+            Assert.IsNull(studio.GetComponentInChildren<GateController>(true));
+            Assert.IsTrue(gate.GetComponentsInChildren<Collider>().Any(c => c.enabled && !c.isTrigger));
             Assert.AreEqual(studio.YardOriginals.Length, studio.YardSketch.Length);
+        }
+
+        [Test]
+        public void StationEntranceLeavesRoomBeyondTheGate()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            var entrance = studio.transform.Find("Entry beam");
+            Assert.Greater(studio.transform.InverseTransformPoint(studio.GateMount.position).z -
+                entrance.localPosition.z, 7f);
         }
 
         [Test]
@@ -115,6 +129,11 @@ namespace GoodCopBadCop.Tests.Editor
             Assert.IsNotNull(studio.LiveSign);
             Assert.IsTrue(studio.InsideBooth(studio.Seat.position));
             Assert.IsTrue(studio.InsideBooth(studio.Switch.position));
+            var lintel = studio.transform.Cast<Transform>().Single(t => t.name == "Lintel" && t.localPosition.x > 3f && t.localPosition.z < 2f);
+            var doorway = lintel.localPosition;
+            doorway.y = 0;
+            Assert.IsTrue(studio.InsideBooth(studio.transform.TransformPoint(doorway - Vector3.forward * .2f)));
+            Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(doorway + Vector3.forward * .2f)));
             Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(0, 0, 1.5f)));
             Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(0, 3.6f, -2)));
         }

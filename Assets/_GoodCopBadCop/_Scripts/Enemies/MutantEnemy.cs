@@ -1234,7 +1234,24 @@ public class MutantEnemy : NetworkBehaviour
                 {
                     // The shared agent stops three metres away, out of reach for a planted crush.
                     _agent.stoppingDistance = _signature.Rushes ? 1.1f : 0.95f;
+                    // Leave room for Sandro’s extended arm to cross the target.
+                    if (_signature.Spins) _agent.stoppingDistance = 2.1f;
+                    if (_signature.Slaps)
+                    {
+                        // Match the shuffle and leave room for the palm to sweep across the player.
+                        _agent.stoppingDistance = 1.9f;
+                        _agent.speed = Mathf.Min(data.moveSpeed, 0.55f);
+                    }
+                    if (_signature.Lunges)
+                    {
+                        // Keep her long arm in range during recovery and match the crossover gait.
+                        _agent.stoppingDistance = 2.25f;
+                        _agent.speed = Mathf.Min(data.moveSpeed, 1.65f);
+                    }
                     if (_signature.Rushes) _agent.speed = Mathf.Min(data.moveSpeed, 1.15f);
+                    // Match the folded-arm sprint stride on Noe's scaled rig.
+                    if (_signature.Headbutts) _agent.speed = Mathf.Max(data.moveSpeed, 6.8f);
+                    if (_signature.Ambushes) _agent.speed = Mathf.Min(data.moveSpeed, 1.45f);
                 }
                 Vector3 destination = _signature.Predicts ? PredictCrossing(0f) : _currentTarget.position;
                 bool parkingAttendant = _signature.Blocks || _signature.Advances;

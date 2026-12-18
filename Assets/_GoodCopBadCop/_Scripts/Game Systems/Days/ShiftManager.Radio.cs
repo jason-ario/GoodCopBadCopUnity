@@ -9,6 +9,10 @@ public partial class ShiftManager
     // Share the existing scene NetworkObject so the excursion works without the booth purchase.
     private readonly NetworkVariable<RadioState> _radio = new();
     private RadioStudio _studio;
+    private readonly NetworkVariable<NetworkObjectReference> _stationGateRef = new();
+    private readonly NetworkVariable<NetworkObjectReference> _stationPadlockRef = new();
+    private GateController _stationGate;
+    private LockController _stationPadlock;
     private MutantEnemy _announcer;
     private NetworkObject _stationKey;
     private float _keyReleaseDeadline;
@@ -33,8 +37,51 @@ public partial class ShiftManager
         {
             OnDayStart += RestoreRadio;
             RestoreRadio();
+            SpawnStationEntrance();
+        }
+        else
+        {
+            _studio.StartCoroutine(BindStationEntrance());
         }
         _studio.Show(Broadcast);
+    }
+
+    // The building is local scenery. Only the server spawns the shared network prefabs.
+    private void SpawnStationEntrance()
+    {
+        var mount = _studio.GateMount;
+        _stationGate = Instantiate(_studio.GatePrefab, mount.position, mount.rotation);
+        if (!Broadcast.GateUnlocked)
+        {
+            var latch = _studio.PadlockMount;
+            _stationPadlock = Instantiate(_studio.PadlockPrefab, latch.position, latch.rotation);
+            _stationGate.BindPadlock(_stationPadlock, RadioStudio.GateLockId);
+            _stationPadlock.ServerKeyCheck = CanUnlockStation;
+        }
+
+        _stationGate.NetworkObject.Spawn(destroyWithScene: true);
+        _stationGateRef.Value = _stationGate.NetworkObject;
+        if (_stationPadlock != null)
+        {
+            _stationPadlock.NetworkObject.Spawn(destroyWithScene: true);
+            _stationPadlockRef.Value = _stationPadlock.NetworkObject;
+        }
+        else _stationGate.OpenGate();
+    }
+
+    private IEnumerator BindStationEntrance()
+    {
+        // Late join can deliver the ShiftManager snapshot before either referenced object.
+        while (!Broadcast.GateUnlocked)
+        {
+            if (_stationGateRef.Value.TryGet(out var gate) && gate.TryGetComponent(out GateController controller)
+                && _stationPadlockRef.Value.TryGet(out var padlock) && padlock.TryGetComponent(out LockController pad))
+            {
+                controller.BindPadlock(pad, RadioStudio.GateLockId);
+                yield break;
+            }
+            yield return null;
+        }
     }
 
     private void RestoreRadio()
@@ -49,6 +96,14 @@ public partial class ShiftManager
     {
         OnDayStart -= RestoreRadio;
         _radio.OnValueChanged -= ShowRadioState;
+        if (IsServer && !NetworkManager.ShutdownInProgress)
+        {
+            if (_stationPadlock != null && _stationPadlock.IsSpawned) _stationPadlock.NetworkObject.Despawn();
+            if (_stationGate != null && _stationGate.IsSpawned) _stationGate.NetworkObject.Despawn();
+        }
+        if (_stationPadlock != null && !_stationPadlock.IsSpawned) Destroy(_stationPadlock.gameObject);
+        _stationGate = null;
+        _stationPadlock = null;
         if (_studio != null) Destroy(_studio.gameObject);
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
@@ -133,7 +188,7 @@ public partial class ShiftManager
 
     private void StartStationAccess()
     {
-        if (Broadcast.GateOpen)
+        if (Broadcast.GateUnlocked)
         {
             SetRadioPhase(RadioPhase.Search);
             return;
@@ -148,7 +203,7 @@ public partial class ShiftManager
         if (box == null || !box.IsSpawned || box.HasScriptedItem) return;
         _stationDelivery = true;
         box.PlaceScriptedItemServer(_studio.GateKey, Loc.N("Take station key"),
-            key => key.GetComponent<KeyController>().ConfigureServer(RadioGate.LockId, mustBeUsed: true),
+            key => key.GetComponent<KeyController>().ConfigureServer(RadioStudio.GateLockId, mustBeUsed: true),
             item =>
             {
                 _stationDelivery = false;
@@ -164,23 +219,14 @@ public partial class ShiftManager
         _stationKey = null;
     }
 
-    [Rpc(SendTo.Server)]
-    public void UnlockRadioGateServerRpc(NetworkObjectReference keyRef, RpcParams rpc = default)
+    private bool CanUnlockStation(PickableObject item, ulong sender)
     {
-        ulong sender = rpc.Receive.SenderClientId;
-        if (Broadcast.Phase != RadioPhase.UnlockGate || Broadcast.GateOpen || _studio == null ||
-            !keyRef.TryGet(out var item) || item == null || item != _stationKey ||
-            !item.TryGetComponent<KeyController>(out var key) || key.LockId != RadioGate.LockId ||
-            key.HolderClientId != sender || !NetworkManager.ConnectedClients.TryGetValue(sender, out var client)) return;
+        if (Broadcast.Phase != RadioPhase.UnlockGate || Broadcast.GateUnlocked || _studio == null ||
+            item.NetworkObject != _stationKey || item is not KeyController key || key.HolderClientId != sender ||
+            !NetworkManager.ConnectedClients.TryGetValue(sender, out var client)) return false;
         var player = client.PlayerObject;
-        if (player == null || (player.transform.position - _studio.Gate.transform.position).sqrMagnitude > 25f ||
-            (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead)) return;
-        SaveDataManager.Instance?.SaveUnlockedLock(RadioGate.LockId);
-        var state = Broadcast;
-        state.GateOpen = true;
-        state.Phase = RadioPhase.Search;
-        _radio.Value = state;
-        RemoveStationKey();
+        return player != null && (player.transform.position - _studio.PadlockMount.position).sqrMagnitude <= 25f &&
+            (!player.TryGetComponent<PlayerHealth>(out var health) || !health.IsDead);
     }
 
     private void SetRadioPhase(RadioPhase phase)
@@ -201,6 +247,17 @@ public partial class ShiftManager
         }
         if (Broadcast.Phase == RadioPhase.UnlockGate)
         {
+            // LockController validates and consumes the key and persists the unlocked ID.
+            if (!_stationGate.IsLocked)
+            {
+                _stationKey = null;
+                var state = Broadcast;
+                state.GateUnlocked = true;
+                state.Phase = RadioPhase.Search;
+                _radio.Value = state;
+                if (_stationGate.IsClosedToMutant) _stationGate.ForceOpen();
+                return;
+            }
             // Give the pickup RPC time to arrive. Recover from dropped keys and disconnects.
             if (_stationKey != null && _stationKey.IsSpawned &&
                 _stationKey.TryGetComponent<KeyController>(out var key) && key.IsHeld &&
@@ -213,7 +270,7 @@ public partial class ShiftManager
             }
             return;
         }
-        if (Broadcast.Phase != RadioPhase.Search || !Broadcast.GateOpen) return;
+        if (Broadcast.Phase != RadioPhase.Search || !Broadcast.GateUnlocked) return;
         foreach (var client in NetworkManager.ConnectedClientsList)
         {
             var player = client.PlayerObject;

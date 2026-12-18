@@ -438,7 +438,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::RottingOrgansAnomaly
   reportDisplayName:
---- !u!1 &2523504494507869173
+--- !u!1 &2523504494507869175
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -446,22 +446,22 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5911291998917930731}
-  - component: {fileID: 3294663859029897949}
+  - component: {fileID: 5911291998917930733}
+  - component: {fileID: 3294663859029897951}
   m_Layer: 0
-  m_Name: Rib Spurs
+  m_Name: Displaced Organs
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5911291998917930731
+--- !u!4 &5911291998917930733
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2523504494507869173}
+  m_GameObject: {fileID: 2523504494507869175}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -470,63 +470,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 3891494047551508945}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &3294663859029897949
+--- !u!114 &3294663859029897951
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2523504494507869173}
+  m_GameObject: {fileID: 2523504494507869175}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ef634bd72c34447aaaad623e1e951bd1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RibSpursAnomaly
-  reportDisplayName:
---- !u!1 &2523504494507869172
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 5911291998917930730}
-  - component: {fileID: 3294663859029897948}
-  m_Layer: 0
-  m_Name: Egg Cluster
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &5911291998917930730
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2523504494507869172}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3891494047551508945}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &3294663859029897948
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2523504494507869172}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 607c9344457f24e39b928bc122326598, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EggClusterAnomaly
+  m_Script: {fileID: 11500000, guid: ceef50aae5b9d4d269e24cf5faa1d039, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DisplacedOrgansAnomaly
   reportDisplayName:
 --- !u!1 &2523504494507868562
 GameObject:
@@ -2035,9 +1990,8 @@ MonoBehaviour:
   - {fileID: 3847561029384756210}
   _internalAnomalies:
   - {fileID: 3294663859029897338}
-  - {fileID: 3294663859029897949}
-  - {fileID: 3294663859029897948}
   - {fileID: 3294663859029897950}
+  - {fileID: 3294663859029897951}
   activeAnomalies: []
 --- !u!114 &820681201371413921
 MonoBehaviour:
@@ -4215,9 +4169,8 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5911291998917930120}
-  - {fileID: 5911291998917930731}
-  - {fileID: 5911291998917930730}
   - {fileID: 5911291998917930732}
+  - {fileID: 5911291998917930733}
   m_Father: {fileID: 2926345404913525736}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7812797876559283808

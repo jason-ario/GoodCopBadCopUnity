@@ -346,6 +346,14 @@ public class GuidebookBuilder : MonoBehaviour
             var sectionAnomalies = new List<string>(sectionEntries.Count);
             _tabs.Add((_faces.Count, L(style.TabLabel), style.TabColor, sectionAnomalies));
 
+            // The reference opens opposite the first internal finding. It has no risk or seen state.
+            if (style.Category == AnomalyCategory.Internal && _database.InternalReference?.Image != null)
+            {
+                AddAuthoredPages(new[] { _database.InternalReference }, accent);
+                if (sectionEntries[0].Illustration != null)
+                    _imageGroups.Add(new List<int> { _faces.Count - 1, _faces.Count });
+            }
+
             foreach (GuidebookDatabase.AnomalyEntry entry in sectionEntries)
             {
                 string body = L(entry.Description);

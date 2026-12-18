@@ -7950,6 +7950,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
   GlobalObjectIdHash: 2146751676
   InScenePlacedSourceGlobalObjectIdHash: 2146751676
+  GhostObject: {fileID: 0}
+  HasGhost: 0
+  HadBridge: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -7963,6 +7966,7 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
+  NetworkObjectBridge: {fileID: 0}
 --- !u!114 &3041942974558453909
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10198,6 +10202,7 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3028353245222770677}
+  serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.68887, y: 0.68887, z: 0.68887}
@@ -10239,7 +10244,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_text: Marcus
-  m_isRightToLeft: 0
+  m_TextDirection: 0
   m_fontAsset: {fileID: 11400000, guid: 59c92f9358bcf464eb728bfdf766c53a, type: 2}
   m_sharedMaterial: {fileID: -3209016869888496672, guid: 59c92f9358bcf464eb728bfdf766c53a, type: 2}
   m_fontSharedMaterials: []
@@ -10293,6 +10298,7 @@ MonoBehaviour:
   checkPaddingRequired: 0
   m_isRichText: 1
   m_EmojiFallbackSupport: 1
+  m_EnableAdvancedText: 0
   m_parseCtrlCharacters: 1
   m_isOrthographic: 1
   m_isCullingEnabled: 0
@@ -10968,6 +10974,7 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7633988383748146117}
+  serializedVersion: 2
   m_LocalRotation: {x: -0.0005601128, y: -0.9993954, z: -0.007595219, w: 0.03392527}
   m_LocalPosition: {x: 0, y: 0, z: 0.045}
   m_LocalScale: {x: 0.0034777778, y: 0.003477778, z: 0.0034777778}

@@ -5,15 +5,33 @@ namespace GoodCopBadCop.Broadcast
     public sealed class RadioStudio : MonoBehaviour
     {
         public Transform Seat, Switch;
-        public RadioGate Gate;
+        public const string GateLockId = "DistrictRadio.Perimeter";
+        public GateController GatePrefab;
+        public LockController PadlockPrefab;
+        public Transform GateMount, PadlockMount;
         public PickableItemData GateKey;
         public Material[] YardOriginals, YardSketch;
+        [SerializeField] private Transform yardLayout;
+        private readonly System.Collections.Generic.List<(Transform prop, Vector3 position, Quaternion rotation, Vector3 scale)> _originalLayout = new();
         private Renderer[] _yard;
         private void Start()
         {
             // Only replace the compound's renderers. Imported materials are shared with other locations.
             var yard = GameObject.Find("---ENV_Radio Station");
             if (yard == null || YardOriginals == null) return;
+            // The permanent yard is also used on days when the studio is absent.
+            // Each marker names a direct child of the yard and stores its studio-day pose.
+            if (yardLayout != null)
+            {
+                foreach (Transform marker in yardLayout)
+                {
+                    var prop = yard.transform.Find(marker.name);
+                    if (prop == null) continue;
+                    _originalLayout.Add((prop, prop.localPosition, prop.localRotation, prop.localScale));
+                    prop.SetPositionAndRotation(marker.position, marker.rotation);
+                    prop.localScale = marker.localScale;
+                }
+            }
             _yard = yard.GetComponentsInChildren<MeshRenderer>(true);
             SetYardMaterials(YardOriginals, YardSketch);
         }
@@ -38,7 +56,6 @@ namespace GoodCopBadCop.Broadcast
         }
         private PostBox _mailbox;
         public PostBox Mailbox => _mailbox != null ? _mailbox : _mailbox = FindAnyObjectByType<PostBox>();
-        private bool _initialized;
         private Transform _entrance;
         public GameObject LiveSign;
         public MutantEnemy OperatorPrefab;
@@ -51,15 +68,14 @@ namespace GoodCopBadCop.Broadcast
         public bool InsideBooth(Vector3 point)
         {
             Vector3 p = transform.InverseTransformPoint(point);
-            return Mathf.Abs(p.x) < 4.3f && p.z < .2f && p.z > -4.3f && Mathf.Abs(p.y) < 2f;
+            // The studio begins at the inner edge of the doorway beneath the lintel.
+            return Mathf.Abs(p.x) < 4.3f && p.z < 1.38f && p.z > -4.3f && Mathf.Abs(p.y) < 2f;
         }
 
         public void Show(RadioState state)
         {
             if (_monitor == null) _monitor = NewsReceiver.Create(Seat, 13);
             LiveSign.SetActive(state.Audible);
-            Gate.Apply(state.GateOpen, _initialized);
-            _initialized = true;
             if (_state.Phase != state.Phase)
             {
                 ClearObjective();
@@ -76,7 +92,7 @@ namespace GoodCopBadCop.Broadcast
                 }
                 else if (state.Phase == RadioPhase.UnlockGate)
                 {
-                    _marked = Gate.transform;
+                    _marked = PadlockMount;
                     _objective = new ScriptedObjectiveThreat(Loc.N("Unlock the radio station gate"),
                         Loc.N("Use the key at the gate beneath the radio tower."));
                 }
@@ -134,6 +150,13 @@ namespace GoodCopBadCop.Broadcast
         private void OnDestroy()
         {
             SetYardMaterials(YardSketch, YardOriginals);
+            foreach (var original in _originalLayout)
+            {
+                if (original.prop == null) continue;
+                original.prop.SetLocalPositionAndRotation(original.position, original.rotation);
+                original.prop.localScale = original.scale;
+            }
+            _originalLayout.Clear();
             ClearObjective();
         }
     }

@@ -134,6 +134,9 @@ public class GuidebookDatabase : ScriptableObject
     [Header("Anomaly Sections (in book order)")]
     [SerializeField] private CategoryStyle[] _categories = Array.Empty<CategoryStyle>();
 
+    [SerializeField] private RulePage _internalReference;
+    public RulePage InternalReference => _internalReference;
+
     [Header("Anomaly Entries (in-section order)")]
     [SerializeField] private AnomalyEntry[] _entries = Array.Empty<AnomalyEntry>();
 

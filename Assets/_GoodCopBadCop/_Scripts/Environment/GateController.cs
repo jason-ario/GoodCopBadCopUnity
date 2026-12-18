@@ -207,6 +207,13 @@ public class GateController : Interactable, IMutantPassable, ILockable
     /// <summary>The padlock guarding this gate, if any.</summary>
     public LockController Padlock => _lockController;
 
+    // Spawned gates and padlocks are separate NetworkObjects, unlike a wired scene pair.
+    internal void BindPadlock(LockController padlock, string lockId)
+    {
+        _lockController = padlock;
+        padlock.BindTarget(this, lockId);
+    }
+
     private bool PadlockAccepts(PickableObject item) =>
         _lockController != null && _lockController.IsSpawned && _lockController.CanInteractWithItem(item);
 

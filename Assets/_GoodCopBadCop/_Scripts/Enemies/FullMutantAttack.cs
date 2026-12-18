@@ -14,7 +14,13 @@ namespace GoodCopBadCop.Enemies
         Ram = 7,
         HeadSweep = 8,
         AxeChop = 9,
-        Backhand = 10
+        Backhand = 10,
+        ShoulderCheck = 11,
+        Ambush = 12,
+        Headbutt = 13,
+        DirectLunge = 14,
+        WhipSpin = 15,
+        HugSlap = 16
     }
 
     // Times are relative to the start of the 30 fps attack clips, not the chase loop.
@@ -29,7 +35,13 @@ namespace GoodCopBadCop.Enemies
         public const float DrawDuration = 31f / 30f;
         public bool Chops => Style == FullMutantStyle.AxeChop;
         public bool Passes => Style == FullMutantStyle.Backhand;
-        public bool Sweeps => Chops || Arcs || Passes;
+        public bool ChecksShoulder => Style == FullMutantStyle.ShoulderCheck;
+        public bool Ambushes => Style == FullMutantStyle.Ambush;
+        public bool Headbutts => Style == FullMutantStyle.Headbutt;
+        public bool Lunges => Style == FullMutantStyle.DirectLunge;
+        public bool Spins => Style == FullMutantStyle.WhipSpin;
+        public bool Slaps => Style == FullMutantStyle.HugSlap;
+        public bool Sweeps => Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
         public bool Arcs => Style == FullMutantStyle.HeadSweep;
         public bool Rams => Style == FullMutantStyle.Ram;
         public float RamEnd => 36f / 30f;
@@ -50,6 +62,12 @@ namespace GoodCopBadCop.Enemies
             // Lock, contact and recovery end in frames, then trigger range and hit dimensions in metres.
             (int aim, int hit, int end, float range, float width, float reach) = style switch
             {
+                FullMutantStyle.HugSlap => (18, 29, 68, 2.1f, 0.24f, 0f),
+                FullMutantStyle.WhipSpin => (12, 25, 72, 2.4f, 0.42f, 0f),
+                FullMutantStyle.DirectLunge => (2, 8, 48, 3.65f, 0.24f, 0f),
+                FullMutantStyle.Headbutt => (6, 11, 48, 2.6f, 0.34f, 0f),
+                FullMutantStyle.Ambush => (20, 33, 88, 2.85f, 0.24f, 0f),
+                FullMutantStyle.ShoulderCheck => (10, 18, 58, 2.1f, 0.38f, 0f),
                 FullMutantStyle.Backhand => (6, 19, 54, 2.5f, 0.32f, 0f),
                 FullMutantStyle.AxeChop => (13, 18, 57, 2.75f, 0.20f, 0f),
                 FullMutantStyle.HeadSweep => (10, 18, 54, 1.75f, 0.21f, 0f),
@@ -111,7 +129,70 @@ namespace GoodCopBadCop.Enemies
             new(3.5794f, 8.8052f, -3.0743f)
         };
 
-        private Vector3[] SweepPath => Passes ? KnucklePath : Chops ? BladePath : MouthPath;
+        // Diko's leading shoulder in animator space. The stumble after frame 22 is safe.
+        private static readonly Vector3[] ShoulderPath =
+        {
+            new(-0.2640f, 4.3983f, 1.5932f), new(-0.2937f, 4.3559f, 1.8504f),
+            new(-0.3116f, 4.3190f, 1.9666f), new(-0.3007f, 4.2673f, 2.0230f),
+            new(-0.2846f, 4.1909f, 2.1035f)
+        };
+
+        // Ivan's right middle fingertip, frames 33–38. The wave and return are harmless.
+        private static readonly Vector3[] SlashPath =
+        {
+            new(0.9560f, 1.5242f, 0.6572f), new(0.6562f, 1.3622f, 1.1160f),
+            new(0.1859f, 1.2207f, 1.3795f), new(-0.2441f, 1.1283f, 1.3695f),
+            new(-0.4973f, 1.1162f, 1.2288f), new(-0.5716f, 1.1388f, 1.1514f)
+        };
+
+        // Noe's head in Animator space during the snap, frames 11–14 only.
+        private static readonly Vector3[] HeadbuttPath =
+        {
+            new(0.3055f, 8.3486f, 2.5780f), new(0.3427f, 7.7407f, 3.8560f),
+            new(0.3508f, 7.4243f, 4.2280f), new(0.3658f, 7.5622f, 4.0323f)
+        };
+
+        // Tina's right hand reaches full extension on frame 10. Retraction is safe.
+        private static readonly Vector3[] LungePath =
+        {
+            new(0.1914f, 1.1672f, 1.6411f), new(0.0134f, 1.2028f, 1.7182f),
+            new(-0.0599f, 1.2144f, 1.7382f), new(-0.0599f, 1.2144f, 1.7382f),
+            new(-0.0599f, 1.2144f, 1.7382f)
+        };
+
+        // Sandro's right wrist in rig space. Full extension crosses forward on frame 28.
+        private static readonly Vector3[] WhipPath =
+        {
+            new(3.2318f, 3.6938f, 0.8417f), new(3.0653f, 4.1138f, 2.6235f),
+            new(1.7649f, 4.4094f, 4.3179f), new(0.1241f, 4.5075f, 4.9958f),
+            new(-1.4281f, 4.4514f, 4.9218f), new(-2.8296f, 4.4207f, 4.3316f),
+            new(-3.9507f, 4.3981f, 3.2936f), new(-4.6708f, 4.3807f, 1.8694f),
+            new(-4.8299f, 4.3702f, 0.1603f), new(-4.2729f, 4.3667f, -1.5778f),
+            new(-3.0359f, 4.3704f, -2.9569f), new(-1.3684f, 4.3836f, -3.6981f),
+            new(0.3741f, 4.4087f, -3.7148f), new(1.9532f, 4.4482f, -3.0704f),
+            new(3.1212f, 4.4706f, -1.8763f), new(3.6640f, 4.4536f, -0.4905f)
+        };
+
+        // Mzia's right palm at the base of the middle finger. The hug and windup are safe.
+        private static readonly Vector3[] SlapPath =
+        {
+            new(1.7132f, 2.0897f, 1.5270f), new(1.1693f, 2.0372f, 2.1093f),
+            new(0.4986f, 1.9911f, 2.4593f), new(-0.2322f, 1.9268f, 2.4020f),
+            new(-0.9174f, 1.7917f, 2.0524f)
+        };
+
+        private Vector3[] SweepPath => Style switch
+        {
+            FullMutantStyle.HugSlap => SlapPath,
+            FullMutantStyle.WhipSpin => WhipPath,
+            FullMutantStyle.DirectLunge => LungePath,
+            FullMutantStyle.Headbutt => HeadbuttPath,
+            FullMutantStyle.Ambush => SlashPath,
+            FullMutantStyle.ShoulderCheck => ShoulderPath,
+            FullMutantStyle.Backhand => KnucklePath,
+            FullMutantStyle.AxeChop => BladePath,
+            _ => MouthPath
+        };
         private float SampleRate => Arcs ? 15f : 30f;
         public float SweepEnd => ContactTime + (SweepPath.Length - 1) / SampleRate;
 
@@ -156,6 +237,10 @@ namespace GoodCopBadCop.Enemies
                 float along = Mathf.Sqrt(Mathf.Max(0f, targetDistance * targetDistance - PassOffset * PassOffset));
                 return Mathf.Min(along + 0.48f, Range + 0.48f);
             }
+            if (Lunges) return Mathf.Clamp(targetDistance - 2.4f, 0f, 1.25f);
+            if (Headbutts) return Mathf.Clamp(targetDistance - 1.2f, 0f, 1.4f);
+            if (Ambushes) return Mathf.Clamp(targetDistance - 1.7f, 0f, 1.15f);
+            if (ChecksShoulder) return Mathf.Clamp(targetDistance - 0.9f, 0f, 1.2f);
             if (Chops) return Mathf.Clamp(targetDistance - 2.2f, 0f, 0.55f);
             if (Rams) return 5.6f;
             if (Advances) return Mathf.Clamp(targetDistance - 1.45f, 0f, 1.55f);
@@ -166,8 +251,10 @@ namespace GoodCopBadCop.Enemies
 
         public float TravelFraction(float elapsed)
         {
+            if (Ambushes) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(27f / 30f, ContactTime, elapsed));
+            if (ChecksShoulder) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(13f / 30f, ContactTime, elapsed));
             if (Passes) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, 18f / 30f, elapsed));
-            if (Chops) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, ContactTime, elapsed));
+            if (Chops || Headbutts || Lunges) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, ContactTime, elapsed));
             if (Rams) return Mathf.InverseLerp(ContactTime, RamEnd, elapsed);
             if (Advances)
             {

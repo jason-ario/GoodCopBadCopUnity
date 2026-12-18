@@ -118,6 +118,16 @@ public class LockController : Interactable
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
+    // Mission locks may additionally require a particular issued item and holder.
+    internal System.Func<PickableObject, ulong, bool> ServerKeyCheck;
+
+    internal void BindTarget(GateController gate, string lockId)
+    {
+        lockableTarget = gate;
+        _lockable = gate;
+        _lockId = lockId;
+    }
+
     private void Awake()
     {
         _lockable = lockableTarget as ILockable;
@@ -260,14 +270,15 @@ public class LockController : Interactable
     // ── Server RPCs ───────────────────────────────────────────────────────────
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void UnlockServerRpc(NetworkObjectReference keyRef)
+    private void UnlockServerRpc(NetworkObjectReference keyRef, RpcParams rpc = default)
     {
         if (!_isLocked.Value) return;
 
         // Server-authoritative key check: the client's KeyFits() is only a prompt filter.
         if (!keyRef.TryGet(out NetworkObject keyObj)
             || !keyObj.TryGetComponent(out PickableObject keyItem)
-            || !KeyFits(keyItem))
+            || !KeyFits(keyItem)
+            || (ServerKeyCheck != null && !ServerKeyCheck(keyItem, rpc.Receive.SenderClientId)))
             return;
 
         if (!string.IsNullOrEmpty(_lockId) && SaveDataManager.Instance != null)

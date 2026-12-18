@@ -27,11 +27,14 @@ public sealed class XRayAnatomy : ScriptableObject
     public void Collect(SuspectCharacter suspect, List<XRayCamera.Target> bones, List<XRayCamera.Target> organs)
     {
         var rot = suspect.GetComponentInChildren<RottingOrgansAnomaly>();
+        var displacement = suspect.GetComponentInChildren<DisplacedOrgansAnomaly>();
+        var layout = displacement != null && displacement.isActiveAndEnabled
+            ? displacement.Arrangement : DisplacedOrgansAnomaly.Layout.Healthy;
         suspect.GetComponentsInChildren(false, _rigs);
         foreach (var rig in _rigs)
         {
             if (!rig.isHuman) continue;
-            if (!_fits.TryGetValue(rig, out var fit) || fit.Avatar != rig.avatar)
+            if (!_fits.TryGetValue(rig, out var fit) || fit.Avatar != rig.avatar || fit.Layout != layout)
             {
                 _fits.Remove(rig);
                 rig.GetComponentsInChildren(true, _authored);
@@ -39,11 +42,11 @@ public sealed class XRayAnatomy : ScriptableObject
                 foreach (var part in _authored)
                     if (part.Kind != XRayInternalPart.PartKind.Parasite) custom = true;
                 _authored.Clear();
-                fit = new Fit(rig, custom ? null : this);
+                fit = new Fit(rig, custom ? null : this, layout);
                 _fits.Add(rig, fit);
             }
             bones.AddRange(fit.Bones);
-            // Copy the current lesions into this scan, leaving the cached fit healthy.
+            // Copy the current lesions into this scan, leaving the cached layout intact.
             foreach (var organ in fit.Organs)
             {
                 var target = organ;
@@ -57,12 +60,14 @@ public sealed class XRayAnatomy : ScriptableObject
     private sealed class Fit
     {
         public readonly Avatar Avatar;
+        public readonly DisplacedOrgansAnomaly.Layout Layout;
         public readonly List<XRayCamera.Target> Bones = new();
         public readonly List<XRayCamera.Target> Organs = new();
 
-        public Fit(Animator rig, XRayAnatomy source)
+        public Fit(Animator rig, XRayAnatomy source, DisplacedOrgansAnomaly.Layout layout)
         {
             Avatar = rig.avatar;
+            Layout = layout;
             if (source == null) return;
 
             // Reconstruct the avatar's neutral pose, even if the first scan catches a gesture.
@@ -99,9 +104,12 @@ public sealed class XRayAnatomy : ScriptableObject
             Matrix4x4 Map(Vector3 origin, Vector3 reference, Quaternion rotation, Vector3 scale) =>
                 Matrix4x4.TRS(origin, rotation, scale) * Matrix4x4.Translate(-reference);
 
-            foreach (var part in source.Parts)
+            foreach (var original in source.Parts)
             {
-                if (part.Mesh == null) continue;
+                if (original.Mesh == null) continue;
+                var part = original;
+                if (part.Organ && layout != DisplacedOrgansAnomaly.Layout.Healthy)
+                    DisplacedOrgansAnomaly.Reposition(layout, ref part, Ref(Bone.Hips));
                 Bone id = part.Joint;
                 // Some low-detail avatars have a palm but no finger chains.
                 if (Joint(id) == null)
