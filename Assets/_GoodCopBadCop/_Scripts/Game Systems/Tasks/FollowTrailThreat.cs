@@ -720,7 +720,7 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
         Debug.Log($"[FollowTrailThreat] Destination discovered. Pack size: {packSize}.");
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void OnDestinationDiscoveredServerRpc()
     {
         OnDestinationDiscovered();

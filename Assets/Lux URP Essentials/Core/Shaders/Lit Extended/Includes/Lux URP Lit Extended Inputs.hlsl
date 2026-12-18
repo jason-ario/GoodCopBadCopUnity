@@ -132,7 +132,7 @@ TEXTURE2D(_BentNormalMap);      SAMPLER(sampler_BentNormalMap);
     };
 
 
-half4 SampleMetallicSpecGloss(float2 uv, half albedoAlpha)
+half4 LuxSampleMetallicSpecGloss(float2 uv, half albedoAlpha)
 {
     half4 specGloss;
 
@@ -160,7 +160,7 @@ half4 SampleMetallicSpecGloss(float2 uv, half albedoAlpha)
     return specGloss;
 }
 
-half SampleOcclusion(float2 uv)
+half LuxSampleOcclusion(float2 uv)
 {
     #ifdef _OCCLUSIONMAP
     // TODO: Controls things like these by exposing SHADER_QUALITY levels (low, medium, high)
@@ -275,7 +275,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
     half4 albedoAlpha = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
     outSurfaceData.alpha = Alpha(albedoAlpha.a, _BaseColor, _Cutoff);
 
-    half4 specGloss = SampleMetallicSpecGloss(uv, albedoAlpha.a);
+    half4 specGloss = LuxSampleMetallicSpecGloss(uv, albedoAlpha.a);
     outSurfaceData.albedo = albedoAlpha.rgb * _BaseColor.rgb;
 
 #if _SPECULAR_SETUP
@@ -288,7 +288,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
 
     outSurfaceData.smoothness = specGloss.a;
     outSurfaceData.normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), _BumpScale);
-    outSurfaceData.occlusion = SampleOcclusion(uv);
+    outSurfaceData.occlusion = LuxSampleOcclusion(uv);
     outSurfaceData.emission = SampleEmission(uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap));
 
     outSurfaceData.clearCoatMask = 0;
@@ -318,7 +318,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
         half4 albedoAlpha = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
         outSurfaceData.alpha = Alpha(albedoAlpha.a, _BaseColor, _Cutoff);
 
-        half4 specGloss = SampleMetallicSpecGloss(uv, albedoAlpha.a);
+        half4 specGloss = LuxSampleMetallicSpecGloss(uv, albedoAlpha.a);
         outSurfaceData.albedo = albedoAlpha.rgb * _BaseColor.rgb;
 
         #if _SPECULAR_SETUP
@@ -335,7 +335,7 @@ inline void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData outSurfa
         #else
             outSurfaceData.normalTS = half3(0,0,1);
         #endif
-        outSurfaceData.occlusion = SampleOcclusion(uv);
+        outSurfaceData.occlusion = LuxSampleOcclusion(uv);
         #if defined (_EMISSION)
             outSurfaceData.emission = SampleEmission(uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap));
         #else

@@ -374,8 +374,8 @@ public class WorldPurchaseActionInteractable : Interactable
     /// <summary>Shown when a relayed purchase targets a stand the server can't resolve.</summary>
     public static string UnavailableMessage => PurchaseUnavailableMessage;
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ExecutePurchaseServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ExecutePurchaseServerRpc(RpcParams rpcParams = default)
     {
         ServerExecutePurchase(rpcParams.Receive.SenderClientId, relayed: false);
     }
@@ -499,7 +499,7 @@ public class WorldPurchaseActionInteractable : Interactable
     /// Requests an availability change from any peer. The server propagates to all clients.
     /// Use this from server-only code when the change does not originate inside a ClientRpc.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void SetAvailableServerRpc(bool available) => SetAvailable(available);
 
     // ─── Camera framing ─────────────────────────────────────────────────────────

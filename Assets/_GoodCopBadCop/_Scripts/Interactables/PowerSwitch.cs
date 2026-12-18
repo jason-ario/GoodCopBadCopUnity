@@ -355,7 +355,7 @@ public class PowerSwitch : Interactable, IDiegeticLever
 
     // ── Network ───────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetSwitchServerRpc(bool isDown, ulong senderClientId)
     {
         _isDown.Value = isDown;

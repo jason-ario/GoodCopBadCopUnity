@@ -189,7 +189,7 @@ public class SwitchButton : Interactable
     /// <summary>
     /// Sends a button-press request to the server from a client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestButtonPressServerRpc()
     {
         HandleButtonPressServer();

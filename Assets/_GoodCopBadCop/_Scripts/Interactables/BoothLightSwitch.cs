@@ -115,7 +115,7 @@ public class BoothLightSwitch : Interactable
         ToggleSwitchServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleSwitchServerRpc()
     {
         _isOn.Value = !_isOn.Value;

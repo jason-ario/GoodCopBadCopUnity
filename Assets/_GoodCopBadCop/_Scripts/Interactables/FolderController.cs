@@ -193,7 +193,7 @@ public class FolderController : PickableObject
         = new List<(AnomalyCategory, NetworkObjectReference)>();
 
     /// <summary>Registers a document with this folder on the server so it can be despawned later.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RegisterDocumentServerRpc(NetworkObjectReference documentRef)
     {
         if (!_serverDocuments.Contains(documentRef))
@@ -204,7 +204,7 @@ public class FolderController : PickableObject
     /// Removes a document from the server-side despawn list and broadcasts the removal to
     /// all clients so they stop following it in LateUpdate.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void UnregisterDocumentServerRpc(NetworkObjectReference documentRef)
     {
         _serverDocuments.Remove(documentRef);
@@ -277,7 +277,7 @@ public class FolderController : PickableObject
     /// Records the document in both the general despawn list and the evidence-scoring list.
     /// Called from the client that placed the item; always runs on the server.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RegisterEvidenceDocumentServerRpc(NetworkObjectReference docRef, int categoryInt)
     {
         if (!_serverDocuments.Contains(docRef))
@@ -583,7 +583,7 @@ public class FolderController : PickableObject
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void NotifyPendingVerdictHandoffServerRpc(ulong folderNetworkObjectId)
     {
         if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(folderNetworkObjectId, out NetworkObject folderNetObj))
@@ -764,8 +764,8 @@ public class FolderController : PickableObject
         return -1;
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void StartUseStampServerRpc(ulong interactingPlayerId, StampContainer.StampType stampType, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void StartUseStampServerRpc(ulong interactingPlayerId, StampContainer.StampType stampType, RpcParams rpcParams = default)
     {
         Debug.Log($"[FolderController] StartUseStampServerRpc: isStamping={isStamping} isOpen={isOpen.Value} NetworkObjectId={NetworkObjectId}");
         if (isStamping) { Debug.LogWarning("[FolderController] Stamp blocked: already stamping."); return; }
@@ -882,7 +882,7 @@ public class FolderController : PickableObject
     }
 
     /// <summary>Writes the stamp type on the server, then broadcasts the visual to all clients.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlaceStampServerRpc(StampContainer.StampType stampType)
     {
         _syncedStampType.Value = stampType;
@@ -914,7 +914,7 @@ public class FolderController : PickableObject
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void NotifyFolderEquippedServerRpc()
     {
         // On the host/server the local OnFolderEquipped already fired in OnEquipped.
@@ -931,8 +931,8 @@ public class FolderController : PickableObject
     ///      they resolve their local idCard/application references and make the document
     ///      interactable when the folder is open.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void SyncDocumentAddedServerRpc(NetworkObjectReference documentRef, string itemName, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SyncDocumentAddedServerRpc(NetworkObjectReference documentRef, string itemName, RpcParams rpcParams = default)
     {
         // Resolve the document on the server so we can fix its interactable state.
         // The document was previously locked via SetInteractableNetworked(false) before it was
@@ -1289,7 +1289,7 @@ public class FolderController : PickableObject
     }
 
     /// <summary>Routes open/close state changes through the server so the NetworkVariable write is always authoritative.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetOpenServerRpc(bool open)
     {
         isOpen.Value = open;
@@ -1593,7 +1593,7 @@ public class FolderController : PickableObject
     /// client-supplied index, because a non-host client's own free-slot guess can be based
     /// on stale NetworkVariable state and collide with a slot another page just took.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RegisterExamPageInQueueServerRpc(NetworkObjectReference pageRef)
     {
         if (!pageRef.TryGet(out NetworkObject netObj)) return;

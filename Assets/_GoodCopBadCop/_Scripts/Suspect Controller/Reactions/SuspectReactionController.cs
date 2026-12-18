@@ -93,8 +93,8 @@ public class SuspectReactionController : NetworkBehaviour
             controller.ReportStimulusServerRpc((int)stimulus);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ReportStimulusServerRpc(int stimulus, ServerRpcParams rpc = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReportStimulusServerRpc(int stimulus, RpcParams rpc = default)
     {
         // Only inspection tools originate on clients. Timers and window hits are server events.
         if (stimulus < (int)SuspectStimulus.TemperatureTaken || stimulus > (int)SuspectStimulus.UVLightInFace) return;

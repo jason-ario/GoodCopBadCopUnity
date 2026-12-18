@@ -118,7 +118,7 @@ public class GlobalHostVariables : NetworkBehaviour
             SubtractMoneyServerRpc(amount);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SubtractMoneyServerRpc(int amount)
     {
         SubtractMoney(amount);
@@ -155,8 +155,8 @@ public class GlobalHostVariables : NetworkBehaviour
         RelayWorldPurchaseServerRpc(standKey);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RelayWorldPurchaseServerRpc(uint standKey, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RelayWorldPurchaseServerRpc(uint standKey, RpcParams rpcParams = default)
     {
         ulong buyer = rpcParams.Receive.SenderClientId;
         var stand = WorldPurchaseActionInteractable.FindByRelayKey(standKey);

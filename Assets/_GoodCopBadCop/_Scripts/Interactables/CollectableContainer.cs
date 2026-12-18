@@ -109,7 +109,7 @@ public abstract class CollectableContainer : Interactable
     /// Client-to-server deposit route. Calls PerformDeposit() on the server.
     /// Use when the deposit originates on a non-server client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void DepositServerRpc()
     {
         PerformDeposit();
@@ -117,7 +117,7 @@ public abstract class CollectableContainer : Interactable
 
     // ── HQ call ──────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void CallHQForPickupServerRpc()
     {
         if (!IsFull || IsAwaitingPickup) return;

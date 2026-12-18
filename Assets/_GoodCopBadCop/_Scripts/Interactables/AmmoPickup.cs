@@ -124,8 +124,8 @@ public abstract class AmmoPickup : PickableObject, IAmmoProvider
     /// Server: validates the sender is holding this pickup, transfers as much as fits into their
     /// reserve, keeps any remainder in the pickup, and despawns it (via the holder) once empty.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void LoadIntoReserveServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void LoadIntoReserveServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         if (!PlayerAmmoReserve.TryGetForHolder(clientId, NetworkObject, out PlayerAmmoReserve reserve))

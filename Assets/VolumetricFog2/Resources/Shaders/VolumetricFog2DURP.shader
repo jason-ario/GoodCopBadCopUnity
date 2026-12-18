@@ -98,6 +98,7 @@ Shader "VolumetricFog2/VolumetricFog2DURP"
 				#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 				#undef SAMPLE_TEXTURE2D
 				#define SAMPLE_TEXTURE2D(textureName, samplerName, coord2) SAMPLE_TEXTURE2D_LOD(textureName, samplerName, coord2, 0)
+				#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 				#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 				#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 

@@ -59,7 +59,7 @@ public class TableBell : Interactable
             RequestRingServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestRingServerRpc()
     {
         PlayBellClientRpc();

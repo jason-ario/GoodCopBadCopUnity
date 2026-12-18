@@ -560,9 +560,9 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     /// Applies a hit the swinging client already resolved. RequireOwnership = false because
     /// ownership transfer may still be in flight when the RPC lands.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ReportHitServerRpc(byte kind, NetworkObjectReference targetRef, Vector3 attackOrigin,
-        Vector3 hitPoint, float damage, ServerRpcParams rpcParams = default)
+        Vector3 hitPoint, float damage, RpcParams rpcParams = default)
     {
         ApplyHit((HitKind)kind, targetRef, attackOrigin, hitPoint, damage, rpcParams.Receive.SenderClientId);
     }
@@ -669,8 +669,8 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     }
 
     /// <summary>Server-side relay of a cosmetic <see cref="HittableProp"/> hit to every other client.</summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ReportPropHitServerRpc(Vector3 hitPoint, Vector3 direction, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReportPropHitServerRpc(Vector3 hitPoint, Vector3 direction, RpcParams rpcParams = default)
     {
         RelayPropHit(hitPoint, direction, rpcParams.Receive.SenderClientId);
     }
@@ -692,8 +692,8 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     }
 
     /// <summary>Server-side relay of a swing's impact feedback (sound + particles) to every other client.</summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ReportImpactServerRpc(bool isEnvironment, Vector3 point, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReportImpactServerRpc(bool isEnvironment, Vector3 point, RpcParams rpcParams = default)
     {
         RelayImpact(isEnvironment, point, rpcParams.Receive.SenderClientId);
     }
@@ -715,8 +715,8 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     }
 
     /// <summary>Server-side relay of a swing hitting the closed shutter to every other client.</summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ReportShutterHitServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReportShutterHitServerRpc(RpcParams rpcParams = default)
     {
         RelayShutterHit(rpcParams.Receive.SenderClientId);
     }

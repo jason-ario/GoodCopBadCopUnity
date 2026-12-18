@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using Unity.Netcode.Editor;
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -332,7 +332,7 @@ namespace GoodCopBadCop.Editor.Locks
 
         public override void OnInspectorGUI()
         {
-            CreateCachedEditor(targets, typeof(NetworkBehaviourEditor), ref _networkEditor);
+            CreateCachedEditor(targets, typeof(Unity.Netcode.GameObjects.Editor.NetworkBehaviourEditor), ref _networkEditor);
             _networkEditor.OnInspectorGUI();
             DrawExtraGUI();
         }

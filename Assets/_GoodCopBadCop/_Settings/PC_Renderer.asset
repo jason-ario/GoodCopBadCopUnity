@@ -145,11 +145,11 @@ MonoBehaviour:
   - {fileID: -2075444741547056404}
   - {fileID: 6104699316840559988}
   - {fileID: 1841771247995849080}
-  - {fileID: -123111962723324806}
-  - {fileID: 2153185802762566190}
-  - {fileID: -7272285057760081899}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 6635397920722825757}
-  - {fileID: 7300517804645528778}
+  - {fileID: 0}
   - {fileID: -6048748491816672947}
   - {fileID: -135517569053171247}
   - {fileID: 1024964196531452821}
@@ -169,6 +169,8 @@ MonoBehaviour:
   m_DefaultStencilState:
     overrideStencilState: 0
     stencilReference: 1
+    stencilReadMask: 15
+    stencilWriteMask: 15
     stencilCompareFunction: 3
     passOperation: 2
     failOperation: 0
@@ -179,6 +181,7 @@ MonoBehaviour:
   m_CopyDepthMode: 0
   m_DepthAttachmentFormat: 0
   m_DepthTextureFormat: 0
+  m_ShadowmapStencil: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 0
   m_TileOnlyMode: 0
@@ -236,6 +239,8 @@ MonoBehaviour:
     stencilSettings:
       overrideStencilState: 0
       stencilReference: 0
+      stencilReadMask: 15
+      stencilWriteMask: 15
       stencilCompareFunction: 8
       passOperation: 0
       failOperation: 0
@@ -385,3 +390,13 @@ MonoBehaviour:
     BlurQuality: 1
     Falloff: 100
     SampleCount: -1
+    Mode: 0
+    GTAOMinimumRadiusInPixels: 40
+    UseComputeShader: 0
+    GTAOTemporalFilterEnabled: 0
+    GTAOGhostingMitigation: 0.5
+    GTAOHistoryLength: 0.9
+    GTAODirectionCount: 2
+    GTAOStepCount: 4
+    GTAOSpatialFilter: 0
+    GTAODepthSampling: 0

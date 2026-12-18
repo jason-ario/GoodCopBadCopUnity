@@ -413,9 +413,9 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
     /// impossible reports.
     /// RequireOwnership = false because ownership transfer may still be in flight when the RPC lands.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void FireServerRpc(Vector3 rayDirection, byte shotKind, NetworkObjectReference targetRef,
-        Vector3 hitPoint, ServerRpcParams rpcParams = default)
+        Vector3 hitPoint, RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -638,8 +638,8 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
     /// Server: validates the sender is holding this pistol, then moves only the rounds needed to
     /// reach <see cref="MaxRounds"/> from their <see cref="PlayerAmmoReserve"/> into the magazine.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ReloadFromReserveServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReloadFromReserveServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         if (!PlayerAmmoReserve.TryGetForHolder(clientId, NetworkObject, out PlayerAmmoReserve reserve))

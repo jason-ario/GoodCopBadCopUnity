@@ -247,7 +247,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
         _beingInteractedWith = false;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleDoorServerRpc(bool openedIn, ulong senderClientId)
     {
         // Reject toggles that raced the block (sent just before it replicated) and resync the

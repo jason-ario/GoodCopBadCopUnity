@@ -29,8 +29,8 @@ public class Radio : Interactable
 
     public override void InteractHold(PlayerInteractionController player) => TuneServerRpc(!_news.Value);
 
-    [ServerRpc(RequireOwnership = false)]
-    private void TuneServerRpc(bool news, ServerRpcParams rpc = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void TuneServerRpc(bool news, RpcParams rpc = default)
     {
         if (!NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var client) ||
             client.PlayerObject == null || (client.PlayerObject.transform.position - transform.position).sqrMagnitude > 25f) return;
@@ -245,7 +245,7 @@ public class Radio : Interactable
     /// <summary>
     /// Relays a toggle request from a non-host client to the server.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestToggleServerRpc()
     {
         HandleToggleServer();

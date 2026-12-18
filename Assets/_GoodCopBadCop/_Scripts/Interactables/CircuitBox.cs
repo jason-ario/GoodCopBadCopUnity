@@ -27,7 +27,7 @@ public class CircuitBox : Interactable
     /// Requests a circuit box toggle from any client. The server validates and
     /// broadcasts the result so all clients stay in sync.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleCircuitBoxServerRpc()
     {
         // Block normal restore if this outage requires the fuse-box puzzle.

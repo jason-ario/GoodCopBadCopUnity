@@ -479,8 +479,8 @@ namespace GoodCopBadCop.Postman
             return true;
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        private void RequestTalkServerRpc(ServerRpcParams rpcParams = default)
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void RequestTalkServerRpc(RpcParams rpcParams = default)
         {
             bool walkingOff = _state == PostmanVisitState.Leaving && !_fleeing;
             if ((_state != PostmanVisitState.Waiting && !walkingOff) || _dialogueRunning) return;

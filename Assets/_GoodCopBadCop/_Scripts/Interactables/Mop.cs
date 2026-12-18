@@ -403,7 +403,7 @@ public class Mop : PickableObject
         return null;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void FlinchSuspectServerRpc(NetworkObjectReference suspectRef, Vector3 mopPosition)
     {
         if (!suspectRef.TryGet(out NetworkObject suspectObj) || suspectObj == null) return;

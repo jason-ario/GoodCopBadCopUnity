@@ -630,8 +630,8 @@ public class PickableObject : Interactable
     /// <summary>Local, per-peer counter of this peer's stow/unstow requests for this item.</summary>
     private uint _localStowRequestSeq;
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SetStowedServerRpc(bool stowed, uint requestSeq, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetStowedServerRpc(bool stowed, uint requestSeq, RpcParams rpcParams = default)
     {
         _isStowed.Value = new StowState
         {
@@ -652,8 +652,8 @@ public class PickableObject : Interactable
         SetHiddenForGuidebookServerRpc(hidden);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SetHiddenForGuidebookServerRpc(bool hidden, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetHiddenForGuidebookServerRpc(bool hidden, RpcParams rpcParams = default)
     {
         // Only the current holder may hide the item; a late "hide" arriving after a drop or
         // hand-off must not make a free/someone else's item vanish. Un-hiding is always allowed.
@@ -1007,7 +1007,7 @@ public class PickableObject : Interactable
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetInteractableNetworkedServerRpc(bool value)
         => _networkInteractableOverride.Value = value ? 1 : 0;
 
@@ -1023,7 +1023,7 @@ public class PickableObject : Interactable
             LockInteractableNetworkedServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void LockInteractableNetworkedServerRpc()
         => _networkInteractableOverride.Value = 0;
 
@@ -1038,7 +1038,7 @@ public class PickableObject : Interactable
             UnlockInteractableNetworkedServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void UnlockInteractableNetworkedServerRpc()
         => _networkInteractableOverride.Value = -1;
 
@@ -1130,8 +1130,8 @@ public class PickableObject : Interactable
     }
 
     /// <summary>Registers the caller as the player holding this object on the server.</summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void ClaimHolderServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void ClaimHolderServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -1159,7 +1159,7 @@ public class PickableObject : Interactable
     }
 
     /// <summary>Clears the holder registration on the server, making the object free to grab.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReleaseHolderServerRpc()
     {
         _holdingClientId.Value = ulong.MaxValue;
@@ -1376,8 +1376,8 @@ public class PickableObject : Interactable
     /// Transfers NetworkObject ownership to the requesting client and simultaneously
     /// registers them as the holder, eliminating the need for a separate ClaimHolderServerRpc call.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void RequestOwnershipServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestOwnershipServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -1420,7 +1420,7 @@ public class PickableObject : Interactable
     protected virtual bool CanBeGrabbedByServer(ulong requestingClientId) => true;
 
     /// <summary>Returns NetworkObject ownership back to the server.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReleaseOwnershipServerRpc()
     {
         NetworkObject.RemoveOwnership();
@@ -1430,7 +1430,7 @@ public class PickableObject : Interactable
     /// Asks the server to despawn this object. Safe to call from any client —
     /// the server validates the object is still spawned before despawning.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void DespawnServerRpc()
     {
         NetworkHelper.Despawn(NetworkObject);
@@ -1453,7 +1453,7 @@ public class PickableObject : Interactable
     /// NT stays disabled on all clients; the ParentConstraint is applied to the resolved slot so
     /// the document follows the folder everywhere — on the server and all observer clients.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void PlaceInSlotServerRpc(NetworkObjectReference slotOwnerRef, string slotRelativePath, Vector3 position, Quaternion rotation)
     {
         PlaceInSlotFromServer(slotOwnerRef, slotRelativePath, position, rotation);
@@ -1626,7 +1626,7 @@ public class PickableObject : Interactable
     /// preventing NT from snapping to its stale interpolation buffer (the held position at
     /// pickup time, which may differ if the character moved while carrying the object).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void DropServerRpc(Vector3 position, Quaternion rotation)
     {
         DropServer(position, rotation, ulong.MaxValue, 0);
@@ -1665,8 +1665,8 @@ public class PickableObject : Interactable
         DropFromHandServerRpc(position, rotation, _localHoldActionSeq);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void DropFromHandServerRpc(Vector3 position, Quaternion rotation, uint requestSeq, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void DropFromHandServerRpc(Vector3 position, Quaternion rotation, uint requestSeq, RpcParams rpcParams = default)
     {
         DropServer(position, rotation, rpcParams.Receive.SenderClientId, requestSeq);
     }
@@ -1754,8 +1754,8 @@ public class PickableObject : Interactable
     /// is present, it automatically keeps non-owner clients kinematic and driven by NT while
     /// the server runs the physics simulation.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void ThrowServerRpc(Vector3 position, Vector3 velocity, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void ThrowServerRpc(Vector3 position, Vector3 velocity, RpcParams rpcParams = default)
     {
         _playerThrowImpactEndTime = Time.time + throwImpactSfxDuration;
         _playerThrowerClientId = rpcParams.Receive.SenderClientId;

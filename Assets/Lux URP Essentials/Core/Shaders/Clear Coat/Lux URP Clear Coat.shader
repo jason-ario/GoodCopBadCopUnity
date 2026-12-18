@@ -460,6 +460,7 @@ Shader "Lux URP/Clear Coat"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             #include "Includes/Lux URP Clear Coat Inputs.hlsl"
+            bool UseNormalMap() { return false; }
             #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl"
             ENDHLSL
         }

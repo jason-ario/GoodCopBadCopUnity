@@ -172,8 +172,8 @@ public class FirePit : Interactable, IIgnitable
     /// fire pit, then instructs the sender's client to consume (destroy) the item.
     /// RequireOwnership = false so any client can ignite regardless of NetworkObject ownership.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void IgniteWithItemServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void IgniteWithItemServerRpc(RpcParams rpcParams = default)
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
 

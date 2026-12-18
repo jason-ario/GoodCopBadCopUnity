@@ -63,7 +63,7 @@ public static class NetworkSyncGuard
             {
                 string typeName = ReferenceEquals(behaviours[key], null) ? "<null>" : behaviours[key].GetType().Name;
                 Debug.LogWarning($"[NetworkSyncGuard] Purged destroyed {typeName} (behaviourId={key}) from still-spawned " +
-                                 $"NetworkObject '{netObj.name}' (id={netObj.NetworkObjectId}, sceneObject={netObj.IsSceneObject}). " +
+                                 $"NetworkObject '{netObj.name}' (id={netObj.NetworkObjectId}, sceneObject={netObj.InScenePlaced}). " +
                                  "Something destroyed this component without despawning its NetworkObject.");
                 behaviours.Remove(key);
                 purged++;

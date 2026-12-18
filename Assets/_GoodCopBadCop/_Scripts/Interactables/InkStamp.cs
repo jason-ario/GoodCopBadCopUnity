@@ -204,7 +204,7 @@ public class InkStamp : Interactable, IPickupSlot
             SetSlotInteractableServerRpc(value);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetSlotInteractableServerRpc(bool value) => WriteSlotInteractableServer(value);
 
     /// <summary>
@@ -327,7 +327,7 @@ public class InkStamp : Interactable, IPickupSlot
         stampPlaceObjectSlot.IsPlaced = value;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetIsPlacedServerRpc(bool value) => SetIsPlaced(value);
 
     /// <summary>

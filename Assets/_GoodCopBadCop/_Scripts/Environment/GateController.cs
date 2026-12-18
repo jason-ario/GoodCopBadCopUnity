@@ -268,7 +268,7 @@ public class GateController : Interactable, IMutantPassable, ILockable
         _beingInteractedWith = false;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleGateServerRpc(bool openedIn, ulong senderClientId)
     {
         // Server-authoritative lock check: reject and correct any client that predicted an open
@@ -315,7 +315,7 @@ public class GateController : Interactable, IMutantPassable, ILockable
     /// Broadcasts the locked-tried-opening feedback (gate shake + padlock shake + sound) to all
     /// clients when a player attempts to open the gate while it is locked.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlayLockedTriedOpeningServerRpc() => PlayLockedTriedOpeningClientRpc();
 
     [ClientRpc]

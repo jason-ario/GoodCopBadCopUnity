@@ -268,7 +268,7 @@ public class SupplyBoxDeliveryController : NetworkBehaviour
         var boxes = new List<NetworkObject>();
         foreach (NetworkObject netObj in nm.SpawnManager.SpawnedObjectsList)
         {
-            if (netObj != null && netObj.IsSceneObject != true && netObj.TryGetComponent(out SupplyBox _))
+            if (netObj != null && !netObj.InScenePlaced && netObj.TryGetComponent(out SupplyBox _))
                 boxes.Add(netObj);
         }
         if (boxes.Count == 0) return;

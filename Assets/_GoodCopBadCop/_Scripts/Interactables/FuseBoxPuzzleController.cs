@@ -163,7 +163,7 @@ public class FuseBoxPuzzleController : Interactable
             ToggleDoorServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleDoorServerRpc()
     {
         _doorOpen.Value = !_doorOpen.Value;

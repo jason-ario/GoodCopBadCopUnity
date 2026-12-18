@@ -265,8 +265,8 @@ public class SpeakingInteraction : NetworkBehaviour
         RequestBeginEngagementServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestBeginEngagementServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestBeginEngagementServerRpc(RpcParams rpcParams = default)
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
         bool isFirstParticipant = _worldParticipants.Count == 0;
@@ -312,8 +312,8 @@ public class SpeakingInteraction : NetworkBehaviour
         EndEngagementServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void EndEngagementServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void EndEngagementServerRpc(RpcParams rpcParams = default)
     {
         RemoveWorldParticipant(rpcParams.Receive.SenderClientId, "EndEngagement");
     }
@@ -334,7 +334,7 @@ public class SpeakingInteraction : NetworkBehaviour
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SayServerRpc(string dialogue, bool clearHistory, bool waitForInput)
     {
         SayClientRpc(dialogue, clearHistory, waitForInput);
@@ -384,7 +384,7 @@ public class SpeakingInteraction : NetworkBehaviour
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SayWorldDialogueServerRpc(string dialogue, bool clearHistory, bool waitForInput, string cameraKey)
     {
         SayWorldDialogueClientRpc(dialogue, WorldParticipantIdsSnapshot(), clearHistory, waitForInput, cameraKey);
@@ -465,7 +465,7 @@ public class SpeakingInteraction : NetworkBehaviour
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void HideWorldDialogueSubtitleServerRpc()
     {
         HideWorldDialogueSubtitleClientRpc();
@@ -682,8 +682,8 @@ public class SpeakingInteraction : NetworkBehaviour
     /// expires — mirrors <c>ScriptedDialogueRunner.AdvanceScriptedLineServerRpc</c>. Votes from a
     /// previous gate or from clients not engaged in this conversation are ignored.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void SubmitWorldAdvanceServerRpc(int gateId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SubmitWorldAdvanceServerRpc(int gateId, RpcParams rpcParams = default)
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
         if (!_awaitingWorldAdvance || _worldAdvanceReady)
@@ -816,8 +816,8 @@ public class SpeakingInteraction : NetworkBehaviour
         SubmitWorldChoiceServerRpc(choiceIndex, GetLocalPlayerName(), _clientWorldGateId);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SubmitWorldChoiceServerRpc(int choiceIndex, string playerName, int gateId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SubmitWorldChoiceServerRpc(int choiceIndex, string playerName, int gateId, RpcParams rpcParams = default)
     {
         if (!_awaitingWorldChoice || _worldChoiceResolved) return;
         if (gateId != _worldGateId) return; // pick from an earlier vote still in flight

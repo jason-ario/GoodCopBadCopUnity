@@ -516,8 +516,8 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         RequestTalkServerRpc(character.NetworkObjectId);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestTalkServerRpc(ulong cultistNetId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestTalkServerRpc(ulong cultistNetId, RpcParams rpcParams = default)
     {
         if (_phase.Value != CultGatePhase.Ringing) return;
 

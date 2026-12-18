@@ -132,7 +132,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// The server counts globally across all clients; once the total reaches two it
     /// broadcasts <see cref="OnVladDocsBothPickedUpAllClients"/> to every client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportVladDocPickedUpServerRpc()
     {
         _vladDocsPickedUpCount++;
@@ -153,7 +153,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// is triggered. The server ensures the broadcast fires exactly once even if multiple
     /// clients report it.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportQuarantineTutorialTriggerServerRpc()
     {
         if (_quarantineTutorialBroadcast) return;
@@ -173,7 +173,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// Called by any client when they pick up an exam notebook during the tutorial.
     /// The server ensures the broadcast fires exactly once.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportExamPickedUpServerRpc()
     {
         if (_examPickedUpBroadcast) return;
@@ -195,7 +195,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// <summary>
     /// Called by any client when an exam notebook page is filed into a folder during the tutorial.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportExamPageFiledServerRpc()
     {
         BroadcastExamPageFiledClientRpc();
@@ -233,7 +233,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// Called by whichever client places the tutorial folder on the desk placement board.
     /// The server ensures the broadcast fires exactly once even if reported more than once.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportFolderPlacedOnDeskServerRpc()
     {
         if (_deskFolderPlacedBroadcast) return;
@@ -255,7 +255,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// dialogue regardless of which client performed the drop. The server ensures the
     /// broadcast fires exactly once even if reported more than once.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportFolderHandedToVladServerRpc(NetworkObjectReference folderRef)
     {
         if (_windowHandOffBroadcast) return;
@@ -296,7 +296,7 @@ public class TutorialTaskSync : NetworkBehaviour
     /// (<see cref="TrashBagPicker.OnBagDispensedLocally"/>). The server ensures the broadcast
     /// fires exactly once even if reported more than once (e.g. two players both grab a bag).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ReportTrashBagGrabbedServerRpc()
     {
         if (_trashBagGrabbedBroadcast) return;

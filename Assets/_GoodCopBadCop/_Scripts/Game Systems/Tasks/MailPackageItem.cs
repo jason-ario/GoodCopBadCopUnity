@@ -579,7 +579,7 @@ public class MailPackageItem : PickableObject
     /// <see cref="MailSortBin"/> trigger drop, which freezes only after the bin confirms the
     /// package has fully entered and settled.
     /// </param>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void RequestSortServerRpc(int binType, int slotResidentPoolIndex = -1, bool hasSnapPose = false, Vector3 snapPosition = default, Quaternion snapRotation = default)
     {
         SortMailTask.Instance?.EvaluateSort(this, (MailSortBinType)binType, slotResidentPoolIndex, hasSnapPose, snapPosition, snapRotation);

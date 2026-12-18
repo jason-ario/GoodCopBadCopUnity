@@ -177,8 +177,8 @@ public class MatchBox : PickableObject, IIgnitionSource
 
     // ── Server RPCs ────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void LightMatchServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void LightMatchServerRpc(RpcParams rpcParams = default)
     {
         if (IsLit || _isLighting.Value || _matchCount.Value <= 0) return;
 

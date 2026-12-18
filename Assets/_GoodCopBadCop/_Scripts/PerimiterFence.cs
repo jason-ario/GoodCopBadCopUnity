@@ -295,8 +295,8 @@ public class PerimiterFence : NetworkBehaviour
 
     // ── Explicit client resync ─────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestStateSyncServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestStateSyncServerRpc(RpcParams rpcParams = default)
     {
         SyncStateClientRpc(_health.Value, new ClientRpcParams
         {
@@ -600,7 +600,7 @@ public class PerimiterFence : NetworkBehaviour
     /// the hit does anything. That is what stopped repair from working for non-host players
     /// whose replicated health was stale.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void HitWithHammerServerRpc()
     {
         if (!IsBroken) return;

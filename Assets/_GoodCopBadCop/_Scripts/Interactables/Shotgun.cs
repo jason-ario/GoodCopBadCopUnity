@@ -539,12 +539,12 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
     /// pellet counts are clamped so a bad report can't inflate damage.
     /// RequireOwnership = false because ownership transfer may still be in flight when the RPC lands.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void FireServerRpc(Vector3 rayDirection,
         NetworkObjectReference[] mutantRefs, int[] mutantPellets, Vector3[] mutantPelletPoints,
         NetworkObjectReference[] playerRefs, int[] playerPellets, Vector3[] playerPoints,
         NetworkObjectReference[] suspectRefs, Vector3[] suspectPoints,
-        bool hitGlass, bool hitShutter, Vector3[] propPoints, Vector3[] pelletEndPoints, ServerRpcParams rpcParams = default)
+        bool hitGlass, bool hitShutter, Vector3[] propPoints, Vector3[] pelletEndPoints, RpcParams rpcParams = default)
     {
         ulong shooterClientId = rpcParams.Receive.SenderClientId;
 
@@ -823,8 +823,8 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
     /// Server: validates the sender is holding this shotgun, then moves only the shells needed to
     /// reach <see cref="MaxRounds"/> from their <see cref="PlayerAmmoReserve"/> into the shotgun.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ReloadFromReserveServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReloadFromReserveServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         if (!PlayerAmmoReserve.TryGetForHolder(clientId, NetworkObject, out PlayerAmmoReserve reserve))

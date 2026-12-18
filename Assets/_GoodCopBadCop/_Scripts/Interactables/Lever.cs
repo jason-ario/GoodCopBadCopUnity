@@ -339,7 +339,7 @@ public class Lever : Interactable, IDiegeticLever
         _leverArm.localRotation = Quaternion.Euler(isUp ? _topRot : _bottomRot);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetLeverServerRpc(bool isUp, ulong senderClientId)
     {
         _isUp.Value = isUp;

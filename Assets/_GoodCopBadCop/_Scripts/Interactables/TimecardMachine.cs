@@ -284,7 +284,7 @@ public class TimecardMachine : Interactable
         _clockInArmed.Value = true;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestClockInServerRpc() => HandleClockIn();
 
     /// <summary>
@@ -349,7 +349,7 @@ public class TimecardMachine : Interactable
 
     // ── Clock-Out ─────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestClockOutServerRpc()
     {
         HandleClockOut();

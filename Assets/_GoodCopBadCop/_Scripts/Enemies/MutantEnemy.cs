@@ -969,7 +969,7 @@ public class MutantEnemy : NetworkBehaviour
     private bool ShouldDespawnForDayTransition()
     {
         if (!IsSpawned || NetworkObject == null) return false;
-        if (NetworkObject.IsPlayerObject || NetworkObject.IsSceneObject == true) return false;
+        if (NetworkObject.IsPlayerObject || NetworkObject.InScenePlaced) return false;
         if (GetComponent<CorpseResurrectionController>() != null) return false;
         if (DiedPermanently) return false;
 

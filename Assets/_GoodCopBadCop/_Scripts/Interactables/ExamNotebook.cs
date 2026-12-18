@@ -350,7 +350,7 @@ public class ExamNotebook : PickableObject
     {
         base.OnNetworkSpawn();
 
-        if (IsServer && NetworkObject.IsSceneObject == true)
+        if (IsServer && NetworkObject.InScenePlaced)
         {
             // Server: spawn pages and broadcast references to any clients that are already
             // connected. Clients that join after this point will request references themselves
@@ -508,8 +508,8 @@ public class ExamNotebook : PickableObject
     /// The server responds with a targeted SetPageReferencesClientRpc so the client
     /// gets its pages[] wired up even though it missed the original broadcast.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestPageReferencesServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestPageReferencesServerRpc(RpcParams rpcParams = default)
     {
         if (pages == null || pages.Length == 0)
         {
@@ -775,7 +775,7 @@ public class ExamNotebook : PickableObject
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetVisibleServerRpc(bool visible) => SetVisibleClientRpc(visible);
 
     [ClientRpc]
@@ -839,8 +839,8 @@ public class ExamNotebook : PickableObject
         // (after ApplyBitmask), so IsChecked is authoritative when AllVisibleBoxesChecked is read.
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SetCheckboxServerRpc(int pageIndex, int itemIndex, bool value, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetCheckboxServerRpc(int pageIndex, int itemIndex, bool value, RpcParams rpcParams = default)
     {
         // _pageBitmasks is built in InitializePageBehavior; use the backing variables directly so a
         // server whose page wiring hasn't run (or failed) still accepts a client's tick.
@@ -1301,7 +1301,7 @@ public class ExamNotebook : PickableObject
     /// NullReferenceException that occurs when a client RPC is sent from an unspawned
     /// prefab-child instance rather than a true NetworkObject.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestAddToFolderServerRpc(int pageIndex, NetworkObjectReference folderRef)
     {
         if (pageIndex < 0 || pageIndex >= pages.Length)
@@ -1464,7 +1464,7 @@ public class ExamNotebook : PickableObject
     /// Routes RipOutPageClientRpc through the server so it broadcasts to all clients
     /// regardless of whether the initiating machine is the host or a pure client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void BroadcastRipOutPageServerRpc(int pageIndex)
     {
         if (pageIndex < 0 || pageIndex >= 5) return;
@@ -1476,7 +1476,7 @@ public class ExamNotebook : PickableObject
     /// Routes ResetPageClientRpc through the server so it broadcasts to all clients
     /// regardless of whether the initiating machine is the host or a pure client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void BroadcastResetPageServerRpc(int pageIndex)
     {
         ResetPageClientRpc(pageIndex);
@@ -1486,7 +1486,7 @@ public class ExamNotebook : PickableObject
     /// Asks the server to advance _currentPage to pageIndex+1.
     /// Using a ServerRpc ensures this works whether called from host or a pure client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void AdvancePageServerRpc(int pageIndex)
     {
         int nextPage = pageIndex + 1;

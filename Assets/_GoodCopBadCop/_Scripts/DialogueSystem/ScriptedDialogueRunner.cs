@@ -1450,8 +1450,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
     /// After the first submission a countdown begins; the gate opens when every connected
     /// player has submitted or the countdown expires.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void AdvanceScriptedLineServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void AdvanceScriptedLineServerRpc(RpcParams rpcParams = default)
     {
         if (!_awaitingScriptedInput || _scriptedAdvanceReady) return;
 
@@ -1704,8 +1704,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
     /// camera, and interaction — the dialogue keeps running for any remaining participants.
     /// If every participant has now left, the sequence auto-advances so it is never stuck.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void LeaveScriptedDialogueServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void LeaveScriptedDialogueServerRpc(RpcParams rpcParams = default)
     {
         if (!_serverSequenceActive || !_allowParticipantExit) return;
 
@@ -1770,8 +1770,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
     /// dialogue presently is. Works for any player who is not in another scripted session, so a
     /// player who finished their own conversation can walk over and join a teammate's.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void RequestRejoinScriptedDialogueServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void RequestRejoinScriptedDialogueServerRpc(RpcParams rpcParams = default)
     {
         if (!_serverSequenceActive || _abandoned) return; // an abandoned sequence is shutting down
 
@@ -3023,10 +3023,10 @@ public class ScriptedDialogueRunner : NetworkBehaviour
     /// unanimous picks win outright; conflicting picks are decided by a random draw from the
     /// submitted options only.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void SubmitScriptedChoiceServerRpc(
         int choiceIndex, string playerName, string choiceText,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         if (_choiceResolved) return;
 

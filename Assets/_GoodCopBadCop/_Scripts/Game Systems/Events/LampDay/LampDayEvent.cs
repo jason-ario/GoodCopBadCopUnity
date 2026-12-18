@@ -728,8 +728,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         RequestStartMarchServerRpc(character.NetworkObjectId);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestStartMarchServerRpc(ulong villagerNetId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestStartMarchServerRpc(ulong villagerNetId, RpcParams rpcParams = default)
     {
         if (_phase.Value != LampDayPhase.Gathering || _startDialogueRunning) return;
 
@@ -1137,8 +1137,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     // Server: bonfire chat
     // =========================================================================
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestBonfireChatServerRpc(ulong villagerNetId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestBonfireChatServerRpc(ulong villagerNetId, RpcParams rpcParams = default)
     {
         if (_phase.Value != LampDayPhase.Arrived) return;
 

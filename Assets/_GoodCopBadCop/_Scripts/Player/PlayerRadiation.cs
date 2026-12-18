@@ -228,16 +228,16 @@ public class PlayerRadiation : NetworkBehaviour
             TakeRadiationPillServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void AddRadiationServerRpc(float amount) => ApplyAddRadiationServer(amount);
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RemoveRadiationServerRpc(float amount) => ApplyRemoveRadiationServer(amount);
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ResetRadiationServerRpc() => ApplyResetRadiationServer();
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void TakeRadiationPillServerRpc() => ApplyTakeRadiationPillServer();
 
     private void ApplyAddRadiationServer(float amount)

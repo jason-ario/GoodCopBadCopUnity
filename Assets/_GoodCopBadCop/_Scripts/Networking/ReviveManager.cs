@@ -435,14 +435,14 @@ public class ReviveManager : NetworkBehaviour
 
     // ── ServerRpc ──────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RevivePlayerServerRpc(ulong clientId, bool isNewDay)
     {
         RevivePlayerServer(clientId, isNewDay);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestReviveDeadTeammateServerRpc(int cost, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestReviveDeadTeammateServerRpc(int cost, RpcParams rpcParams = default)
     {
         ReviveDeadTeammateServer(rpcParams.Receive.SenderClientId, cost);
     }

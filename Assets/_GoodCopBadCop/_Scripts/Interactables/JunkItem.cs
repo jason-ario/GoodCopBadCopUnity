@@ -351,7 +351,7 @@ public class JunkItem : Interactable
     /// increments the bag's junk count, then despawns this item.
     /// RequireOwnership = false so any client can trigger collection.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void CollectServerRpc(NetworkObjectReference bagRef)
     {
         if (!bagRef.TryGet(out NetworkObject bagNetObj))

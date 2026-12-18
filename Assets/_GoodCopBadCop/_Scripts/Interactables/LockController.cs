@@ -259,7 +259,7 @@ public class LockController : Interactable
 
     // ── Server RPCs ───────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void UnlockServerRpc(NetworkObjectReference keyRef)
     {
         if (!_isLocked.Value) return;
@@ -284,7 +284,7 @@ public class LockController : Interactable
     /// Syncs the locked-shake animation and sound to all clients when the padlock is
     /// interacted with directly (without the required key).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlayLockedAnimationServerRpc() => PlayLockedAnimationClientRpc();
 
     [ClientRpc]

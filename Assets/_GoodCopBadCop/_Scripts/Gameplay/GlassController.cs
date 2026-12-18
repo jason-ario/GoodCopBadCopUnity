@@ -53,7 +53,7 @@ public class GlassController : NetworkBehaviour
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetIsUpServerRpc(bool value)
     {
         _isUp.Value = value;

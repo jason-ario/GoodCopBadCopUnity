@@ -156,8 +156,8 @@ public abstract class ContainerPickableObject : PickableObject, IAmmoProvider
     /// next frame when the last item is taken (giving the ClientRpc time to flush).
     /// RequireOwnership = false so any client can extract regardless of who owns the object.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ExtractItemServerRpc(int itemIndex, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ExtractItemServerRpc(int itemIndex, RpcParams rpcParams = default)
     {
         if (_itemsRemaining.Value <= 0) return;
 

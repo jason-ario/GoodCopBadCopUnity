@@ -379,12 +379,12 @@ public class CameraPickup : PickableObject
     /// Spawns the polaroid NetworkObject on the server and broadcasts positioning data to all clients.
     /// Spawn/final positions are in the camera's local space (follow-point parent space).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SpawnPhotoServerRpc(
         Vector3 localSpawnPos, Quaternion localSpawnRot,
         Vector3 localFinalPos, Quaternion localFinalRot,
         byte[] photoData,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         if (_polaroidPrefab == null) return;
 
@@ -552,8 +552,8 @@ public class CameraPickup : PickableObject
     /// Server detaches the polaroid from the camera on all clients, then routes it to the
     /// requesting player's hands via a targeted ClientRpc.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void ExtractPhotoServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ExtractPhotoServerRpc(RpcParams rpcParams = default)
     {
         if (_netPolaroidId.Value == 0UL) return;
 

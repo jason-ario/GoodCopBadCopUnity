@@ -80,7 +80,7 @@ public class Drawer : Interactable
         else SetLockedServerRpc(locked);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetLockedServerRpc(bool locked) => _isLocked.Value = locked;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -163,7 +163,7 @@ public class Drawer : Interactable
         SetDrawerServerRpc(newOpen);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetDrawerServerRpc(bool open)
     {
         if (_isLocked.Value) return;

@@ -190,7 +190,7 @@ public class FuseSlot : Interactable
     /// Received on the server: records the inserted fuse and locks it from direct pickup.
     /// Guards against simultaneous inserts from two clients.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void InsertFuseServerRpc(NetworkObjectReference fuseRef)
     {
         if (IsFilled) return;
@@ -217,7 +217,7 @@ public class FuseSlot : Interactable
     /// Received on the server: unlocks the fuse and clears the slot reference.
     /// Guards against an empty-slot clear (e.g. two players extract simultaneously).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ClearSlotServerRpc()
     {
         if (!IsFilled) return;

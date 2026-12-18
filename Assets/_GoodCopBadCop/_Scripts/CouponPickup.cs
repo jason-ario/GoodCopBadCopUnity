@@ -95,7 +95,7 @@ public class CouponPickup : Interactable
     /// Awards coupons to the shared pool, broadcasts the cash popup to all clients,
     /// then despawns this pickup. Server-authoritative.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PickupServerRpc()
     {
         if (GlobalHostVariables.Instance != null)

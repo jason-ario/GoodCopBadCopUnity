@@ -79,7 +79,7 @@ public class CultBellInteractable : Interactable
             StartCoroutine(StrikeAfterDelayLocal());
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestStrikeServerRpc()
     {
         if (Time.time < _serverNextAllowedTime) return;

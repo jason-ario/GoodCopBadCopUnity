@@ -164,7 +164,7 @@ public class MailSortBin : Interactable
     /// broadcasts the visual arc to every client and schedules the actual sort evaluation for when
     /// the arc finishes.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ThrowPackageArcServerRpc(NetworkObjectReference packageRef, Vector3 startPosition, Vector3 endPosition)
     {
         if (!packageRef.TryGet(out NetworkObject packageNetworkObject)) return;

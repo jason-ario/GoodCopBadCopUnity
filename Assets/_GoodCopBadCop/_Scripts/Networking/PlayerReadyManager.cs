@@ -68,8 +68,8 @@ public class PlayerReadyManager : NetworkBehaviour
     // Server
     // ---------------------------------------------------------------------------
 
-    [ServerRpc(RequireOwnership = false)]
-    private void SetReadyServerRpc(bool isReady, ulong steamId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetReadyServerRpc(bool isReady, ulong steamId, RpcParams rpcParams = default)
     {
         _readyStates[steamId] = isReady;
 

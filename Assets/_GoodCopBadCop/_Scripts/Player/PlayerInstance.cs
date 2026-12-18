@@ -555,7 +555,7 @@ public class PlayerInstance : NetworkBehaviour
             SetIsOutsideServerRpc(value);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetIsOutsideServerRpc(bool value)
     {
         SetIsOutside(value);

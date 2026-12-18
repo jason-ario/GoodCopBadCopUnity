@@ -35,7 +35,7 @@ public class StackOfFolders : Interactable
             SetInteractableServerRpc(value);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetInteractableServerRpc(bool value) => WriteInteractableServer(value);
 
     /// <summary>

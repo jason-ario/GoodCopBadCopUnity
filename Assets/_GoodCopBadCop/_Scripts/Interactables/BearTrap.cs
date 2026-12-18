@@ -262,7 +262,7 @@ public class BearTrap : PickableObject
     /// Received from any client that detected a victim entering a trigger zone.
     /// All snap logic runs server-side to remain authoritative.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ReportVictimServerRpc(NetworkObjectReference victimRef, bool isPlayer)
     {
         // Double-entry guard - multiple clients (or a late physics tick) may report
@@ -304,7 +304,7 @@ public class BearTrap : PickableObject
         SetPickupAllowedClientRpc(false);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ArmTrapServerRpc()
     {
         if (_isArmed.Value || _isTriggered) return;
@@ -312,7 +312,7 @@ public class BearTrap : PickableObject
         PlaySetSoundClientRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void DisarmServerRpc()
     {
         _isArmed.Value = false;

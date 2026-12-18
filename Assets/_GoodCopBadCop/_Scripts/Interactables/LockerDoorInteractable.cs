@@ -135,8 +135,8 @@ public class LockerDoorInteractable : Interactable
         RequestSetOpenServerRpc(willBeOpen);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestSetOpenServerRpc(bool open, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestSetOpenServerRpc(bool open, RpcParams rpcParams = default)
     {
         if (_isOpen.Value != open)
             _isOpen.Value = open;

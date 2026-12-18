@@ -202,7 +202,7 @@ public class CoinSlotPanel : Interactable
     // ── Coin procedural animation (all clients) ───────────────────────────────
 
     /// <summary>Relays the coin slide request through the server so every client receives it.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void AnimateCoinInsertionServerRpc(NetworkObjectReference coinRef)
     {
         AnimateCoinInsertionClientRpc(coinRef);
@@ -275,7 +275,7 @@ public class CoinSlotPanel : Interactable
     /// Idempotent — the _isActivated guard prevents double-firing.
     /// Resets the panel once the kill sequence completes.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ActivateKillMachineServerRpc()
     {
         if (_isActivated.Value) return;
@@ -295,7 +295,7 @@ public class CoinSlotPanel : Interactable
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlayInsertSoundServerRpc(Vector3 position)
     {
         PlayInsertSoundClientRpc(position);

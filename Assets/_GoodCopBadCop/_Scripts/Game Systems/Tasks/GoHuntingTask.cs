@@ -162,7 +162,7 @@ public class GoHuntingTask : NetworkBehaviour, IBetweenShiftTask
     /// Called by PostBox on the local client after a MutantBit is accepted.
     /// Routes the deposit to the server, which is the single authority for the counter.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void DepositBitServerRpc()
     {
         if (_isComplete) return;

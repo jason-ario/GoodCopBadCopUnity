@@ -393,8 +393,8 @@ public class BunkBedInteractable : Interactable
             LogBlockedSleepServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void LogBlockedSleepServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void LogBlockedSleepServerRpc(RpcParams rpcParams = default)
     {
         Debug.LogWarning($"[BunkBedInteractable] Client {rpcParams.Receive.SenderClientId} blocked at bed. " +
                          $"Clock-out gate: {ShiftManager.Instance?.DescribeClockOutGate()}");
@@ -496,7 +496,7 @@ public class BunkBedInteractable : Interactable
             RequestConfirmEndDayServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestConfirmEndDayServerRpc() => ConfirmEndDayServer();
 
     /// <summary>

@@ -229,7 +229,7 @@ public class WorldShopItemInteractable : Interactable
 
     // ─── Networking ───────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void DespawnItemServerRpc() => DespawnItemClientRpc();
 
     /// <summary>Hides the item for all clients after a successful purchase.</summary>

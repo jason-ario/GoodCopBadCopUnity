@@ -335,7 +335,7 @@ public class OchoBoothEncounter : NetworkBehaviour
             : $"[OchoBoothEncounter] Server: spot wait timed out after {elapsed:F1}s — continuing anyway.");
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ReportSpottedServerRpc()
     {
         Debug.Log($"[OchoBoothEncounter] ReportSpottedServerRpc received on server (IsServer={IsServer}). Setting _spotted=true.");

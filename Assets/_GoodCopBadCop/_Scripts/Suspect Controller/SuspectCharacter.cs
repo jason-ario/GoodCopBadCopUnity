@@ -1880,8 +1880,8 @@ public class SuspectCharacter : Interactable
             RequestAnomalySnapshotServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestAnomalySnapshotServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestAnomalySnapshotServerRpc(RpcParams rpcParams = default)
     {
         ClientRpcParams target = new ClientRpcParams
         {
@@ -2239,8 +2239,8 @@ public class SuspectCharacter : Interactable
         RequestIntroDialogueServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestIntroDialogueServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestIntroDialogueServerRpc(RpcParams rpcParams = default)
     {
         if (_verdictClosed.Value || _mutantInteractionClosed.Value) return;
 
@@ -2516,7 +2516,7 @@ public class SuspectCharacter : Interactable
         ReceiveVaccineServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ReceiveVaccineServerRpc()
     {
         int anomalyId = anomalyController.RemoveRandomActiveAnomaly();
@@ -2781,7 +2781,7 @@ public class SuspectCharacter : Interactable
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void GetShotServerRpc()
     {
         if (isImmuneToDamage || _isDead || !_isAtBooth)

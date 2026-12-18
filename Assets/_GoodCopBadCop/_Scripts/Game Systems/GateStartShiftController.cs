@@ -174,8 +174,8 @@ public class GateStartShiftController : Interactable
     private bool CanToggleGate() =>
         HasCampaignStarted && !IsDayOneIntroPending();
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestStartShiftScreenServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestStartShiftScreenServerRpc(RpcParams rpcParams = default)
     {
         if (!CanOfferDayOneStartShift())
             return;
@@ -224,7 +224,7 @@ public class GateStartShiftController : Interactable
         _beingInteractedWith = false;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleGateServerRpc(bool openedIn, ulong senderClientId)
     {
         if (!CanToggleGate())

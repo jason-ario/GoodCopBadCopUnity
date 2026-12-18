@@ -326,8 +326,8 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     /// then updates <see cref="_isFiring"/> which propagates to all clients.
     /// RequireOwnership = false because ownership transfer may still be in flight.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void SetFiringServerRpc(bool firing, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SetFiringServerRpc(bool firing, RpcParams rpcParams = default)
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
 
@@ -351,8 +351,8 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     /// Deducts <paramref name="amount"/> fuel on the server. Validated against the
     /// current holder so no client can drain another player's flamethrower remotely.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void DrainFuelServerRpc(float amount, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void DrainFuelServerRpc(float amount, RpcParams rpcParams = default)
     {
         if (!TryGetHolder(rpcParams.Receive.SenderClientId, out _)) return;
 
@@ -466,11 +466,11 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     /// used only for the distance sanity bound below (NOT a hit test) — it rejects a report that
     /// could only come from a bug or a modified client, it does not re-decide what was hit.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void FireHitCheckServerRpc(Vector3 origin,
         NetworkObjectReference[] firePitsToIgnite, NetworkObjectReference[] flammables,
         NetworkObjectReference[] corpsesToBurn, NetworkObjectReference[] playersToDamage,
-        ServerRpcParams rpcParams = default)
+        RpcParams rpcParams = default)
     {
         if (!TryGetHolder(rpcParams.Receive.SenderClientId, out _)) return;
 
@@ -724,8 +724,8 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     /// Server: validates the sender is holding this flamethrower, then tops the tank up to
     /// <see cref="MaxFuel"/> using fuel from their <see cref="PlayerAmmoReserve"/>.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void RefuelFromReserveServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RefuelFromReserveServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         if (!PlayerAmmoReserve.TryGetForHolder(clientId, NetworkObject, out PlayerAmmoReserve reserve))

@@ -123,8 +123,8 @@ public class MatchStick : PickableObject
     /// Server: waits for the strike animation to finish, marks the match as lit, then
     /// starts the burn timer. Restarting while already running resets both timers.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void BeginLightingServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void BeginLightingServerRpc(RpcParams rpcParams = default)
     {
         if (_lightingCoroutine != null)
             StopCoroutine(_lightingCoroutine);

@@ -991,8 +991,8 @@ public class DialogueChoiceSystem : NetworkBehaviour
         pac?.SetAnimBoolLocal(itemData.pickupAnimBool, true);
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ChooseDialogueChoiceServerRpc(int choiceIndex, string playerName, ServerRpcParams serverRpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ChooseDialogueChoiceServerRpc(int choiceIndex, string playerName, RpcParams serverRpcParams = default)
     {
         ulong senderClientId = serverRpcParams.Receive.SenderClientId;
         SpawnPlayerSubtitleClientRpc(dialogueChoices[choiceIndex].choiceText, playerName, senderClientId);

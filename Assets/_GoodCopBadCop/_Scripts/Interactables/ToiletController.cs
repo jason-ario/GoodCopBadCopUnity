@@ -37,7 +37,7 @@ public class ToiletController : Interactable
         _animator.SetBool("Flush", false);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void FlushServerRpc(ulong senderClientId)
     {
         FlushClientRpc(senderClientId);

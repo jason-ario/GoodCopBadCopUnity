@@ -416,7 +416,7 @@ namespace GoodCopBadCop.CockroachSwarm
             else SubmitKillsServerRpc(shapes);
         }
 
-        [ServerRpc(RequireOwnership = false)]
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void RequestSpawnServerRpc(Vector3 center, int count, float radius)
         {
             SpawnClientRpc(center, Mathf.Clamp(count, 0, _config.maxRoaches), Mathf.Clamp(radius, 0.5f, 30f), NewSeed());
@@ -428,7 +428,7 @@ namespace GoodCopBadCop.CockroachSwarm
             SpawnLocal(center, count, radius, seed);
         }
 
-        [ServerRpc(RequireOwnership = false)]
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void RequestClearServerRpc()
         {
             ClearClientRpc();
@@ -440,8 +440,8 @@ namespace GoodCopBadCop.CockroachSwarm
             _sim?.Clear();
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        private void SubmitKillsServerRpc(RoachKillShape[] shapes, ServerRpcParams rpcParams = default)
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitKillsServerRpc(RoachKillShape[] shapes, RpcParams rpcParams = default)
         {
             if (shapes == null || shapes.Length == 0 || shapes.Length > 256) return;
             foreach (RoachKillShape s in shapes) _sim?.QueueKill(s);

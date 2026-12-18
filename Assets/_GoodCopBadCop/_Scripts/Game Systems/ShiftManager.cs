@@ -1078,8 +1078,8 @@ public partial class ShiftManager : NetworkBehaviour
             RequestStartShiftServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestStartShiftServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void RequestStartShiftServerRpc(RpcParams rpcParams = default)
     {
         StartShiftServer(rpcParams.Receive.SenderClientId);
     }
@@ -1320,7 +1320,7 @@ public partial class ShiftManager : NetworkBehaviour
     /// connected client, even though only the host is expected to call this (the
     /// Next Shift button is hidden on non-host clients).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void StartInBetweenShiftSequenceServerRpc()
     {
         StartInBetweenShiftSequenceOnServer();
@@ -1372,7 +1372,7 @@ public partial class ShiftManager : NetworkBehaviour
             BetweenShiftTaskManager.Instance.ActivateTasks();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void AddShiftTasksServerRpc()
     {
         AddShiftTasksOnServer();
@@ -1380,7 +1380,7 @@ public partial class ShiftManager : NetworkBehaviour
 
     /// <summary>Routes a task-complete notification to the server. Obsolete — no-op in the new system.</summary>
     [System.Obsolete("NotifyTaskCompleteServerRpc is obsolete. The night phase is now gated by a minimum duration timer.")]
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void NotifyTaskCompleteServerRpc()
     {
         Debug.LogWarning("[ShiftManager] NotifyTaskCompleteServerRpc is obsolete and should not be called.");
@@ -1393,7 +1393,7 @@ public partial class ShiftManager : NetworkBehaviour
     }
 
     /// <summary>Forces all tasks to complete, bypassing individual task state. Debug only.</summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void ForceCompleteAllTasksServerRpc()
     {
         AllTasksCompleteClientRpc();
@@ -1423,7 +1423,7 @@ public partial class ShiftManager : NetworkBehaviour
     /// the campaign twice). <see cref="BunkBedInteractable"/> also latches its own confirmation,
     /// making this the second line of defence for the other callers.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void TriggerEndOfShiftReportServerRpc()
     {
         if (_endOfShiftReportBroadcast)
@@ -1871,7 +1871,7 @@ public partial class ShiftManager : NetworkBehaviour
             RequestInitiateIntroCutsceneServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestInitiateIntroCutsceneServerRpc()
     {
         InitiateIntroCutsceneServer();
@@ -2642,7 +2642,7 @@ public partial class ShiftManager : NetworkBehaviour
             EndIntroCutsceneServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void EndIntroCutsceneServerRpc()
     {
         if (_introCutsceneEnded) return;

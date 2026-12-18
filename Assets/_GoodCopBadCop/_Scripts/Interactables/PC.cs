@@ -320,7 +320,7 @@ public class PC : Interactable
             _debugDayOverrideNet.Value = currentDay;
     }
 
-    [Rpc(SendTo.Server, RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void DebugSetCurrentDayRpc(int currentDay) => _debugDayOverrideNet.Value = currentDay;
 
     public void DebugOpenTerminal()
@@ -440,7 +440,7 @@ public class PC : Interactable
         }
     }
 
-    [Rpc(SendTo.Server, RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestNavigateRpc(NavAction action, int suspectIndex, int newsDay, LetterFilter filter, FixedString64Bytes search) =>
         ApplyNavAction(action, suspectIndex, newsDay, filter, search);
 

@@ -164,7 +164,7 @@ public class DumpsterInteractable : CollectableContainer
     /// Increments this dumpster's fill counter and fires <see cref="OnTrashBagDeposited"/>
     /// with the number of junk items that were in the deposited bag. Server-only.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void DepositBagServerRpc(int junkCount)
     {
         PerformDeposit();
@@ -256,7 +256,7 @@ public class DumpsterInteractable : CollectableContainer
     /// broadcasts the visual arc to every client and schedules the actual despawn/registration
     /// for when the arc finishes.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ThrowBagArcServerRpc(NetworkObjectReference bagRef, Vector3 startPosition, Vector3 endPosition)
     {
         if (!bagRef.TryGet(out NetworkObject bagNetworkObject)) return;
@@ -410,7 +410,7 @@ public class DumpsterInteractable : CollectableContainer
 
     // ── Audio ─────────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlayLandSoundServerRpc(Vector3 position)
     {
         PlayLandSoundClientRpc(position);

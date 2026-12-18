@@ -78,7 +78,7 @@ public class PlayerDrunkState : NetworkBehaviour
             _isDrunk.Value = true;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetDrunkServerRpc(bool drunk) => ApplyDrunkServer(drunk);
 
     private void ApplyDrunkServer(bool drunk)

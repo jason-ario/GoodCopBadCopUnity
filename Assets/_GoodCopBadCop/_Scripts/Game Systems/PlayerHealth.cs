@@ -234,19 +234,19 @@ public class PlayerHealth : NetworkBehaviour
 
     // ServerRpcs
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void TakeDamageServerRpc(float damage, FixedString64Bytes effectKey, Vector3 hitPoint)
     {
         ApplyDamageServer(damage, effectKey.ToString(), hitPoint);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void HealServerRpc(float healAmount, FixedString64Bytes effectKey)
     {
         ApplyHealServer(healAmount, effectKey.ToString());
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ResetHealthServerRpc()
     {
         ApplyResetServer();

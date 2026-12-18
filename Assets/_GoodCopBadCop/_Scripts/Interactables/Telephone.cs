@@ -477,7 +477,7 @@ public class Telephone : Interactable
             TriggerCallServerRpc(taskIndex);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void TriggerCallServerRpc(int taskIndex)
     {
         TriggerCall(taskIndex);
@@ -511,7 +511,7 @@ public class Telephone : Interactable
             DebugStartRingServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void DebugStartRingServerRpc() => DebugStartRingInternal();
 
     private void DebugStartRingInternal()
@@ -527,7 +527,7 @@ public class Telephone : Interactable
 
     // ── Phone call – server flow ──────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestAnswerCallServerRpc(ulong clientId)
     {
         if (!_isRinging.Value || _isGrabbed.Value) return;
@@ -911,7 +911,7 @@ public class Telephone : Interactable
         _hangUpLocked = locked;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestGrabServerRpc(ulong clientId)
     {
         if (_isGrabbed.Value) return;
@@ -922,7 +922,7 @@ public class Telephone : Interactable
         ExecuteGrabSequenceClientRpc(clientId);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestPutDownServerRpc(ulong clientId)
     {
         if (!_isGrabbed.Value || _grabbingClientId.Value != clientId) return;
@@ -944,7 +944,7 @@ public class Telephone : Interactable
     /// starts. Bypasses <see cref="_hangUpLocked"/> — the client only sends this for non-scripted
     /// holds (see <see cref="ForceHangUpForDialogue"/>).
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ForceHangUpServerRpc(ulong clientId)
     {
         if (!_isGrabbed.Value || _grabbingClientId.Value != clientId) return;

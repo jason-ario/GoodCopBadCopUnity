@@ -176,8 +176,8 @@ public class GameManager : NetworkBehaviour
         }
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void NotifyIntroCinematicFinishedServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void NotifyIntroCinematicFinishedServerRpc(RpcParams rpcParams = default)
     {
         _introCinematicPendingClients.Remove(rpcParams.Receive.SenderClientId);
     }
@@ -361,7 +361,7 @@ public class GameManager : NetworkBehaviour
         _lobbyRevealReady = true;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestStartGameServerRpc(bool skipTransition)
     {
         StartGameServer(skipTransition);

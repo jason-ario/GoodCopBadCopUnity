@@ -180,7 +180,7 @@ public class DialogueManager : NetworkBehaviour
         SayDialogue(character != null ? character.Speaking : null, dialogue, clearHistory, waitForInput, onComplete, playLaughSfx);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SayDialogueServerRpc(string dialogue, ulong networkObjectId, bool clearHistory = false,
         bool waitForInput = false, bool playLaughSfx = false)
     {
@@ -662,7 +662,7 @@ public class DialogueManager : NetworkBehaviour
     /// NPCs are untouched. <see cref="ulong.MaxValue"/> (default) is the legacy global advance used
     /// by speaker-less lines (megaphone) and unscripted callers.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void AdvanceDialogueServerRpc(ulong speakerNetId = ulong.MaxValue)
     {
         AdvanceDialogueClientRpc(speakerNetId);

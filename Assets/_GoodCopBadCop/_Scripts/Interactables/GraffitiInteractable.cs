@@ -143,7 +143,7 @@ public class GraffitiInteractable : NetworkBehaviour
     /// Registers one more active mop. Starts the server-side progress coroutine if not already
     /// running and broadcasts the scrub effect to all clients.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void StartScrubServerRpc()
     {
         _activeScrubbers++;
@@ -155,7 +155,7 @@ public class GraffitiInteractable : NetworkBehaviour
     /// <summary>
     /// Deregisters one active mop. Stops the progress coroutine when no mops remain active.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void StopScrubServerRpc()
     {
         _activeScrubbers = Mathf.Max(0, _activeScrubbers - 1);

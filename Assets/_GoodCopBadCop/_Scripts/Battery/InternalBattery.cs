@@ -85,7 +85,7 @@ public class InternalBattery : NetworkBehaviour
         RechargeServerRpc(amount);
     }
 
-    [Rpc(SendTo.Server, RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RechargeServerRpc(float amount)
     {
         if (amount <= 0f) return;

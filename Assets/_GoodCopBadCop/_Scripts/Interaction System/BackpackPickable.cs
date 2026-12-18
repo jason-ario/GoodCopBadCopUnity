@@ -226,8 +226,8 @@ public class BackpackPickable : PickableObject
 
     // ── Add Item ──────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void AddItemServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void AddItemServerRpc(NetworkObjectReference itemRef, RpcParams rpcParams = default)
     {
         if (!itemRef.TryGet(out NetworkObject itemNetObj))
         {
@@ -300,8 +300,8 @@ public class BackpackPickable : PickableObject
 
     // ── Extract Item ──────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ExtractItemServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ExtractItemServerRpc(RpcParams rpcParams = default)
     {
         if (_storedItems.Count == 0) return;
 
@@ -363,8 +363,8 @@ public class BackpackPickable : PickableObject
 
     // ── Equip ─────────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void EquipBackpackServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void EquipBackpackServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
@@ -409,8 +409,8 @@ public class BackpackPickable : PickableObject
         UnequipBackpackServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void UnequipBackpackServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void UnequipBackpackServerRpc(RpcParams rpcParams = default)
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         if (_wearingPlayerId.Value != clientId) return;

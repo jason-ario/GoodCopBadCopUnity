@@ -296,13 +296,13 @@ public class ElectricPanelController : Interactable
 
     // ─── ServerRpcs ──────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void OpenDoorServerRpc() => _isDoorOpen.Value = true;
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void CloseDoorServerRpc() => _isDoorOpen.Value = false;
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetSwitchStateServerRpc(int index, bool isOn)
     {
         if (index < 0 || index >= 32) return;
@@ -310,13 +310,13 @@ public class ElectricPanelController : Interactable
         _switchMask.Value = isOn ? (_switchMask.Value | bit) : (_switchMask.Value & ~bit);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ResetSwitchesServerRpc() => _switchMask.Value = 0;
 
     [Rpc(SendTo.NotMe)]
     private void PlayAllSwitchesResetSoundRpc() => PlayAllSwitchesResetSound();
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RestorePowerServerRpc()
     {
         if (_electricityController == null)
@@ -336,14 +336,14 @@ public class ElectricPanelController : Interactable
         _electricityController.PowerOn();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void NotifyDeadPanelUsedServerRpc()
     {
         if (!IsGridOutage) return;
         OnDeadPanelUsedServer?.Invoke();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void TripPowerServerRpc()
     {
         if (_electricityController == null) return;

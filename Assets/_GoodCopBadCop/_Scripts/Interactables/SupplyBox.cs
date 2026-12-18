@@ -213,10 +213,10 @@ public class SupplyBox : PickableObject
             if (!item.IsHeld) item.LockInteractableNetworked();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void UnlockItemsServerRpc() => UnlockItemsOnServer();
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void LockItemsServerRpc() => LockItemsOnServer();
 
     // ── SetCanPickUp ──────────────────────────────────────────────────────────
@@ -230,7 +230,7 @@ public class SupplyBox : PickableObject
             SetCanPickUpServerRpc(value);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void SetCanPickUpServerRpc(bool value) => _networkCanPickUp.Value = value;
 
     // ── Delivery RPCs ─────────────────────────────────────────────────────────
@@ -298,7 +298,7 @@ public class SupplyBox : PickableObject
             OpenBoxServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void OpenBoxServerRpc()
     {
         UnlockItemsOnServer();
@@ -327,7 +327,7 @@ public class SupplyBox : PickableObject
             CloseBoxServerRpc();
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void CloseBoxServerRpc()
     {
         LockUnheldItemsOnServer();

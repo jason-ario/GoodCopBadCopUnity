@@ -149,8 +149,8 @@ public class DiegeticOccupancy : NetworkBehaviour
 
     // ── RPCs ──────────────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ClaimServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ClaimServerRpc(RpcParams rpcParams = default)
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
 
@@ -174,8 +174,8 @@ public class DiegeticOccupancy : NetworkBehaviour
         _occupantClientId.Value = senderId;
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void ReleaseServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void ReleaseServerRpc(RpcParams rpcParams = default)
     {
         ReleaseForClientServer(rpcParams.Receive.SenderClientId);
     }

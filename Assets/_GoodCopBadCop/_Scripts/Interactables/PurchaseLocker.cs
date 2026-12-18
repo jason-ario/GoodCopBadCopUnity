@@ -39,7 +39,7 @@ public class PurchaseLocker : Interactable
         };
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleMiniLockerServerRpc()
     {
         isOpen.Value = !isOpen.Value;
@@ -93,7 +93,7 @@ public class PurchaseLocker : Interactable
 
 
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void CloseServerRpc()
     {
         isOpen.Value = false;

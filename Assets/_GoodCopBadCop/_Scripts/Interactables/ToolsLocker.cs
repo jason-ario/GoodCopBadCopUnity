@@ -206,7 +206,7 @@ public class ToolsLocker : Interactable, ILockable
     /// Hides the purchased shop item at <paramref name="itemIndex"/> on all clients.
     /// Called by the purchasing client immediately after a successful buy.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void HideShopItemServerRpc(int itemIndex) => HideShopItemClientRpc(itemIndex);
 
     [ClientRpc]
@@ -214,8 +214,8 @@ public class ToolsLocker : Interactable, ILockable
 
     /// <summary>Called by each local client when they close the tool shop UI.
     /// Decrements the viewer count and closes the locker when no viewers remain.</summary>
-    [ServerRpc(RequireOwnership = false)]
-    public void NotifyPlayerClosedServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void NotifyPlayerClosedServerRpc(RpcParams rpcParams = default)
     {
         viewerCount.Value = Mathf.Max(0, viewerCount.Value - 1);
         if (viewerCount.Value == 0)
@@ -225,10 +225,10 @@ public class ToolsLocker : Interactable, ILockable
         _occupancy?.ReleaseForClientServer(rpcParams.Receive.SenderClientId);
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void CloseLockerServerRpc() => CloseLockerInternal();
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void OpenLockerServerRpc()
     {
         viewerCount.Value++;
@@ -239,7 +239,7 @@ public class ToolsLocker : Interactable, ILockable
     /// Broadcasts the locked-tried-opening feedback (door shake + padlock shake + sound) to all
     /// clients when a player attempts to open the locker while it is still locked.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void PlayLockedTriedOpeningServerRpc() => PlayLockedTriedOpeningClientRpc();
 
     [ClientRpc]

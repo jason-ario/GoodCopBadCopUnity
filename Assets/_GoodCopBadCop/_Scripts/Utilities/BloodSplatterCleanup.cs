@@ -48,14 +48,14 @@ public static class BloodSplatterCleanup
             if (target.TryGetComponent(out NetworkObject netObj) && netObj.IsSpawned)
             {
                 // Spawned copies are owned by the server; clients receive the despawn.
-                if (!isServer || netObj.IsSceneObject == true) continue;
+                if (!isServer || netObj.InScenePlaced) continue;
                 netObj.Despawn(destroy: true);
                 count++;
                 continue;
             }
 
             // Local-only instance (never spawned). Skip anything authored in the scene file.
-            if (netObj != null && netObj.IsSceneObject == true) continue;
+            if (netObj != null && netObj.InScenePlaced) continue;
             if (netObj == null && IsAuthoredSceneObject(target)) continue;
 
             Object.Destroy(target);

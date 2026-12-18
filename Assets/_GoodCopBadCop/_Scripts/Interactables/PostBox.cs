@@ -122,8 +122,8 @@ public class PostBox : CollectableContainer
         _hasScriptedItem.Value = false;
     }
 
-    [ServerRpc(RequireOwnership = false)]
-    private void TakeScriptedItemServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void TakeScriptedItemServerRpc(RpcParams rpcParams = default)
     {
         if (!_hasScriptedItem.Value || _scriptedItemData == null) return;
 
@@ -230,8 +230,8 @@ public class PostBox : CollectableContainer
     /// player's hands via a targeted ClientRpc. Clearing the mailbox state re-enables the paper as
     /// a normal pickup and releases the mailbox highlight on every client.
     /// </summary>
-    [ServerRpc(RequireOwnership = false)]
-    private void TakeNewspaperServerRpc(ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void TakeNewspaperServerRpc(RpcParams rpcParams = default)
     {
         Newspaper paper = ResolveWaitingNewspaper();
         if (paper == null || paper.IsHeld)

@@ -86,19 +86,19 @@ public class MiniFridge : Interactable
 
     // ─── ServerRpcs ──────────────────────────────────────────────────────────
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleFridgeServerRpc()
     {
         _isOpen.Value = !_isOpen.Value;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestOpenServerRpc()
     {
         _isOpen.Value = true;
     }
 
-    [ServerRpc(RequireOwnership = false)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestCloseServerRpc()
     {
         _isOpen.Value = false;
