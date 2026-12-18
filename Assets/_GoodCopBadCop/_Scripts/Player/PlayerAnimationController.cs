@@ -1,5 +1,6 @@
 using System.Collections;
 using DG.Tweening;
+using GoodCopBadCop.Enemies;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
@@ -537,6 +538,7 @@ public class PlayerAnimationController : NetworkBehaviour
             UpdateAnimations();
             ApplySwimBodyPose();
             ApplyProxyPitchBones();
+            ApplyMutantReaction();
             return;
         }
 
@@ -603,6 +605,73 @@ public class PlayerAnimationController : NetworkBehaviour
                 camLeftArmRig.weight);
             _camLeftHandBone.rotation = Quaternion.Slerp(
                 _camLeftHandBone.rotation, CamLeftArmRigIKTarget.rotation, camLeftArmRig.weight);
+        }
+        ApplyMutantReaction();
+    }
+
+    // Cosmetic only. Keep movement and camera control throughout the sting.
+    private void SwatBees(Animator rig, float age)
+    {
+        if (rig == null || !rig.isActiveAndEnabled || !rig.isHuman) return;
+        float weight = Mathf.Clamp01(Mathf.Min(age, FullMutantAttack.StingDuration - age) * 7f);
+        Swat(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, -1f);
+        Swat(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, 1f);
+
+        void Swat(HumanBodyBones arm, HumanBodyBones elbow, HumanBodyBones hand, float side)
+        {
+            var upper = rig.GetBoneTransform(arm);
+            if (upper == null) return;
+            float sweep = Mathf.Sin(age * 19f) * side;
+            Vector3 outward = transform.right * side;
+            Vector3 target = upper.position + transform.forward * 0.34f + outward * (0.21f * sweep - 0.04f)
+                + Vector3.up * (0.25f + 0.14f * Mathf.Cos(age * 19f) * side);
+            SolveTwoBoneIK(upper, rig.GetBoneTransform(elbow), rig.GetBoneTransform(hand), target,
+                upper.position + outward * 0.35f - Vector3.up * 0.2f, weight);
+        }
+    }
+
+    private void ApplyMutantReaction()
+    {
+        if (!MutantEnemy.TryGetBite(this, out float elapsed, out var toward))
+        {
+            if (MutantEnemy.TryGetSting(this, out float age))
+            {
+                SwatBees(bodyAnimator, age);
+                if (IsOwner) SwatBees(armsAnimator, age);
+            }
+            return;
+        }
+
+        float brace = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(24f, 29f, elapsed * 30f));
+        float recoil = Mathf.Clamp01(1f - Mathf.Abs(elapsed - FullMutantAttack.BiteTime) * 5f);
+        float shove = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 51f, elapsed * 30f));
+        Vector3 right = Vector3.Cross(Vector3.up, toward).normalized;
+        if (_spineBone != null)
+            _spineBone.rotation = Quaternion.AngleAxis(-10f * brace - 13f * recoil + 16f * shove, right)
+                * _spineBone.rotation;
+        if (_headBone != null)
+            _headBone.rotation = Quaternion.AngleAxis(18f * brace, toward)
+                * Quaternion.AngleAxis(-18f * recoil, right) * _headBone.rotation;
+
+        BraceHands(bodyAnimator);
+        if (IsOwner) BraceHands(armsAnimator);
+
+        void BraceHands(Animator rig)
+        {
+            if (rig == null || !rig.isActiveAndEnabled || !rig.isHuman) return;
+            var left = rig.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var rightArm = rig.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            if (left == null || rightArm == null) return;
+            var centre = (left.position + rightArm.position) * 0.5f +
+                toward * (0.32f - 0.06f * recoil + 0.26f * shove);
+            Brace(left, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, -1f);
+            Brace(rightArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, 1f);
+
+            void Brace(Transform upper, HumanBodyBones lower, HumanBodyBones hand, float side)
+            {
+                SolveTwoBoneIK(upper, rig.GetBoneTransform(lower), rig.GetBoneTransform(hand),
+                    centre + right * (side * 0.16f), upper.position + right * (side * 0.3f) - Vector3.up * 0.4f, brace);
+            }
         }
     }
 

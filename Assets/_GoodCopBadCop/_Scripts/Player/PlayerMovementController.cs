@@ -640,6 +640,14 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
             return;
         }
         
+        if (MutantEnemy.TryGetBite(this, out _, out _))
+        {
+            ClearMovementInput();
+            ApplyGravityOnly();
+            if (CanLook) Rotate();
+            return;
+        }
+
         if (CanMove) Move();
         if (CanLook) Rotate();
 

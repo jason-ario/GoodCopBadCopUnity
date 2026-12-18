@@ -20,7 +20,18 @@ namespace GoodCopBadCop.Enemies
         Headbutt = 13,
         DirectLunge = 14,
         WhipSpin = 15,
-        HugSlap = 16
+        HugSlap = 16,
+        StraightDive = 17,
+        FaceGrab = 18,
+        ClingBite = 19,
+        PulseJab = 20,
+        DoubleSwipe = 21,
+        OverheadSwing = 22,
+        SalonSnip = 23,
+        BeePursuit = 24,
+        LongArmSwipe = 25,
+        ScalpelSlash = 26,
+        Pounce = 27
     }
 
     // Times are relative to the start of the 30 fps attack clips, not the chase loop.
@@ -41,10 +52,33 @@ namespace GoodCopBadCop.Enemies
         public bool Lunges => Style == FullMutantStyle.DirectLunge;
         public bool Spins => Style == FullMutantStyle.WhipSpin;
         public bool Slaps => Style == FullMutantStyle.HugSlap;
-        public bool Sweeps => Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
+        public bool Bites => Style == FullMutantStyle.ClingBite;
+        public const float BiteTime = 37f / 30f;
+        public const float PushOff = 52f / 30f;
+        public const float Landing = 70f / 30f;
+        public bool Holding(float elapsed) => Bites && elapsed >= ContactTime && elapsed < PushOff;
+        public float JumpBack(float elapsed) => Mathf.SmoothStep(0f, 1.8f, Mathf.InverseLerp(PushOff, Landing, elapsed));
+        public bool Grabs => Style == FullMutantStyle.FaceGrab;
+        public bool Jabs => Style == FullMutantStyle.PulseJab;
+        public bool Pounces => Style == FullMutantStyle.Pounce;
+        public bool Slashes => Style == FullMutantStyle.ScalpelSlash;
+        public bool LongArmSwipe => Style == FullMutantStyle.LongArmSwipe;
+        public bool DoubleSwipe => Style == FullMutantStyle.DoubleSwipe || LongArmSwipe;
+        public bool Overhead => Style == FullMutantStyle.OverheadSwing;
+        public bool CommandsBees => Style == FullMutantStyle.BeePursuit;
+        public const float PursuitDuration = 2.1f;
+        public const float StingDuration = 0.85f;
+        public static Vector3 AdvanceSwarm(Vector3 from, Vector3 target, float seconds) =>
+            Vector3.MoveTowards(from, target, 4.6f * Mathf.Max(0f, seconds));
+
+        public bool Snips => Style == FullMutantStyle.SalonSnip;
+        public bool Sweeps => Slashes || Snips || Overhead || DoubleSwipe || Jabs || Grabs || Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
         public bool Arcs => Style == FullMutantStyle.HeadSweep;
         public bool Rams => Style == FullMutantStyle.Ram;
+        public bool Dives => Style == FullMutantStyle.StraightDive;
+        public bool Charges => Rams || Dives;
         public float RamEnd => 36f / 30f;
+        public float ChargeContactEnd => Dives ? 34f / 30f : RamEnd;
         public bool Advances => Style == FullMutantStyle.Advance;
         public bool Blocks => Style == FullMutantStyle.Barrier;
         public float LateralCenter => Blocks ? -0.85f : 0f;
@@ -58,10 +92,22 @@ namespace GoodCopBadCop.Enemies
         public FullMutantAttack(FullMutantStyle style, bool delayed = false)
         {
             Style = style;
+            _returnSwipe = false;
             Delayed = style == FullMutantStyle.Deal && delayed;
             // Lock, contact and recovery end in frames, then trigger range and hit dimensions in metres.
             (int aim, int hit, int end, float range, float width, float reach) = style switch
             {
+                FullMutantStyle.BeePursuit => (8, 19, 108, 5.4f, 0.45f, 0f),
+                FullMutantStyle.SalonSnip => (10, 23, 64, 3.3f, 0.16f, 0f),
+                FullMutantStyle.OverheadSwing => (5, 13, 48, 3.45f, 0.26f, 0f),
+                FullMutantStyle.Pounce => (10, 38, 76, 5.35f, 0.91f, 1.58f),
+                FullMutantStyle.ScalpelSlash => (1, 12, 36, 3.1f, 0.19f, 0f),
+                FullMutantStyle.LongArmSwipe => (4, 11, 44, 2.15f, 0.23f, 0f),
+                FullMutantStyle.DoubleSwipe => (12, 23, 64, 2.7f, 0.24f, 0f),
+                FullMutantStyle.PulseJab => (1, 18, 64, 3.3f, 0.24f, 0f),
+                FullMutantStyle.ClingBite => (9, 24, 96, 2.5f, 0.55f, 0.9f),
+                FullMutantStyle.FaceGrab => (4, 11, 54, 2.3f, 0.26f, 0f),
+                FullMutantStyle.StraightDive => (10, 16, 84, 5.5f, 0.72f, 1.55f),
                 FullMutantStyle.HugSlap => (18, 29, 68, 2.1f, 0.24f, 0f),
                 FullMutantStyle.WhipSpin => (12, 25, 72, 2.4f, 0.42f, 0f),
                 FullMutantStyle.DirectLunge => (2, 8, 48, 3.65f, 0.24f, 0f),
@@ -181,8 +227,105 @@ namespace GoodCopBadCop.Enemies
             new(-0.9174f, 1.7917f, 2.0524f)
         };
 
+        // Ia catches the space between the bases of her middle fingers. The pull is harmless.
+        private static readonly Vector3[] GrabPath =
+        {
+            new(-0.0152f, 1.8301f, 1.2452f), new(-0.0187f, 1.7065f, 1.4288f),
+            new(-0.0211f, 1.6806f, 1.5205f), new(-0.0225f, 1.6775f, 1.5281f),
+            new(-0.0225f, 1.6771f, 1.5286f), new(-0.0223f, 1.6788f, 1.5292f)
+        };
+
+        // Irina Jab, right middle fingertip in rig space, frames 18–23.
+        private static readonly Vector3[] JabPath =
+        {
+            new Vector3(-0.0373f, 0.5914f, 0.2909f),
+            new Vector3(-0.1000f, 0.5859f, 0.3577f),
+            new Vector3(-0.1528f, 0.5762f, 0.3948f),
+            new Vector3(-0.1677f, 0.5762f, 0.3934f),
+            new Vector3(-0.1677f, 0.5762f, 0.3934f),
+            new Vector3(-0.1677f, 0.5762f, 0.3934f)
+        };
+
+        // Shorena Double Swipe, right and left middle fingertips in rig space.
+        // Keep the arcs separate so switching hands cannot sweep through the gap.
+        private static readonly Vector3[] RightSwipePath =
+        {
+            new Vector3(0.7325f, 1.7245f, 0.2705f),
+            new Vector3(0.5648f, 1.5858f, 0.6102f),
+            new Vector3(0.2308f, 1.4214f, 0.8435f),
+            new Vector3(-0.1515f, 1.2542f, 0.8845f),
+            new Vector3(-0.4444f, 1.1098f, 0.7735f),
+            new Vector3(-0.5937f, 1.0049f, 0.6243f)
+        };
+        private static readonly Vector3[] LeftSwipePath =
+        {
+            new Vector3(-0.8233f, 1.6161f, 0.3090f),
+            new Vector3(-0.6460f, 1.4925f, 0.6312f),
+            new Vector3(-0.3071f, 1.3448f, 0.8559f),
+            new Vector3(0.0844f, 1.1934f, 0.8970f),
+            new Vector3(0.3971f, 1.0623f, 0.7871f),
+            new Vector3(0.5778f, 0.9655f, 0.6329f)
+        };
+
+        // Cutting Edge on Mariam's right-hand scalpel, frames 12–17 in Animator space.
+        private static readonly Vector3[] ScalpelPath =
+        {
+            new Vector3(1.0089f, 2.3532f, 0.6404f),
+            new Vector3(0.7957f, 2.1673f, 1.0713f),
+            new Vector3(0.3104f, 1.9769f, 1.3491f),
+            new Vector3(-0.1962f, 1.8077f, 1.3608f),
+            new Vector3(-0.5338f, 1.6543f, 1.1701f),
+            new Vector3(-0.6537f, 1.5562f, 0.9072f)
+        };
+
+        // Luka's middle fingertips in unscaled mutant rig space, frames 11–16 and 20–25.
+        private static readonly Vector3[] LukaRightPath =
+        {
+            new Vector3(1.8736f, 3.0584f, 1.2367f),
+            new Vector3(1.1995f, 2.8924f, 2.0001f),
+            new Vector3(0.2390f, 2.8104f, 2.4072f),
+            new Vector3(-0.7234f, 2.6598f, 2.3738f),
+            new Vector3(-1.4074f, 2.3196f, 2.0314f),
+            new Vector3(-1.7009f, 1.9403f, 1.6432f)
+        };
+        private static readonly Vector3[] LukaLeftPath =
+        {
+            new Vector3(-2.0135f, 3.0037f, 1.1124f),
+            new Vector3(-1.3069f, 2.8944f, 1.9282f),
+            new Vector3(-0.2926f, 2.8360f, 2.3698f),
+            new Vector3(0.7207f, 2.6352f, 2.3429f),
+            new Vector3(1.4212f, 2.1993f, 1.9590f),
+            new Vector3(1.6681f, 1.7261f, 1.5047f)
+        };
+
+        private readonly bool _returnSwipe;
+        private FullMutantAttack(FullMutantAttack first)
+        {
+            this = first;
+            _returnSwipe = true;
+            ContactTime = (first.LongArmSwipe ? 20f : 34f) / 30f;
+        }
+        public FullMutantAttack ReturnSwipe => new FullMutantAttack(this);
+
+        // Right middle fingertip on Nona's mutant avatar, frames 13–18.
+        private static readonly Vector3[] OverheadPath =
+        {
+            new Vector3(0.1118f, 0.8291f, 0.4568f),
+            new Vector3(0.0751f, 0.6502f, 0.5677f),
+            new Vector3(0.0465f, 0.4477f, 0.6135f),
+            new Vector3(0.0341f, 0.2649f, 0.5957f),
+            new Vector3(0.0320f, 0.1351f, 0.5453f),
+            new Vector3(0.0124f, 0.0648f, 0.5014f)
+        };
+
         private Vector3[] SweepPath => Style switch
         {
+            FullMutantStyle.OverheadSwing => OverheadPath,
+            FullMutantStyle.ScalpelSlash => ScalpelPath,
+            FullMutantStyle.LongArmSwipe => _returnSwipe ? LukaLeftPath : LukaRightPath,
+            FullMutantStyle.DoubleSwipe => _returnSwipe ? LeftSwipePath : RightSwipePath,
+            FullMutantStyle.PulseJab => JabPath,
+            FullMutantStyle.FaceGrab => GrabPath,
             FullMutantStyle.HugSlap => SlapPath,
             FullMutantStyle.WhipSpin => WhipPath,
             FullMutantStyle.DirectLunge => LungePath,
@@ -194,7 +337,16 @@ namespace GoodCopBadCop.Enemies
             _ => MouthPath
         };
         private float SampleRate => Arcs ? 15f : 30f;
-        public float SweepEnd => ContactTime + (SweepPath.Length - 1) / SampleRate;
+        // Hinge to closed tip in Chichiko's rig space. The pose is held during closure.
+        public static void ShearSegment(bool left, out Vector3 hinge, out Vector3 tip)
+        {
+            hinge = left ? new Vector3(-0.003108f, 0.017764f, 0.006519f)
+                         : new Vector3(0.002378f, 0.019434f, 0.009084f);
+            tip = left ? new Vector3(-0.002413f, 0.019024f, 0.011663f)
+                       : new Vector3(0.002663f, 0.020703f, 0.014265f);
+        }
+
+        public float SweepEnd => Snips ? 25f / 30f : ContactTime + (SweepPath.Length - 1) / SampleRate;
 
         public Vector3 SweepPosition(float elapsed)
         {
@@ -237,11 +389,21 @@ namespace GoodCopBadCop.Enemies
                 float along = Mathf.Sqrt(Mathf.Max(0f, targetDistance * targetDistance - PassOffset * PassOffset));
                 return Mathf.Min(along + 0.48f, Range + 0.48f);
             }
+            if (Snips) return Mathf.Clamp(targetDistance - 1.32f, 0f, 1.98f);
+            if (Overhead) return Mathf.Clamp(targetDistance - 2f, 0f, 1.45f);
+            if (Slashes) return Mathf.Clamp(targetDistance - 1.33f, 0f, 1.77f) + 1.9f;
+            if (LongArmSwipe) return Mathf.Clamp(targetDistance - 1.65f, 0f, 0.4f);
+            if (DoubleSwipe) return Mathf.Clamp(targetDistance - 1.05f, 0f, 1.65f);
+            if (Jabs) return Mathf.Clamp(targetDistance - 1.5f, 0f, 1.8f);
+            if (Bites) return Mathf.Clamp(targetDistance - 0.53f, 0f, 1.97f);
             if (Lunges) return Mathf.Clamp(targetDistance - 2.4f, 0f, 1.25f);
             if (Headbutts) return Mathf.Clamp(targetDistance - 1.2f, 0f, 1.4f);
             if (Ambushes) return Mathf.Clamp(targetDistance - 1.7f, 0f, 1.15f);
             if (ChecksShoulder) return Mathf.Clamp(targetDistance - 0.9f, 0f, 1.2f);
             if (Chops) return Mathf.Clamp(targetDistance - 2.2f, 0f, 0.55f);
+            if (Grabs) return Mathf.Clamp(targetDistance - 1.7f, 0f, 0.6f);
+            if (Pounces) return Mathf.Clamp(targetDistance - 1.25f, 0f, 4.1f);
+            if (Dives) return 5f;
             if (Rams) return 5.6f;
             if (Advances) return Mathf.Clamp(targetDistance - 1.45f, 0f, 1.55f);
             if (Predicts) return Mathf.Clamp(targetDistance - 1.6f, 0f, 0.65f);
@@ -249,12 +411,65 @@ namespace GoodCopBadCop.Enemies
             return Rushes ? Mathf.Clamp(targetDistance - 0.9f, 0f, 2.9f) : 0f;
         }
 
+        private static float Ramp(float frame, float start, float end) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, frame));
+
+        public const float JabReset = 51f / 30f;
+        public float JabSideStep(float elapsed, bool hit = false)
+        {
+            float frame = elapsed * 30f;
+            // The hit branch skips the wrist check. Ease back from the same offset
+            // over the remaining reset frames so the shortened clip never snaps sideways.
+            float recovery = hit ? Ramp(frame, 51f, 62f) : Ramp(frame, 35f, 53f);
+            return 0.85f * Ramp(frame, 1f, 14f) - 0.5f * Ramp(frame, 14f, 24f)
+                - 0.35f * recovery;
+        }
+
+        public float SnipSideStep(float elapsed)
+        {
+            float frame = elapsed * 30f;
+            return 0.48f * Ramp(frame, 0f, 14f) - 0.285f * Ramp(frame, 15f, 24f)
+                - 0.195f * Ramp(frame, 34f, 47f);
+        }
+
+        // Reach the target with the blade on frame 15. Keep running along the
+        // committed heading on a miss, even after the damage window has closed.
+        public float SlashTravel(float elapsed, float distance)
+        {
+            float frame = elapsed * 30f;
+            float approach = Mathf.Max(0f, distance - 1.9f);
+            return approach * Mathf.InverseLerp(1f, 15f, frame) + Mathf.Min(distance, 1.9f) *
+                Mathf.InverseLerp(15f, 36f, frame);
+        }
+
+        // Petre reaches the landing point before the hands come down. The slide
+        // belongs to recovery and cannot extend the damage volume.
+        public float PounceSlide(float elapsed) => 0.58f * Ramp(elapsed * 30f, 38f, 48f);
+
         public float TravelFraction(float elapsed)
         {
+            if (Pounces) return Ramp(elapsed * 30f, 17f, 37f);
+            if (Snips) return 0.2f * Ramp(elapsed * 30f, 2f, 11f) + 0.8f * Ramp(elapsed * 30f, 15f, 25f);
+            if (Overhead) return Ramp(elapsed * 30f, 8f, 18f);
+            if (LongArmSwipe) return Ramp(elapsed * 30f, 4f, 11f);
+            if (DoubleSwipe) return 0.65f * Ramp(elapsed * 30f, 15f, 27f) + 0.35f * Ramp(elapsed * 30f, 28f, 40f);
+            if (Jabs) return 0.375f * Ramp(elapsed * 30f, 0f, 11f) + 0.625f * Ramp(elapsed * 30f, 13f, 23f);
+            if (Bites) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12f / 30f, ContactTime, elapsed));
             if (Ambushes) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(27f / 30f, ContactTime, elapsed));
             if (ChecksShoulder) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(13f / 30f, ContactTime, elapsed));
             if (Passes) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, 18f / 30f, elapsed));
             if (Chops || Headbutts || Lunges) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LockTime, ContactTime, elapsed));
+            if (Grabs) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(7f / 30f, 13f / 30f, elapsed));
+            if (Dives)
+            {
+                // Same velocity curve as the preview. Five frames of push-off, thirteen
+                // at full speed, then eight braking on her palms (19.5 full-speed frames).
+                float frame = Mathf.Clamp((elapsed - ContactTime) * 30f, 0f, 26f);
+                if (frame < 5f) return frame * frame / 195f;
+                if (frame < 18f) return (frame - 2.5f) / 19.5f;
+                float remaining = 26f - frame;
+                return 1f - remaining * remaining / 312f;
+            }
             if (Rams) return Mathf.InverseLerp(ContactTime, RamEnd, elapsed);
             if (Advances)
             {
@@ -269,10 +484,10 @@ namespace GoodCopBadCop.Enemies
 
         public bool Contains(Vector3 offset, Vector3 forward, float step = 0f)
         {
-            if (Sweeps) return false; // Only the animated path has contact.
+            if (Sweeps || CommandsBees) return false; // Only the animated path has contact.
             float depth = Vector3.Dot(offset, forward);
             float lateral = Vector3.Dot(offset, Vector3.Cross(Vector3.up, forward));
-            return depth >= 0f && depth <= Reach + (Rams ? step : 0f) && Mathf.Abs(lateral - LateralCenter) <= HalfWidth;
+            return depth >= 0f && depth <= Reach + (Charges ? step : 0f) && Mathf.Abs(lateral - LateralCenter) <= HalfWidth;
         }
     }
 }

@@ -79,7 +79,7 @@ public class MutantAttackHitbox : MonoBehaviour
         int count = Physics.OverlapBoxNonAlloc(centre,
             new Vector3(attack.HalfWidth, 0.85f, depth * 0.5f), ContactBuffer,
             origin.rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
-        if (attack.Rams)
+        if (attack.Charges)
         {
             // OverlapBox returns colliders in arbitrary order. Resolve the nearest valid root first.
             for (int i = 1; i < count; i++)
@@ -105,6 +105,20 @@ public class MutantAttackHitbox : MonoBehaviour
         if (!owner.IsServer || !attack.Sweeps || previous > attack.SweepEnd || elapsed < attack.ContactTime)
             return false;
 
+        float swingDamage = damageOverride > 0f ? damageOverride : damage;
+        if (attack.Snips)
+        {
+            // Query each closing pair independently. The first valid contact ends the attack.
+            for (int side = 0; side < 2; side++)
+            {
+                GoodCopBadCop.Enemies.FullMutantAttack.ShearSegment(side == 0, out var hinge, out var tip);
+                int contacts = Physics.OverlapCapsuleNonAlloc(rig.TransformPoint(hinge), rig.TransformPoint(tip),
+                    attack.HalfWidth, ContactBuffer, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                if (DamageFirstTarget(ContactBuffer, contacts, swingDamage, owner, attack)) return true;
+            }
+            return false;
+        }
+        if (attack.DoubleSwipe) swingDamage *= 0.5f;
         // Subdivide on slow ticks so a chord across the circle cannot hit the safe inside lane.
         float end = Mathf.Min(elapsed, attack.SweepEnd);
         Vector3 from = rig.TransformPoint(attack.SweepPosition(previous));
@@ -114,7 +128,7 @@ public class MutantAttackHitbox : MonoBehaviour
             Vector3 to = rig.TransformPoint(attack.SweepPosition(previous));
             int count = Physics.OverlapCapsuleNonAlloc(from, to, attack.HalfWidth, ContactBuffer,
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
-            if (DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack))
+            if (DamageFirstTarget(ContactBuffer, count, swingDamage, owner, attack))
                 return true;
             from = to;
         } while (previous < end);
