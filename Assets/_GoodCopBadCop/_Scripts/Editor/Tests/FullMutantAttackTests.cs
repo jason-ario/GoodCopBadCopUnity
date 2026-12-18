@@ -130,6 +130,20 @@ namespace GoodCopBadCop.Editor.Tests
         }
 
         [Test]
+        public void AirborneLunge_DropsBeforeContactAndCoastsAfterIt()
+        {
+            var attack = new FullMutantAttack(FullMutantStyle.AirborneLunge);
+            Assert.IsTrue(attack.Charges);
+            Assert.Less(attack.LockTime, attack.ChargeStart);
+            Assert.Zero(attack.TravelFraction(attack.ChargeStart));
+            Assert.Greater(attack.TravelFraction(attack.ContactTime), 0f);
+            Assert.Less(attack.TravelFraction(attack.ChargeContactEnd), 1f);
+            Assert.AreEqual(1f, attack.TravelFraction(attack.Duration));
+            Assert.IsTrue(attack.Contains(Vector3.forward * 1.8f, Vector3.forward, 0.6f));
+            Assert.IsFalse(attack.Contains(new Vector3(0.9f, 0f, 1f), Vector3.forward));
+        }
+
+        [Test]
         public void Pounce_CommitsBeforeTakeoffAndOnlyStrikesAtLanding()
         {
             var attack = new FullMutantAttack(FullMutantStyle.Pounce);
@@ -475,6 +489,82 @@ namespace GoodCopBadCop.Editor.Tests
         }
 
         [Test]
+        public void DemoRoom_RegistersAllSuspectsAndBothPlayerViews()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene(
+                "Assets/_GoodCopBadCop/_Scenes/MutantDemoRoom.unity");
+            try
+            {
+                var roots = scene.GetRootGameObjects();
+                var room = roots.SelectMany(x => x.GetComponents<GoodCopBadCop.Debugging.MutantDemoRoom>()).Single();
+                var settings = new SerializedObject(room);
+                var network = (Unity.Netcode.NetworkManager)settings.FindProperty("managerPrefab").objectReferenceValue;
+                var registered = network.NetworkConfig.Prefabs.NetworkPrefabsLists
+                    .SelectMany(list => list.PrefabList).Select(entry => entry.Prefab).ToArray();
+                var player = (Unity.Netcode.NetworkObject)settings.FindProperty("playerPrefab").objectReferenceValue;
+                CollectionAssert.Contains(registered, player.gameObject);
+                Assert.IsNotNull(player.GetComponent<PlayerHealth>());
+                Assert.IsNotNull(player.GetComponentInChildren<Camera>(true));
+                Assert.Greater(settings.FindProperty("observerMarks").arraySize, 0);
+                var roster = settings.FindProperty("roster");
+                var styles = new System.Collections.Generic.HashSet<FullMutantStyle>();
+                for (int i = 0; i < roster.arraySize; i++)
+                {
+                    var suspect = (SuspectData)roster.GetArrayElementAtIndex(i).objectReferenceValue;
+                    Assert.IsTrue(styles.Add(suspect.fullMutantStyle), suspect.name);
+                    Assert.IsTrue(suspect.CharacterPrefab.HasFullMutantForm, suspect.name);
+                    CollectionAssert.Contains(registered, suspect.CharacterPrefab.gameObject);
+                }
+                Assert.AreEqual(29, styles.Count);
+                Assert.AreEqual(2, roots.SelectMany(x => x.GetComponents<Unity.AI.Navigation.NavMeshSurface>())
+                    .Where(x => x.navMeshData != null).Select(x => x.agentTypeID).Distinct().Count());
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [Test]
+        public void TripleSwipe_AdvancesThroughThreeDistinctWindows()
+        {
+            var attack = new FullMutantAttack(FullMutantStyle.TripleSwipe);
+            Assert.AreEqual(3, attack.SwipeCount);
+            Assert.AreEqual(0f, attack.RushDistance(.5f));
+            Assert.AreEqual(3.57f, attack.RushDistance(20f), .001f);
+            float previous = attack.LockTime;
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Greater(attack.ContactTime, previous);
+                Assert.AreEqual((20f + i * 9f) / 30f, attack.ContactTime, .001f);
+                Assert.Greater(attack.TravelFraction(attack.ContactTime), attack.TravelFraction(previous));
+                previous = attack.SweepEnd;
+                if (i != 2) attack = attack.ReturnSwipe;
+            }
+            Assert.AreEqual(1f, attack.TravelFraction(previous), .001f);
+            Assert.Less(previous, attack.Duration);
+        }
+
+        [Test]
+        public void RunningHook_PlantsAndCrossesCentreOnce()
+        {
+            var hook = new FullMutantAttack(FullMutantStyle.RunningHook);
+            Assert.IsTrue(hook.Sweeps);
+            // Standing controller top measured in the room, relative to the NavMesh floor.
+            var head = new Vector3(0f, 2.11f, 1.22f);
+            var crossing = Vector3.Lerp(hook.SweepPosition(16f / 30f), hook.SweepPosition(17f / 30f), .3f);
+            Assert.Less(Vector3.Distance(crossing * 1.45f, head), hook.HalfWidth);
+            Assert.Zero(hook.RushDistance(1f));
+            Assert.AreEqual(1.48f, hook.RushDistance(hook.Range), 0.001f);
+            Assert.Zero(hook.TravelFraction(hook.LockTime));
+            Assert.AreEqual(0.435f, hook.TravelFraction(6f / 30f), 0.001f);
+            Assert.AreEqual(1f, hook.TravelFraction(hook.SweepEnd));
+            Assert.Greater(hook.SweepPosition(16f / 30f).x, 0f);
+            Assert.Less(hook.SweepPosition(17f / 30f).x, 0f);
+            Assert.AreEqual(19f / 30f, hook.SweepEnd, 0.001f);
+        }
+
+        [Test]
         public void LongArmSwipe_PlantsBeforeTwoSeparateSwings()
         {
             var attack = new FullMutantAttack(FullMutantStyle.LongArmSwipe);
@@ -514,6 +604,14 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.Greater(attack.SweepPosition(attack.ContactTime).y, attack.SweepPosition(attack.SweepEnd).y);
         }
 
+        [TestCase(FullMutantStyle.TripleSwipe, "Rumpelt", "uncanny rumpeltstilskin", "mutated version",
+            "Rumpelt Triple Swipe", HumanBodyBones.RightMiddleDistal, 20, 24)]
+        [TestCase(FullMutantStyle.TripleSwipe, "Rumpelt", "uncanny rumpeltstilskin", "mutated version",
+            "Rumpelt Triple Swipe", HumanBodyBones.LeftMiddleDistal, 29, 33)]
+        [TestCase(FullMutantStyle.TripleSwipe, "Rumpelt", "uncanny rumpeltstilskin", "mutated version",
+            "Rumpelt Triple Swipe", HumanBodyBones.RightMiddleDistal, 38, 42)]
+        [TestCase(FullMutantStyle.RunningHook, "Elizabeth", "elizabeth holmes", "Elizabeth holms mutant",
+            "Elizabeth Hook", HumanBodyBones.RightMiddleDistal, 13, 19)]
         [TestCase(FullMutantStyle.OverheadSwing, "Nona", "nona mutated", "Untitled (1)",
             "Nona Overhead", HumanBodyBones.RightMiddleDistal, 13, 18)]
         [TestCase(FullMutantStyle.LongArmSwipe, "Luka", "choldboy/luca mutated", "Luca",
@@ -546,7 +644,8 @@ namespace GoodCopBadCop.Editor.Tests
             string model, string motion, HumanBodyBones bone, int first, int last)
         {
             var attack = new FullMutantAttack(style);
-            if (attack.DoubleSwipe && bone == HumanBodyBones.LeftMiddleDistal) attack = attack.ReturnSwipe;
+            for (int i = 1; i < attack.SwipeCount && first > Mathf.RoundToInt(attack.ContactTime * 30f); i++)
+                attack = attack.ReturnSwipe;
             string dir = $"Assets/_GoodCopBadCop/_Models/{folder}/";
             var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(dir + motion + ".anim");
             var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
@@ -624,6 +723,9 @@ namespace GoodCopBadCop.Editor.Tests
         [TestCase("Emzar", FullMutantStyle.BeePursuit, "Emzar Patter", "Emzar Dispatch")]
         [TestCase("Chichiko", FullMutantStyle.SalonSnip, "Chichiko Prance", "Chichiko Snip")]
         [TestCase("Nona", FullMutantStyle.OverheadSwing, "Nona March", "Nona Overhead")]
+        [TestCase("Rumpelt", FullMutantStyle.TripleSwipe, "Rumpelt Tiptoe", "Rumpelt Triple Swipe")]
+        [TestCase("Elizabeth Holmes", FullMutantStyle.RunningHook, "Elizabeth Lean", "Elizabeth Hook")]
+        [TestCase("Shota Eradze", FullMutantStyle.AirborneLunge, "Shota Hover", "Shota Lunge")]
         [TestCase("Petre", FullMutantStyle.Pounce, "Petre Bound", "Petre Pounce")]
         [TestCase("Mariam", FullMutantStyle.ScalpelSlash, "Mariam Chase", "Mariam Slash")]
         [TestCase("Luka", FullMutantStyle.LongArmSwipe, "Luka Fast Walk", "Luka Double Swipe")]
@@ -671,11 +773,45 @@ namespace GoodCopBadCop.Editor.Tests
                 style == FullMutantStyle.DoubleSwipe || style == FullMutantStyle.LongArmSwipe ||
                 style == FullMutantStyle.OverheadSwing || style == FullMutantStyle.ScalpelSlash ||
                 style == FullMutantStyle.SalonSnip || style == FullMutantStyle.BeePursuit ||
-                style == FullMutantStyle.Pounce)
+                style == FullMutantStyle.Pounce || style == FullMutantStyle.AirborneLunge ||
+                style == FullMutantStyle.RunningHook)
             {
                 Assert.AreSame(run, controller["Walking"]);
                 Assert.AreSame(run, controller["Zombie run"]);
                 Assert.AreSame(strike, controller["Attack"]);
+            }
+            if (style == FullMutantStyle.AirborneLunge)
+            {
+                var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+                try
+                {
+                    var root = (GameObject)Object.Instantiate(animator.gameObject, scene);
+                    root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    root.transform.localScale = animator.transform.lossyScale;
+                    root.SetActive(true);
+                    var rig = root.GetComponent<Animator>();
+                    rig.Rebind();
+                    var skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    var face = skins.Single(r => r.name == "Cube.001");
+                    var mouth = skins.Single(r => r.name == "Maw");
+                    var wing = root.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Bone.R");
+                    run.SampleAnimation(root, 0f);
+                    var rest = wing.localRotation;
+                    Assert.Zero(mouth.GetBlendShapeWeight(0));
+                    Assert.Greater(rig.GetBoneTransform(HumanBodyBones.LeftFoot).position.y, 0.3f);
+                    strike.SampleAnimation(root, 22f / 30f);
+                    Assert.Greater(Quaternion.Angle(rest, wing.localRotation), 5f);
+                    Assert.AreEqual(100f, face.GetBlendShapeWeight(0), 0.1f);
+                    Assert.AreEqual(100f, mouth.GetBlendShapeWeight(0), 0.1f);
+                    Assert.Less(rig.GetBoneTransform(HumanBodyBones.RightHand).position.y, 2.4f);
+                    strike.SampleAnimation(root, 55f / 30f);
+                    Assert.Zero(face.GetBlendShapeWeight(0));
+                    Assert.Zero(mouth.GetBlendShapeWeight(0));
+                }
+                finally
+                {
+                    UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+                }
             }
             if (style == FullMutantStyle.Pounce)
             {

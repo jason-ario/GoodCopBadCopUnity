@@ -444,6 +444,8 @@ public class MutantEnemy : NetworkBehaviour
 
     private NavMeshAgent _agent;
     private Transform _currentTarget;
+    // Set only by the isolated attack room on the server. Spectators may walk up to the victim.
+    internal Transform DemoTarget { get; set; }
     private float _health;
     private float _maxHealth;
     private float _attackCooldownTimer;
@@ -1085,6 +1087,14 @@ public class MutantEnemy : NetworkBehaviour
     public void SetAnimator(Animator a, SuspectData suspect = null)
     {
         animator = a;
+        // Only the transformed rig is short. The civilian keeps the shared suspect capsule.
+        if (suspect != null && suspect.fullMutantStyle == FullMutantStyle.TripleSwipe &&
+            TryGetComponent<CapsuleCollider>(out var body))
+        {
+            body.radius = 0.32f;
+            body.height = 1.42f;
+            body.center = Vector3.up * 0.71f;
+        }
         _drawController = suspect == null ? null : suspect.drawAttackController;
         _alternateController = suspect == null ? null :
             suspect.fullMutantStyle == FullMutantStyle.Barrier
@@ -1165,7 +1175,9 @@ public class MutantEnemy : NetworkBehaviour
             }
 
             bool wasChasing = _currentTarget != null;
-            _currentTarget = FindNearestTarget(ignoreDetectionRadius: _breachChargeMode);
+            _currentTarget = DemoTarget != null
+                ? (DemoTarget.TryGetComponent<PlayerHealth>(out var demoHealth) && !demoHealth.IsDead ? DemoTarget : null)
+                : FindNearestTarget(ignoreDetectionRadius: _breachChargeMode);
 
             if (_signature.Jabs && _currentTarget == null) _pulseTarget = null;
             if (!wasChasing && _currentTarget != null)
@@ -1239,6 +1251,21 @@ public class MutantEnemy : NetworkBehaviour
                     _agent.stoppingDistance = _signature.Rushes ? 1.1f : 0.95f;
                     // Leave room for Sandro’s extended arm to cross the target.
                     if (_signature.Spins) _agent.stoppingDistance = 2.1f;
+                    if (_signature.TripleSwipe)
+                    {
+                        _agent.stoppingDistance = 0.58f;
+                        _agent.speed = 1.45f;
+                    }
+                    if (_signature.Hooks)
+                    {
+                        _agent.stoppingDistance = 1.22f;
+                        _agent.speed = 3.21f;
+                    }
+                    if (_signature.Flies)
+                    {
+                        _agent.stoppingDistance = 1.3f;
+                        _agent.speed = 3.59f;
+                    }
                     if (_signature.Pounces)
                     {
                         _agent.stoppingDistance = 1.25f;
@@ -2350,6 +2377,17 @@ public class MutantEnemy : NetworkBehaviour
             return;
         }
 
+        // A fast chaser can cross its entire hand path between half-second retargets.
+        // Check the current target as it enters reach, without changing who the agent pursues.
+        if (_signature.BrakesForStrike && !_isHeld && _currentTarget != null && _agent.isOnNavMesh &&
+            !_agent.isStopped && Time.time >= _attackCooldownTimer &&
+            (_currentTarget.position - transform.position).sqrMagnitude <= _signature.Range * _signature.Range &&
+            HasClearMeleePath(_currentTarget))
+        {
+            TryAttack();
+            if (InSignatureAttack) return;
+        }
+
         // ── Rotation Tracking ──────────────────────────────────────────────────
         // If we are in range to attack something, ensure we rotate to face it 
         // regardless of whether the NavMeshAgent is currently "moving".
@@ -3011,10 +3049,11 @@ public class MutantEnemy : NetworkBehaviour
     private float _lastRunSample;
     private bool _chargeStopped;
     private float _lastSweepSample;
-    private bool _firstSwipeResolved;
+    private int _resolvedSwipes;
 
     internal bool HasClearMeleePath(Transform target)
     {
+        if (DemoTarget != null && target != DemoTarget) return false;
         return !IsLineBlockedByGeometry(transform.position + Vector3.up, target.position + Vector3.up, target);
     }
 
@@ -3103,6 +3142,8 @@ public class MutantEnemy : NetworkBehaviour
         _agent.isStopped = true;
         _agent.updateRotation = false;
         _agent.ResetPath();
+        // Stopping the path alone leaves braking velocity on top of the authored lunge.
+        if (_signature.BrakesForStrike) _agent.velocity = Vector3.zero;
         InvalidateDestination();
         ResetStuckWatchdog();
         _headingLocked = false;
@@ -3111,7 +3152,7 @@ public class MutantEnemy : NetworkBehaviour
         _chargeStopped = false;
         _sideStepTravel = Vector3.zero;
         _sideStepHit = _sideStepBlocked = false;
-        _firstSwipeResolved = false;
+        _resolvedSwipes = 0;
         _lastSweepSample = _signature.ContactTime;
         _straightRun = 0f;
         _rushLength = 0f;
@@ -3224,16 +3265,20 @@ public class MutantEnemy : NetworkBehaviour
             {
                 if (_signature.Sweeps)
                 {
-                    if (_signature.DoubleSwipe && !_firstSwipeResolved)
+                    // A slow tick can cross several windows. Never sweep between hands.
+                    var sweep = _signature;
+                    for (int i = 0; i < _resolvedSwipes; i++) sweep = sweep.ReturnSwipe;
+                    while (elapsed >= sweep.ContactTime)
                     {
-                        _firstSwipeResolved = ResolveSweep(_signature, elapsed);
-                        if (!_firstSwipeResolved) return;
-                        _lastSweepSample = _signature.ReturnSwipe.ContactTime;
+                        if (!ResolveSweep(sweep, elapsed)) return;
+                        if (++_resolvedSwipes == _signature.SwipeCount)
+                        {
+                            _contactResolved = true;
+                            break;
+                        }
+                        sweep = sweep.ReturnSwipe;
+                        _lastSweepSample = sweep.ContactTime;
                     }
-                    // A slow tick can cross both windows. Never carry contact from one hand to the other.
-                    var sweep = _signature.DoubleSwipe ? _signature.ReturnSwipe : _signature;
-                    if (elapsed >= sweep.ContactTime)
-                        _contactResolved = ResolveSweep(sweep, elapsed);
                 }
                 else
                 {
@@ -3556,7 +3601,7 @@ public class MutantEnemy : NetworkBehaviour
             EndSignatureAttack();
             return;
         }
-        if (_chargeStopped || elapsed < _signature.ContactTime) return;
+        if (_chargeStopped || elapsed < _signature.ChargeStart) return;
 
         float contactEnd = _signature.ChargeContactEnd;
         // A slow tick can span impact and the harmless slide. Only sweep the airborne distance.
@@ -3572,9 +3617,16 @@ public class MutantEnemy : NetworkBehaviour
         Vector3 end = transform.position + _rushHeading * (step + _agent.radius);
         bool blocked = _agent.Raycast(end, out _) ||
             IsLineBlockedByGeometry(transform.position + Vector3.up, end + Vector3.up);
-        bool hit = !_contactResolved && attackHitbox != null &&
+        // Shota starts moving before the claws drop to player height. On a
+        // slow tick exclude that high part of the approach from the sweep.
+        float contactFrom = _signature.Flies
+            ? Mathf.Max(_rushProgress, _rushLength * _signature.TravelFraction(_signature.ContactTime))
+            : _rushProgress;
+        bool hit = !_contactResolved && elapsed >= _signature.ContactTime && attackHitbox != null &&
+            (!_signature.Flies || !blocked) &&
             attackHitbox.PerformContact(this, _signature, data.damagePerHit,
-                blocked ? 0f : Mathf.Max(0f, activeTravel - _rushProgress));
+                blocked ? 0f : Mathf.Max(0f, activeTravel - contactFrom),
+                Mathf.Max(0f, contactFrom - _rushProgress));
         _contactResolved = elapsed >= contactEnd || hit || blocked;
         if (blocked || hit)
         {

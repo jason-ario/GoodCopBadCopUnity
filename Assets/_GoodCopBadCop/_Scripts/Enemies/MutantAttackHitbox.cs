@@ -67,14 +67,14 @@ public class MutantAttackHitbox : MonoBehaviour
 
     // The attack point can be inactive on a suspect. Use the server's actual root pose
     // after NavMesh movement, independent of the client's animated hand transforms.
-    public bool PerformContact(MutantEnemy owner, GoodCopBadCop.Enemies.FullMutantAttack attack, float damage, float step = 0f)
+    public bool PerformContact(MutantEnemy owner, GoodCopBadCop.Enemies.FullMutantAttack attack, float damage, float step = 0f, float startOffset = 0f)
     {
         if (!owner.IsServer || !attack.Enabled || attack.Sweeps) return false;
 
         Transform origin = owner.transform;
         // Sweep the entire step, including a long frame, before advancing the agent.
         float depth = attack.Reach + step;
-        Vector3 centre = origin.position + Vector3.up + origin.forward * (depth * 0.5f)
+        Vector3 centre = origin.position + Vector3.up + origin.forward * (startOffset + depth * 0.5f)
                          + origin.right * attack.LateralCenter;
         int count = Physics.OverlapBoxNonAlloc(centre,
             new Vector3(attack.HalfWidth, 0.85f, depth * 0.5f), ContactBuffer,
@@ -96,7 +96,7 @@ public class MutantAttackHitbox : MonoBehaviour
                 ContactBuffer[j] = next;
             }
         }
-        return DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack, step);
+        return DamageFirstTarget(ContactBuffer, count, damageOverride > 0f ? damageOverride : damage, owner, attack, step, startOffset);
     }
 
     internal bool SweepContact(MutantEnemy owner, Transform rig, GoodCopBadCop.Enemies.FullMutantAttack attack,
@@ -118,7 +118,7 @@ public class MutantAttackHitbox : MonoBehaviour
             }
             return false;
         }
-        if (attack.DoubleSwipe) swingDamage *= 0.5f;
+        swingDamage /= attack.SwipeCount;
         // Subdivide on slow ticks so a chord across the circle cannot hit the safe inside lane.
         float end = Mathf.Min(elapsed, attack.SweepEnd);
         Vector3 from = rig.TransformPoint(attack.SweepPosition(previous));
@@ -136,7 +136,7 @@ public class MutantAttackHitbox : MonoBehaviour
     }
 
     private bool DamageFirstTarget(Collider[] contacts, int hitCount, float damage, MutantEnemy owner,
-        GoodCopBadCop.Enemies.FullMutantAttack attack, float step = 0f)
+        GoodCopBadCop.Enemies.FullMutantAttack attack, float step = 0f, float startOffset = 0f)
     {
         for (int i = 0; i < hitCount; i++)
         {
@@ -147,7 +147,8 @@ public class MutantAttackHitbox : MonoBehaviour
             Transform root = col.transform.root;
 
             if (owner != null && (root == owner.transform.root ||
-                (!attack.Sweeps && !attack.Contains(root.position - owner.transform.position, owner.transform.forward, step)) ||
+                (!attack.Sweeps && !attack.Contains(root.position - owner.transform.position -
+                    owner.transform.forward * startOffset, owner.transform.forward, step)) ||
                 !owner.HasClearMeleePath(root)))
                 continue;
 
