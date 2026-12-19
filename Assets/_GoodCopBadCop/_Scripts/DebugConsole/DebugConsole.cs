@@ -446,6 +446,10 @@ public class DebugConsole : MonoBehaviour
             case DebugStartPoint.Day5LampDayProcession:
                 EnsureGameStartedThen(SkipToDay5LampDayProcession);
                 break;
+            case DebugStartPoint.Day6RadioStationMission:
+                UseOfflineTransportForQuickPlay();
+                EnsureGameStartedThen(SkipToDay6RadioStation);
+                break;
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
                 break;
@@ -1428,6 +1432,43 @@ public class DebugConsole : MonoBehaviour
 
         PlayerInstance.Instance.SetPosition(point);
         PlayerInstance.Instance.SetIsOutside(true);
+    }
+
+    public void SkipToDay6RadioStation()
+    {
+        var shift = ShiftManager.Instance;
+        if (!shift || !shift.IsServer || !CampaignManager.Instance) return;
+        if (shift.Broadcast.Visiting || shift.Broadcast.Investigated)
+        {
+            Debug.LogWarning("[DebugConsole] Radio mission already started or completed in this session.");
+            return;
+        }
+
+        // Booth setup resets the lineup and pending tasks before raising OnDayStart.
+        shift.OnDayStart -= StartRadioMissionAtDusk;
+        shift.OnDayStart += StartRadioMissionAtDusk;
+        SkipToDay(Day_06.RepairDay);
+    }
+
+    private void StartRadioMissionAtDusk()
+    {
+        var shift = ShiftManager.Instance;
+        shift.OnDayStart -= StartRadioMissionAtDusk;
+        if (CampaignManager.Instance.ActiveDay is not Day_06) return;
+        StartCoroutine(EnterRadioMission(shift));
+    }
+
+    private IEnumerator EnterRadioMission(ShiftManager shift)
+    {
+        // Finish day-start callbacks before firing Day_06's normal last-suspect event.
+        // Like a dusk resume, skip opening the booth window and scheduling a lineup.
+        yield return null;
+        if (!shift || !shift.IsServer || CampaignManager.Instance.ActiveDay is not Day_06) yield break;
+        _startShiftGate?.ForceIntroComplete();
+        FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
+        ShiftManager.NextSuspectReadyForBell = false;
+        shift.OnDoorUnlock?.Invoke();
+        shift.MarkSuspectsComplete();
     }
 
     /// <summary>

@@ -5,9 +5,8 @@ public sealed class RadioTransmitter : Interactable
 {
     public bool IsRelay;
     public TunerPanel Panel;
-    private RadioTuner _tuner;
 
-    public override bool IsInteractable => ShiftManager.Instance != null && !RadioTuner.IsOpen &&
+    public override bool IsInteractable => ShiftManager.Instance != null && !DiegeticViewController.IsAnyViewActive &&
         (IsRelay ? ShiftManager.Instance.Broadcast.Phase == RadioPhase.Tower :
             ShiftManager.Instance.Broadcast.Phase is RadioPhase.Tuning or RadioPhase.Visited);
 
@@ -22,8 +21,7 @@ public sealed class RadioTransmitter : Interactable
         var shift = ShiftManager.Instance;
         if (shift.Broadcast.NeedsTuning)
         {
-            if (_tuner == null) _tuner = gameObject.AddComponent<RadioTuner>();
-            _tuner.Open(player, Panel, IsRelay);
+            GetComponent<RadioTuner>().OpenPanel(player);
             return;
         }
         shift.SwitchTransmitterServerRpc(!shift.Broadcast.Disabled);

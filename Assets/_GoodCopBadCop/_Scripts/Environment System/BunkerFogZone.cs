@@ -37,8 +37,20 @@ namespace GoodCopBadCop.EnvironmentSystem
         [Tooltip("Volumetric fog color used by darkenVolumetricFog once fully inside this zone.")]
         [SerializeField, ColorUsage(false)] private Color volumetricFogColor = Color.black;
 
+        [Tooltip("Multiplies the current preset's ambient lighting inside the unpowered zone. White leaves it unchanged.")]
+        [SerializeField, ColorUsage(false)] private Color ambientTint = Color.white;
+
         [Tooltip("Seconds for the fog color/density to blend fully in or out when crossing the zone boundary.")]
         [SerializeField, Min(0.01f)] private float transitionSeconds = 1.5f;
+
+        [Tooltip("Distance into the room in metres before the doorway shadow reaches full strength.")]
+        [SerializeField, Min(0.1f)] private float entranceFadeDistance = 2f;
+
+        [Tooltip("Maximum opacity of the shadow seen from outside the room.")]
+        [SerializeField, Range(0f, 1f)] private float entranceOpacity = 1f;
+
+        [Tooltip("Allow the entrance shadow through the top of an underground zone, such as a stairwell.")]
+        [SerializeField] private bool entranceFromAbove;
 
         [Tooltip("The camera to track. Falls back to Camera.main if not assigned.")]
         [SerializeField] private Camera targetCamera;
@@ -113,7 +125,8 @@ namespace GoodCopBadCop.EnvironmentSystem
             for (int i = 0; i < _colliders.Length; i++)
             {
                 BoxCollider col = _colliders[i];
-                if (col != null && col.enabled && col.bounds.Contains(point))
+                if (col != null && col.enabled &&
+                    new Bounds(col.center, col.size).Contains(col.transform.InverseTransformPoint(point)))
                     return true;
             }
             return false;
@@ -136,6 +149,11 @@ namespace GoodCopBadCop.EnvironmentSystem
         private void OnDisable()
         {
             s_active.Remove(this);
+            if (_blend > 0f)
+            {
+                _blend = 0f;
+                ApplyBlendedFog();
+            }
         }
 
         private void Start()
@@ -153,6 +171,10 @@ namespace GoodCopBadCop.EnvironmentSystem
             }
 
             bool isInside = Contains(targetCamera.transform.position);
+            // Write the exact outdoor preset on the last fade frame, then stop touching it.
+            if (!isInside && _blend <= 0f)
+                return;
+
             float target = isInside ? 1f : 0f;
             float step = Time.deltaTime / transitionSeconds;
             _blend = Mathf.MoveTowards(_blend, target, step);
@@ -163,16 +185,69 @@ namespace GoodCopBadCop.EnvironmentSystem
             ApplyBlendedFog();
         }
 
+        private static readonly int InteriorColor = Shader.PropertyToID("_InteriorColor");
+        private static readonly int InteriorDensity = Shader.PropertyToID("_InteriorDensity");
+        private static readonly int InteriorStrength = Shader.PropertyToID("_InteriorStrength");
+        private static readonly int EntranceFadeDistance = Shader.PropertyToID("_EntranceFadeDistance");
+        private static readonly int EntranceOpacity = Shader.PropertyToID("_EntranceOpacity");
+        private static readonly int EntranceFromAbove = Shader.PropertyToID("_EntranceFromAbove");
+        private MaterialPropertyBlock _interiorProperties;
+        private Material _interiorMaterial;
+        private Mesh _interiorBox;
+
+        // Only the dark interior preset uses this overlay. Custom volumes such as
+        // the mine's long smoke field are not enclosed rooms.
+        private void LateUpdate()
+        {
+            if (!targetCamera || !darkenVolumetricFog || bunkerVolumetricFogProfile || _blend >= 1f)
+                return;
+
+            float lit = poweredLightsSource ? poweredLightsSource.LitFraction : 0f;
+            float strength = .9f * (1f - _blend) * (1f - lit);
+            if (strength <= 0f)
+                return;
+
+            foreach (var box in _colliders)
+            {
+                if (!box || !box.enabled || box.bounds.SqrDistance(targetCamera.transform.position) >= 28f * 28f)
+                    continue;
+
+                if (_interiorProperties == null)
+                {
+                    _interiorMaterial = Resources.Load<Material>("InteriorDusk");
+                    _interiorBox = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                    _interiorProperties = new MaterialPropertyBlock();
+                }
+
+                _interiorProperties.SetColor(InteriorColor, bunkerFogColor);
+                _interiorProperties.SetFloat(InteriorDensity, Mathf.Max(0f, bunkerFogDensity));
+                _interiorProperties.SetFloat(InteriorStrength, strength);
+                _interiorProperties.SetFloat(EntranceFadeDistance, entranceFadeDistance);
+                _interiorProperties.SetFloat(EntranceOpacity, entranceOpacity);
+                _interiorProperties.SetFloat(EntranceFromAbove, entranceFromAbove ? 1f : 0f);
+                var draw = new RenderParams(_interiorMaterial)
+                {
+                    camera = targetCamera,
+                    matProps = _interiorProperties,
+                    shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                    receiveShadows = false,
+                    lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off
+                };
+                var matrix = box.transform.localToWorldMatrix * Matrix4x4.TRS(box.center, Quaternion.identity, box.size);
+                Graphics.RenderMesh(draw, _interiorBox, 0, matrix);
+            }
+        }
+
         private void ApplyBlendedFog()
         {
             EnvironmentPreset preset = _model != null ? _model.CurrentPreset.CurrentValue : null;
 
-            // Fully outside and settled — leave RenderSettings/VolumetricFog entirely to
-            // EnvironmentRenderAdapter so day/night preset switches keep working normally.
-            if (_blend <= 0f)
+            if (preset != null && ambientTint != Color.white)
             {
-                RestoreVolumetricProfile(preset);
-                return;
+                Color tint = Color.Lerp(Color.white, ambientTint, _blend * (1f - _poweredBlend));
+                RenderSettings.ambientSkyColor = preset.ambientLighting.skyColor * tint;
+                RenderSettings.ambientEquatorColor = preset.ambientLighting.equatorColor * tint;
+                RenderSettings.ambientGroundColor = preset.ambientLighting.groundColor * tint;
             }
 
             Color baseColor = RenderSettings.fogColor;
@@ -193,7 +268,10 @@ namespace GoodCopBadCop.EnvironmentSystem
             if (bunkerFogDensity >= 0f || _poweredBlend > 0f)
                 RenderSettings.fogDensity = Mathf.Lerp(baseDensity, zoneDensity, _blend);
 
-            ApplyBlendedVolumetricFog(preset);
+            if (_blend > 0f)
+                ApplyBlendedVolumetricFog(preset);
+            else
+                RestoreVolumetricProfile(preset);
         }
 
         private void ApplyBlendedVolumetricFog(EnvironmentPreset preset)

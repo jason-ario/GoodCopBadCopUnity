@@ -43,7 +43,7 @@ namespace GoodCopBadCop.Broadcast
         {
             var player = PlayerInstance.Instance;
             if (!player || !OnDeck(player.transform.position)) { ResetEncounter(); return; }
-            if (RadioTuner.IsOpen || Time.deltaTime <= 0) return;
+            if (DiegeticViewController.Current is RadioTuner || Time.deltaTime <= 0) return;
             var camera = player.PlayerInteractionController.cam;
             if (!camera) return;
             if (!_started)

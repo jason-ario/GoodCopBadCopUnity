@@ -1,4 +1,5 @@
 using GoodCopBadCop.Broadcast;
+using GoodCopBadCop.EnvironmentSystem;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -59,16 +60,28 @@ namespace GoodCopBadCop.Tests.Editor
         {
             var studio = Resources.Load<RadioStudio>("DistrictRadio");
             Assert.IsNotNull(studio.GateKey.PickUpPrefab.GetComponent<KeyController>());
-            var gate = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
-                "Assets/_GoodCopBadCop/_Prefabs/Environment/Decor/Gate.prefab").GetComponent<GateController>();
-            Assert.AreSame(gate, studio.GatePrefab);
-            Assert.AreSame(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
-                "Assets/_GoodCopBadCop/_Prefabs/Lock.prefab").GetComponent<LockController>(), studio.PadlockPrefab);
-            Assert.IsNotNull(studio.GateMount);
-            Assert.IsNotNull(studio.PadlockMount);
-            Assert.IsNull(studio.GetComponentInChildren<GateController>(true));
+            var gate = studio.Gate;
+            Assert.IsNotNull(gate);
+            Assert.AreEqual(1, studio.GetComponentsInChildren<GateController>(true).Length);
+            Assert.IsTrue(gate.gameObject.activeSelf);
+            Assert.IsNotNull(gate.Padlock);
+            Assert.AreSame(gate, gate.Padlock.LockableTarget);
+            Assert.AreEqual(RadioStudio.GateLockId, gate.Padlock.LockId);
+            Assert.AreSame(studio.PadlockMount, gate.Padlock.transform.parent);
+            AssertSharedEntrancePart(gate, "Assets/_GoodCopBadCop/_Prefabs/Environment/Decor/Gate.prefab");
+            AssertSharedEntrancePart(gate.Padlock, "Assets/_GoodCopBadCop/_Prefabs/Lock.prefab");
+            Assert.IsTrue(gate.GetComponentsInChildren<MeshRenderer>().Any(renderer => renderer.enabled));
             Assert.IsTrue(gate.GetComponentsInChildren<Collider>().Any(c => c.enabled && !c.isTrigger));
             Assert.AreEqual(studio.YardOriginals.Length, studio.YardSketch.Length);
+        }
+
+        private static void AssertSharedEntrancePart(Component part, string path)
+        {
+            var original = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.AreSame(original, UnityEditor.PrefabUtility.GetCorrespondingObjectFromSource(part.gameObject));
+            CollectionAssert.AreEqual(
+                original.GetComponentsInChildren<MeshRenderer>(true).SelectMany(x => x.sharedMaterials),
+                part.GetComponentsInChildren<MeshRenderer>(true).SelectMany(x => x.sharedMaterials));
         }
 
         [Test]
@@ -81,17 +94,50 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void StationLabelsUseFogAwareFontsWithCyrillicSupport()
+        {
+            var labels = Resources.Load<RadioStudio>("DistrictRadio").GetComponentsInChildren<TMPro.TMP_Text>(true);
+            Assert.IsNotEmpty(labels);
+            foreach (var label in labels)
+            {
+                if (label.text.Any(c => c >= 'А' && c <= 'я'))
+                    Assert.AreEqual("Oswald 3D Lit", label.font.name, label.name);
+                Assert.AreEqual("GoodCopBadCop/TMP 3D Lit", label.fontSharedMaterial.shader.name, label.name);
+            }
+        }
+
+        [Test]
+        public void StationPanelsHaveDedicatedDiegeticCameras()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            foreach (var panel in new[] { studio.Bay.transform, studio.Switch, studio.TowerSwitch })
+            {
+                var view = panel.GetComponent<RadioTuner>();
+                Assert.IsInstanceOf<DiegeticViewController>(view, panel.name);
+                var camera = new UnityEditor.SerializedObject(view).FindProperty("_viewCamera")
+                    .objectReferenceValue as Unity.Cinemachine.CinemachineCamera;
+                Assert.IsTrue(camera && camera.transform.IsChildOf(panel), panel.name);
+                Assert.IsFalse(camera.gameObject.activeSelf, panel.name);
+            }
+        }
+
+        [Test]
         public void StationSurfacesUseSketchAndPointFiltering()
         {
             var studio = Resources.Load<RadioStudio>("DistrictRadio");
             var surfaces = studio.GetComponentsInChildren<MeshRenderer>(true)
+                // The shared entrance parts retain their original yard materials, checked above.
+                .Where(renderer => !renderer.transform.IsChildOf(studio.GateMount)
+                                && !renderer.transform.IsChildOf(studio.PadlockMount))
                 .SelectMany(renderer => renderer.sharedMaterials).Concat(studio.YardSketch).Distinct();
             foreach (var material in surfaces)
             {
                 Assert.IsNotNull(material);
-                if (material.shader.name.Contains("TextMeshPro")) continue;
-                // Glass and self-lit bulbs use dedicated transparent and emissive shaders.
-                if (material.name != "Glass 1" && material.name != "Filament" && material.name != "Signal")
+                if (material.shader.name == "GoodCopBadCop/TMP 3D Lit") continue;
+                // The sign face stays visible independently of the room's ambient light.
+                if (material.name == "On air glass")
+                    Assert.AreEqual("Universal Render Pipeline/Unlit", material.shader.name);
+                else if (material.name != "Glass 1" && material.name != "Filament" && material.name != "Signal")
                     Assert.AreEqual("Toony Colors Pro 2/User/Sketch Shader", material.shader.name, material.name);
                 foreach (string property in material.GetTexturePropertyNames())
                 {
@@ -225,6 +271,43 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void StationHasOneBroadcastLightAndAnInteriorFogZone()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            var light = studio.GetComponentsInChildren<Light>(true).Single(l => l.enabled);
+            Assert.IsTrue(light.transform.IsChildOf(studio.LiveSign.transform));
+            var zone = studio.GetComponentInChildren<BunkerFogZone>(true);
+            var box = zone.GetComponent<BoxCollider>();
+            Assert.IsTrue(box.isTrigger);
+            var bounds = new Bounds(box.center, box.size);
+            foreach (var location in new[] { studio.Seat, studio.Switch, studio.Bay.transform })
+                Assert.IsTrue(bounds.Contains(box.transform.InverseTransformPoint(location.position)), location.name);
+            foreach (var location in new[] { studio.transform.Find("Station entrance"), studio.LadderFoot })
+                Assert.IsFalse(bounds.Contains(box.transform.InverseTransformPoint(location.position)), location.name);
+        }
+
+        [Test]
+        public void StationEntranceClearsStandingPlayerAndCamera()
+        {
+            var player = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_GoodCopBadCop/_Prefabs/Game Systems/Player.prefab");
+            var controller = player.GetComponent<CharacterController>();
+            var camera = player.GetComponent<PlayerMovementController>().CameraTransform;
+            float eyeHeight = player.transform.InverseTransformPoint(camera.position).y;
+            float standingHeight = Mathf.Max(eyeHeight, controller.center.y + controller.height * .5f);
+
+            var station = Resources.Load<RadioStudio>("DistrictRadio").transform;
+            var walkway = station.Find("Walkway");
+            float floor = walkway.localPosition.y + walkway.localScale.y * .5f;
+            foreach (string name in new[] { "Entry beam", "Canopy", "Lamp" })
+            {
+                var overhead = station.Find(name);
+                float clearance = overhead.localPosition.y - overhead.localScale.y * .5f - floor;
+                Assert.Greater(clearance, standingHeight + controller.skinWidth, name);
+            }
+        }
+
+        [Test]
         public void StudioRequiresEnteringRecordingRoom()
         {
             var studio = Resources.Load<RadioStudio>("DistrictRadio");
@@ -238,13 +321,18 @@ namespace GoodCopBadCop.Tests.Editor
             Assert.Greater(Vector3.Distance(studio.Bay.transform.position, studio.Switch.position), 5);
             Assert.NotNull(studio.Watcher);
             Assert.IsFalse(studio.Watcher.gameObject.activeSelf);
-            var lintel = studio.transform.Cast<Transform>().Single(t => t.name == "Lintel" && t.localPosition.x > 3f && t.localPosition.z < 2f);
+            var divider = studio.transform.Find("Divider");
+            var lintel = studio.transform.Cast<Transform>().Single(t =>
+                t.name == "Lintel" && Mathf.Abs(t.localPosition.z - divider.localPosition.z) < .01f);
             var doorway = lintel.localPosition;
             doorway.y = 0;
             Assert.IsTrue(studio.InsideBooth(studio.transform.TransformPoint(doorway - Vector3.forward * .2f)));
             Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(doorway + Vector3.forward * .2f)));
-            Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(0, 0, 1.5f)));
-            Assert.IsFalse(studio.InsideBooth(studio.transform.TransformPoint(0, 3.6f, -2)));
+            Assert.IsFalse(studio.InsideBooth(divider.position + studio.transform.forward * .25f));
+            Assert.IsFalse(studio.InsideBooth(studio.Seat.position + Vector3.up * 3.6f));
+            var back = studio.transform.Find("Back");
+            Assert.IsTrue(studio.InsideBooth(back.TransformPoint(.43f, -.45f, 2f)));
+            Assert.IsFalse(studio.InsideBooth(back.TransformPoint(.43f, -.45f, -2f)));
         }
     }
 }

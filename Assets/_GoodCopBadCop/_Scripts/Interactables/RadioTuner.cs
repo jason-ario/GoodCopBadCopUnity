@@ -4,22 +4,24 @@ using UnityEngine.InputSystem;
 
 namespace GoodCopBadCop.Broadcast
 {
-    public sealed class RadioTuner : MonoBehaviour
+    public sealed class RadioTuner : DiegeticViewController
     {
-        private static RadioTuner _active;
-        public static bool IsOpen => _active != null;
+        protected override bool HideHeldItems => true;
+        // Keep the hit targets stationary while dragging leads or adjusting dials.
+        protected override bool SuppressCameraMovement => true;
 
-        private PlayerInteractionController _player;
-        private PlayerMovementController _movement;
+        protected override string ActionPromptText => _bay
+            ? Loc.N("{0} drag cable")
+            : Loc.N("{0} drag or scroll");
+        protected override string GamepadActionPromptText => _bay
+            ? Loc.N("D-pad / A plug / Y park")
+            : Loc.N("LB RB / D-pad turn");
+
         private PlayerHealth _health;
         private TunerPanel _panel;
         private PatchBay _bay;
-        private Transform _camera;
-        private Vector3 _previousPosition;
-        private Quaternion _previousRotation;
         private RadioState _opened;
-        private float _approach;
-        private PlayerPickupController _pickup;
+        private float _readyAt;
         private RadioTuning _settings = RadioTuning.Initial;
         private int _selected, _drag = -1, _heldDirection;
         private float _fraction, _startY, _repeat, _stable, _retry, _closeAt, _lastClick;
@@ -28,44 +30,40 @@ namespace GoodCopBadCop.Broadcast
         private AudioClip _click, _locked;
         private int _voiceIndex = -1;
 
-        public void Open(PlayerInteractionController player, TunerPanel panel, bool relay, PatchBay bay = null)
+        public void OpenPanel(PlayerInteractionController player)
         {
-            if (IsOpen || !player.IsOwner || !player.CanInteract || UIController.Instance.IsPaused) return;
-            var movement = player.playerMovementController;
-            if ((!panel && !bay) || !player.pickupController.CanPickUpAndPlace || !movement || !movement.CanControl || !movement.CanLook || !movement.CanMove) return;
+            if (IsAnyViewActive || !player.IsOwner || !player.CanInteract || UIController.Instance.IsPaused) return;
+            if (!player.pickupController.CanPickUpAndPlace || !player.playerMovementController.CanControl) return;
+            _bay = GetComponent<PatchBay>();
+            if (!_bay) _panel = GetComponent<RadioTransmitter>().Panel;
+            if (!ViewCamera || (!_panel && !_bay)) return;
 
+            var lens = player.cam;
+            float halfHeight = _bay ? Mathf.Max(.44f, .65f / lens.aspect)
+                : Mathf.Max(915, 1390 / lens.aspect) * _panel.transform.lossyScale.y * .5f;
+            var surface = _bay ? _bay.transform : _panel.transform;
+            float distance = halfHeight / Mathf.Tan(ViewCamera.Lens.FieldOfView * Mathf.Deg2Rad * .5f);
+            ViewCamera.transform.SetPositionAndRotation(surface.position - surface.forward * distance, surface.rotation);
+            base.Open(player);
+        }
+
+        protected override void OnOpened()
+        {
             if (!_switch)
             {
-                _bay = bay;
-                _panel = panel;
-                if (relay) _settings = RadioTuning.RelayInitial;
-                if (_panel) _panel.Back.onClick.AddListener(Close);
+                if (_panel && _panel.Relay) _settings = RadioTuning.RelayInitial;
                 PrepareSound();
             }
 
-            _active = this;
-            _player = player;
-            _movement = movement;
-            _health = player.GetComponent<PlayerHealth>();
+            TutorialMarkerManager.Instance?.Unmark(transform);
+            _health = Player.GetComponent<PlayerHealth>();
             _stable = _closeAt = _fraction = _repeat = 0;
-            _drag = -1;
-            _voiceIndex = -1;
+            _drag = _voiceIndex = -1;
+            _heldDirection = 0;
             _opened = ShiftManager.Instance.Broadcast;
-            _camera = movement.CameraTransform;
-            _previousPosition = _camera.localPosition;
-            _previousRotation = _camera.localRotation;
-            _approach = 0;
-            _pickup = player.pickupController;
-            _pickup.CanPickUpAndPlace = false;
-            if (_panel) _panel.Focus(player.cam);
-            _player.SetCanInteract(false, "");
-            _movement.SetCanMove(false);
-            _movement.SetCanControl(false);
-            _movement.SetCanLook(false);
-            UIController.Instance.ShowCursor();
-            UIController.OnPauseMenuOpened += Close;
-            DialogueChoiceSystem.OnDialogueModeEntering += Close;
+            _readyAt = Time.unscaledTime + .33f;
             if (_bay) return;
+            _panel.Focus(RaycastCamera);
             _noise.volume = .08f;
             _speaker.volume = 0;
             _noise.Play();
@@ -73,19 +71,17 @@ namespace GoodCopBadCop.Broadcast
             Refresh(ShiftManager.Instance.Broadcast, false);
         }
 
-        private void Update()
+        protected override void OnUpdate()
         {
-            if (_active != this) return;
             var shift = ShiftManager.Instance;
-            if (!shift || !shift.IsSpawned || !_player || !_movement || (_health && _health.IsDead) ||
-                (_player.transform.position - transform.position).sqrMagnitude > 16 ||
+            if (!shift || !shift.IsSpawned || !Player || !RaycastCamera || (_health && _health.IsDead) ||
+                (Player.transform.position - transform.position).sqrMagnitude > 16 ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true)
             {
                 Close();
                 return;
             }
 
-            _approach = Mathf.Min(1, _approach + Time.unscaledDeltaTime * 3);
             var state = shift.Broadcast;
             if (_bay)
             {
@@ -99,9 +95,9 @@ namespace GoodCopBadCop.Broadcast
                     }
                     if (Time.unscaledTime >= _closeAt) Close();
                 }
-                else if (state.Phase != RadioPhase.Patching || Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                else if (state.Phase != RadioPhase.Patching)
                     Close();
-                else if (_approach >= 1 && _bay.ReadInput(_player.cam, state))
+                else if (Time.unscaledTime >= _readyAt && _bay.ReadInput(RaycastCamera, state))
                 {
                     _switch.pitch = .65f;
                     _switch.PlayOneShot(_click);
@@ -124,7 +120,7 @@ namespace GoodCopBadCop.Broadcast
                 return;
             }
 
-            if (_approach >= 1) ReadDials();
+            if (Time.unscaledTime >= _readyAt) ReadDials();
             if (_settings.Aligned(state))
             {
                 bool begin = _stable == 0;
@@ -137,20 +133,6 @@ namespace GoodCopBadCop.Broadcast
             }
             else _stable = 0;
             Refresh(state, false);
-        }
-
-        private void LateUpdate()
-        {
-            if (_active != this || !_camera || (!_panel && !_bay)) return;
-            var surface = _bay ? _bay.transform : _panel.transform;
-            float amount = Mathf.SmoothStep(0, 1, _approach);
-            var from = _camera.parent.TransformPoint(_previousPosition);
-            var rotation = _camera.parent.rotation * _previousRotation;
-            var lens = _player.cam;
-            float distance = _bay ? Mathf.Max(.44f, .65f / lens.aspect) /
-                Mathf.Tan(lens.fieldOfView * Mathf.Deg2Rad * .5f) : _panel.ViewDistance(lens);
-            _camera.SetPositionAndRotation(Vector3.Lerp(from, surface.position - surface.forward * distance, amount),
-                Quaternion.Slerp(rotation, surface.rotation, amount));
         }
 
         private void ReadDials()
@@ -273,33 +255,23 @@ namespace GoodCopBadCop.Broadcast
             return clip;
         }
 
-        private void Close()
+        protected override void OnClosed()
         {
-            if (_active != this) return;
-            _active = null;
-            UIController.OnPauseMenuOpened -= Close;
-            DialogueChoiceSystem.OnDialogueModeEntering -= Close;
+            var shift = ShiftManager.Instance;
+            if (shift && shift.IsSpawned && shift.Broadcast.Phase == _opened.Phase)
+                TutorialMarkerManager.Instance?.Mark(transform, .5f);
             if (_panel) _panel.Focus(null);
             if (_bay) _bay.Cancel();
-            if (_camera) _camera.SetLocalPositionAndRotation(_previousPosition, _previousRotation);
-            if (_pickup) _pickup.CanPickUpAndPlace = true;
             _speaker.Stop();
             _beat.Stop();
             _noise.Stop();
             _switch.Stop();
-            if (!_movement || !_player || (_health && _health.IsDead)) return;
-            _movement.SetCanLook(true);
-            _movement.SetCanControl(true);
-            _movement.SetCanMove(true);
-            _player.SetCanInteract(true, "");
-            UIController.Instance?.HideCursor();
         }
 
         private void OnDisable() => Close();
 
         private void OnDestroy()
         {
-            if (_panel) _panel.Back.onClick.RemoveListener(Close);
             if (_noise) Destroy(_noise.clip);
             if (_beat) Destroy(_beat.clip);
             if (_click) Destroy(_click);

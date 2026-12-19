@@ -121,13 +121,6 @@ public class LockController : Interactable
     // Mission locks may additionally require a particular issued item and holder.
     internal System.Func<PickableObject, ulong, bool> ServerKeyCheck;
 
-    internal void BindTarget(GateController gate, string lockId)
-    {
-        lockableTarget = gate;
-        _lockable = gate;
-        _lockId = lockId;
-    }
-
     private void Awake()
     {
         _lockable = lockableTarget as ILockable;

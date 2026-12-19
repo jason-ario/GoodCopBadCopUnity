@@ -23,15 +23,18 @@ namespace GoodCopBadCop.Broadcast
         private void LateUpdate()
         {
             var hips = Bone(HumanBodyBones.Hips);
-            hips.position += transform.up * (.54f - Vector3.Dot(hips.position - transform.position, transform.up));
+            // The mutant's standing idle lunges forward. Anchor him to the chair
+            // and straighten the torso before positioning his legs and arms.
+            hips.position = transform.position + transform.up * 1.07f;
+            Aim(HumanBodyBones.Hips, HumanBodyBones.Head, new Vector3(0, 1, .09f));
             Aim(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, Vector3.forward);
             Aim(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, Vector3.forward);
             Aim(HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, Vector3.down);
             Aim(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, Vector3.down);
-            Aim(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, new Vector3(-.56f,-.38f,1));
-            Aim(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, new Vector3(.56f,-.38f,1));
-            Aim(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, new Vector3(.85f,.08f,1));
-            Aim(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, new Vector3(-.85f,.1f,1));
+            Aim(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, new Vector3(-.56f,-.55f,1));
+            Aim(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, new Vector3(.56f,-.55f,1));
+            Aim(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, new Vector3(.72f,-.10f,1));
+            Aim(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, new Vector3(-.72f,-.08f,1));
         }
 
         private void Aim(HumanBodyBones from, HumanBodyBones to, Vector3 direction)

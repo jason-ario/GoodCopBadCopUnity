@@ -34,6 +34,7 @@ public enum DebugStartPoint
     CustomDay,
     /// <summary>Day 5 Dusk, Lamp Day procession gathered at the bridge, player at "Lamp day pos skip".</summary>
     Day5LampDayProcession,
+    Day6RadioStationMission,
 }
 
 /// <summary>Where the player lands when <see cref="DebugStartPoint.CustomDay"/> is selected.</summary>

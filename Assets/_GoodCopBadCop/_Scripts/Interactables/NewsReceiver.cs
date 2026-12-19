@@ -1,4 +1,3 @@
-using TMPro;
 using UnityEngine;
 
 namespace GoodCopBadCop.Broadcast
@@ -19,8 +18,8 @@ namespace GoodCopBadCop.Broadcast
 
         private AudioSource _voice, _noise;
         private AudioClip _hiss;
-        private TextMeshProUGUI _caption;
-        private string _line;
+        private GameObject _caption;
+        private int _captionBeat = -1;
         private int _lastBeat = -1;
         private float _tuningUntil;
         private float _range;
@@ -90,40 +89,25 @@ namespace GoodCopBadCop.Broadcast
 
             bool close = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - transform.position).sqrMagnitude < _range * _range * .6f;
-            Caption(speech && state.Repeating && close && state.Phase != RadioPhase.Briefing &&
-                (DialogueManager.Instance == null || !DialogueManager.Instance.HasActiveSubtitles)
-                ? Bulletin[beat] : null);
+            Caption(speech && state.Repeating && close && state.Phase != RadioPhase.Briefing ? beat : -1);
         }
 
-        private void Caption(string line)
+        private void Caption(int beat)
         {
-            if (line == null)
+            if (beat == _captionBeat) return;
+            if (beat < 0)
             {
-                if (_caption != null && _caption.enabled) _caption.enabled = false;
+                if (_caption) Destroy(_caption);
+                _captionBeat = -1;
                 return;
             }
-            if (_caption == null)
-            {
-                var canvas = new GameObject("Broadcast captions", typeof(Canvas)).GetComponent<Canvas>();
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvas.sortingOrder = 2;
-                _caption = new GameObject("FM", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-                _caption.transform.SetParent(canvas.transform, false);
-                _caption.raycastTarget = false;
-                _caption.alignment = TextAlignmentOptions.Center;
-                _caption.rectTransform.anchorMin = new Vector2(.1f, .16f);
-                _caption.rectTransform.anchorMax = new Vector2(.9f, .31f);
-                _caption.rectTransform.sizeDelta = Vector2.zero;
-                _caption.rectTransform.anchoredPosition = Vector2.zero;
-                _caption.outlineWidth = .25f;
-            }
-            if (!_caption.enabled || _line != line)
-            {
-                _line = line;
-                _caption.fontSize = Mathf.Clamp(Screen.height * .028f, 18, 56);
-                _caption.text = "<size=65%><color=#FFAE71>93.7  /  FM</color></size>\n" + Loc.T(line);
-                _caption.enabled = true;
-            }
+
+            // Never evict an ongoing conversation. Consecutive bulletin beats can
+            // replace our own subtitle, even when two beats repeat the same line.
+            var dialogue = DialogueManager.Instance;
+            if (!dialogue || (dialogue.HasActiveSubtitles && !_caption)) return;
+            _captionBeat = beat;
+            _caption = dialogue.SpawnSubtitles(Bulletin[beat], "93,7 МГц", Color.white);
         }
 
         private void Silence()
@@ -131,14 +115,13 @@ namespace GoodCopBadCop.Broadcast
             if (_noise != null && _noise.isPlaying) _noise.Stop();
             if (_voice != null && _voice.isPlaying) _voice.Stop();
             _lastBeat = -1;
-            Caption(null);
+            Caption(-1);
         }
 
         private void OnDisable() => Silence();
 
         private void OnDestroy()
         {
-            if (_caption != null) Destroy(_caption.transform.parent.gameObject);
             if (_hiss != null) Destroy(_hiss);
         }
     }

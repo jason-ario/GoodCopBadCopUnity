@@ -428,12 +428,21 @@ public class PlayerAnimationController : NetworkBehaviour
 
     private PlayerHealth _playerHealth;
     private float _previousHealth;
+    private Quaternion _leftBootRest, _rightBootRest;
 
     private void Awake()
     {
         _playerMovementController = GetComponent<PlayerMovementController>();
         _playerPickupController   = GetComponent<PlayerPickupController>();
         _playerHealth             = GetComponent<PlayerHealth>();
+
+        // Capture the level soles before locomotion or the ladder IK rotates the shins.
+        if (bodyAnimator && bodyAnimator.isHuman)
+        {
+            var inverse = Quaternion.Inverse(transform.rotation);
+            _leftBootRest = inverse * bodyAnimator.GetBoneTransform(HumanBodyBones.LeftFoot).rotation;
+            _rightBootRest = inverse * bodyAnimator.GetBoneTransform(HumanBodyBones.RightFoot).rotation;
+        }
 
         TwoBoneIKConstraint camLeftIK = camLeftArmRig != null
             ? camLeftArmRig.GetComponentInChildren<TwoBoneIKConstraint>(true)
@@ -625,6 +634,15 @@ public class PlayerAnimationController : NetworkBehaviour
         float weight = Mathf.Clamp01(1f - Mathf.Abs(distance - ServiceLadder.Clearance) * 2.5f);
         if (weight <= 0) return;
 
+        float deck = Mathf.InverseLerp(ServiceLadder.Height - ServiceLadder.Spacing, ServiceLadder.Height + .085f, height);
+        float legWeight = weight * (1f - Mathf.SmoothStep(0, 1, deck));
+        if (!firstPerson && _hipsBone && _spineBone)
+        {
+            // Make room for the raised knee while keeping the shoulders over the grips.
+            _hipsBone.position -= transform.forward * (.13f * legWeight);
+            _spineBone.rotation = Quaternion.AngleAxis(10f * legWeight, transform.right) * _spineBone.rotation;
+        }
+
         void Reach(bool right, bool hand)
         {
             float side = right ? 1 : -1;
@@ -639,28 +657,38 @@ public class PlayerAnimationController : NetworkBehaviour
                 : (right ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot));
             if (!upper || !joint || !tip) return;
 
-            // Opposite limbs move together. Plant on a fixed rung through the first half
-            // of a stride, then lift clear and ease onto the next one. Reversible with S.
+            // The opposite hand leads the boot slightly. Derive both from height
+            // so a pause or reversal keeps the supporting foot on its rung.
             float rung = ServiceLadder.Spacing;
             float start = (right == hand ? 0 : 1) * rung;
-            float cycle = (height - start - .055f) / (2 * rung);
+            float cycle = (height - start - (hand ? .055f : .175f)) / (2 * rung);
             float step = Mathf.Floor(cycle);
             float lift = Mathf.Clamp01((cycle - step - .5f) * 2);
             float y = start + (step + Mathf.SmoothStep(0, 1, lift)) * 2 * rung;
-            y += hand ? 8 * rung : rung + .11f;
-            y = Mathf.Min(y, ServiceLadder.Height + (hand ? 1.08f : .12f));
-            float rail = hand ? Mathf.InverseLerp(ServiceLadder.Height, ServiceLadder.Height + rung, y) : 0;
-            float reach = hand ? Mathf.Lerp(.18f, .347f, rail) : .155f;
-            Vector3 target = origin + Vector3.up * y + transform.right * side * reach
-                - transform.forward * ((hand ? .105f : .18f) + Mathf.Sin(lift * Mathf.PI) * .18f);
-            Vector3 hint = upper.position + transform.right * side * (hand ? .46f : .18f)
-                + (hand ? -Vector3.up * .48f : transform.forward * .65f);
             if (hand)
             {
-                Vector3 grip = origin + Vector3.up * y + transform.right * side * reach;
+                y = Mathf.Min(y + 8 * rung, ServiceLadder.Height + 1.08f);
+                float rail = Mathf.InverseLerp(ServiceLadder.Height, ServiceLadder.Height + rung, y);
+                Vector3 grip = origin + Vector3.up * y + transform.right * side * Mathf.Lerp(.18f, .347f, rail);
+                Vector3 hint = upper.position + transform.right * side * .46f - Vector3.up * .48f;
                 GripRung(rig, upper, joint, tip, grip, hint, right, lift, rail, weight);
+                return;
             }
-            else SolveTwoBoneIK(upper, joint, tip, target, hint, weight);
+
+            // The hips sit behind the ladder. Plant one rung higher so the trailing
+            // leg can reach without straightening and sliding off its support.
+            float support = Mathf.Min(y + 2 * rung, ServiceLadder.Height);
+            float swing = Mathf.Sin(Mathf.PI * lift);
+            swing *= swing;
+            // The ankle sits 9 cm above the sole, the bar radius is about 2 cm.
+            Vector3 ankle = origin + Vector3.up * (support + .11f)
+                + transform.right * (side * .15f) - transform.forward * (.23f + .17f * swing);
+            Vector3 knee = upper.position + transform.forward * .55f + transform.right * (side * .06f);
+            var level = transform.rotation * (right ? _rightBootRest : _leftBootRest);
+            var rotation = Quaternion.AngleAxis(-12f * swing, transform.right) * level;
+            var animated = tip.rotation;
+            SolveTwoBoneIK(upper, joint, tip, ankle, knee, legWeight);
+            tip.rotation = Quaternion.Slerp(animated, rotation, legWeight);
         }
         Reach(false, true);
         Reach(true, true);

@@ -16,14 +16,14 @@ namespace GoodCopBadCop.Broadcast
         private RadioState _state;
         private readonly Mesh[] _flex = new Mesh[3];
 
-        public override bool IsInteractable => ShiftManager.Instance && !RadioTuner.IsOpen &&
+        public override bool IsInteractable => ShiftManager.Instance && !DiegeticViewController.IsAnyViewActive &&
             ShiftManager.Instance.Broadcast.Phase == RadioPhase.Patching;
 
         public override string GetInteractVerb(PlayerInteractionController player) => Loc.N("Patch studio cables");
 
         public override void Interact(PlayerInteractionController player)
         {
-            if (IsInteractable) GetComponent<RadioTuner>().Open(player, null, false, this);
+            if (IsInteractable) GetComponent<RadioTuner>().OpenPanel(player);
         }
 
         public void Show(RadioState state)
@@ -45,7 +45,7 @@ namespace GoodCopBadCop.Broadcast
                 Lamps[i].sharedMaterial = socket < 0 ? Off : _state.Correct(i) ? Live : Fault;
                 if (_state.Correct(i)) count++;
             }
-            Status.text = count == 3 ? "LINE LIVE   /   TUNE 93.7 FM" : $"LINKS   {count} / 3";
+            Status.text = count == 3 ? "В ЭФИРЕ   /   93,7 МГц" : $"СВЯЗИ   {count} / 3";
         }
 
         private void MovePlug(int i, Vector3 end)
@@ -116,7 +116,7 @@ namespace GoodCopBadCop.Broadcast
             for (int i = 0; i < 3; i++)
             {
                 if (socket < 0 || i == lead || state.Socket(i) != socket) continue;
-                Status.text = "BUSY   /   REMOVE PLUG";
+                Status.text = "ЗАНЯТО   /   REMOVE PLUG";
                 return false;
             }
             ShiftManager.Instance.PatchRadioServerRpc(lead, socket, state.Routes);

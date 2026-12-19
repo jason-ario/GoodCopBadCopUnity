@@ -8,8 +8,7 @@ namespace GoodCopBadCop.Broadcast
     {
         public Transform Seat, Switch, TowerSwitch, LadderFoot;
         public const string GateLockId = "DistrictRadio.Perimeter";
-        public GateController GatePrefab;
-        public LockController PadlockPrefab;
+        public GateController Gate => GateMount.GetComponentInChildren<GateController>(true);
         public Transform GateMount, PadlockMount;
         public PickableItemData GateKey;
         public Material[] YardOriginals, YardSketch;
@@ -19,9 +18,18 @@ namespace GoodCopBadCop.Broadcast
 
         private PostBox _mailbox;
         public PostBox Mailbox => _mailbox != null ? _mailbox : _mailbox = FindAnyObjectByType<PostBox>();
-        private Transform _entrance;
+        [SerializeField] private Transform _entrance;
+        [SerializeField] private Bounds boothBounds;
         public GameObject LiveSign;
         public MutantEnemy OperatorPrefab;
+#if UNITY_EDITOR
+        // Builds strip the EditorOnly model. In Play Mode the server owns the real operator.
+        private void Awake()
+        {
+            var preview = Seat ? Seat.Find("Operator preview") : null;
+            if (preview) preview.gameObject.SetActive(false);
+        }
+#endif
         private NewsReceiver _monitor;
         private Transform _marked;
         private ISystemicThreat _objective;
@@ -30,9 +38,7 @@ namespace GoodCopBadCop.Broadcast
 
         public bool InsideBooth(Vector3 point)
         {
-            Vector3 p = transform.InverseTransformPoint(point);
-            // The studio begins at the inner edge of the doorway beneath the lintel.
-            return Mathf.Abs(p.x) < 4.3f && p.z < 1.38f && p.z > -4.3f && Mathf.Abs(p.y) < 2f;
+            return boothBounds.Contains(transform.InverseTransformPoint(point));
         }
 
         public void Show(RadioState state)
@@ -75,12 +81,6 @@ namespace GoodCopBadCop.Broadcast
                 else if (state.Phase == RadioPhase.Search)
                 {
                     // Mark the destination outside. Finding the studio is up to the officers.
-                    if (_entrance == null)
-                    {
-                        _entrance = new GameObject("Station entrance").transform;
-                        _entrance.SetParent(transform, false);
-                        _entrance.localPosition = new Vector3(-.42f, 0f, 12.7f);
-                    }
                     _marked = _entrance;
                     _objective = new ScriptedObjectiveThreat(Loc.N("Investigate the radio station"),
                         Loc.N("Check on the operator in the studio under the radio tower."));
@@ -119,7 +119,7 @@ namespace GoodCopBadCop.Broadcast
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
             bool near = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - Seat.position).sqrMagnitude < 196;
-            _monitor.Listen(near && !RadioTuner.IsOpen, false, _state, shift.NetworkManager.ServerTime.Time);
+            _monitor.Listen(near && !DiegeticViewController.IsAnyViewActive, false, _state, shift.NetworkManager.ServerTime.Time);
             if (_marked != null && _marked == _entrance && PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - _marked.position).sqrMagnitude < 20)
             {

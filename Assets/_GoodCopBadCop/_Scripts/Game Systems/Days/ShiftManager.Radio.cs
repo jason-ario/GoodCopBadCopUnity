@@ -9,10 +9,7 @@ public partial class ShiftManager
     // Share the existing scene NetworkObject so the excursion works without the booth purchase.
     private readonly NetworkVariable<RadioState> _radio = new();
     [SerializeField] private RadioStudio _studio;
-    private readonly NetworkVariable<NetworkObjectReference> _stationGateRef = new();
-    private readonly NetworkVariable<NetworkObjectReference> _stationPadlockRef = new();
     private GateController _stationGate;
-    private LockController _stationPadlock;
     private MutantEnemy _announcer;
     private NetworkObject _stationKey;
     private float _keyReleaseDeadline;
@@ -30,62 +27,66 @@ public partial class ShiftManager
             Debug.LogError("Missing scene radio studio reference.", this);
             return;
         }
+        _stationGate = _studio.Gate;
         _radio.OnValueChanged += ShowRadioState;
         if (IsServer)
         {
             OnDayStart += RestoreRadio;
             RestoreRadio();
-            SpawnStationEntrance();
-        }
-        else
-        {
-            _studio.StartCoroutine(BindStationEntrance());
+            _stationGate.Padlock.ServerKeyCheck = CanUnlockStation;
+            if (Broadcast.GateUnlocked)
+                StartCoroutine(RestoreOpenStationGate());
         }
         _studio.Show(Broadcast);
     }
 
-    // The building is local scenery. Only the server spawns the shared network prefabs.
-    private void SpawnStationEntrance()
+    // In-scene objects can spawn in either order. Older completed visits may
+    // predate the saved lock ID, so reconcile the lock before opening the gate.
+    private IEnumerator RestoreOpenStationGate()
     {
-        var mount = _studio.GateMount;
-        _stationGate = Instantiate(_studio.GatePrefab, mount.position, mount.rotation);
-        if (!Broadcast.GateUnlocked)
-        {
-            var latch = _studio.PadlockMount;
-            _stationPadlock = Instantiate(_studio.PadlockPrefab, latch.position, latch.rotation);
-            _stationGate.BindPadlock(_stationPadlock, RadioStudio.GateLockId);
-            _stationPadlock.ServerKeyCheck = CanUnlockStation;
-        }
-
-        _stationGate.NetworkObject.Spawn(destroyWithScene: true);
-        _stationGateRef.Value = _stationGate.NetworkObject;
-        if (_stationPadlock != null)
-        {
-            _stationPadlock.NetworkObject.Spawn(destroyWithScene: true);
-            _stationPadlockRef.Value = _stationPadlock.NetworkObject;
-        }
-        else _stationGate.OpenGate();
-    }
-
-    private IEnumerator BindStationEntrance()
-    {
-        // Late join can deliver the ShiftManager snapshot before either referenced object.
-        while (!Broadcast.GateUnlocked)
-        {
-            if (_stationGateRef.Value.TryGet(out var gate) && gate.TryGetComponent(out GateController controller)
-                && _stationPadlockRef.Value.TryGet(out var padlock) && padlock.TryGetComponent(out LockController pad))
-            {
-                controller.BindPadlock(pad, RadioStudio.GateLockId);
-                yield break;
-            }
+        var padlock = _stationGate.Padlock;
+        while (IsSpawned && _stationGate && (!_stationGate.IsSpawned || (padlock.IsLocked && !padlock.IsSpawned)))
             yield return null;
-        }
+
+        if (!IsSpawned || !IsServer || !_stationGate) yield break;
+        if (padlock.IsLocked) padlock.ForceUnlock();
+        _stationGate.OpenGate();
     }
 
     private void RestoreRadio()
     {
-        if (!Broadcast.Visiting)
-            _radio.Value = RadioState.Load(SaveDataManager.Instance?.ActiveSlot);
+        if (Broadcast.Visiting) return;
+        _radio.Value = RadioState.Load(SaveDataManager.Instance?.ActiveSlot);
+        EnsureRadioOperator();
+    }
+
+    // The studio can be explored before the repair call and on later days.
+    private void EnsureRadioOperator()
+    {
+        if (Broadcast.Dead)
+        {
+            RemoveRadioOperator();
+            return;
+        }
+        if ((_announcer && _announcer.IsSpawned) || !_studio.OperatorPrefab) return;
+
+        var seat = _studio.Seat;
+        _announcer = Instantiate(_studio.OperatorPrefab, seat.position, seat.rotation);
+        _announcer.DisableAutoInit();
+        _announcer.NetworkObject.Spawn();
+        _announcer.SeatRadioOperatorServer();
+        _announcer.OnDamaged += OperatorHit;
+        _announcer.OnRemovedFromPlay += OperatorRemoved;
+    }
+
+    private void RemoveRadioOperator()
+    {
+        if (!_announcer) return;
+        _announcer.OnDamaged -= OperatorHit;
+        _announcer.OnRemovedFromPlay -= OperatorRemoved;
+        if (_announcer.IsSpawned && IsServer && !NetworkManager.ShutdownInProgress)
+            _announcer.NetworkObject.Despawn();
+        _announcer = null;
     }
 
     private void ShowRadioState(RadioState before, RadioState after) => _studio.Show(after);
@@ -93,15 +94,10 @@ public partial class ShiftManager
     private void StopRadioSync()
     {
         OnDayStart -= RestoreRadio;
+        RemoveRadioOperator();
         _radio.OnValueChanged -= ShowRadioState;
-        if (IsServer && !NetworkManager.ShutdownInProgress)
-        {
-            if (_stationPadlock != null && _stationPadlock.IsSpawned) _stationPadlock.NetworkObject.Despawn();
-            if (_stationGate != null && _stationGate.IsSpawned) _stationGate.NetworkObject.Despawn();
-        }
-        if (_stationPadlock != null && !_stationPadlock.IsSpawned) Destroy(_stationPadlock.gameObject);
-        _stationGate = null;
-        _stationPadlock = null;
+        if (_stationGate && _stationGate.Padlock)
+            _stationGate.Padlock.ServerKeyCheck = null;
         if (_studio) _studio.Show(default);
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
@@ -123,16 +119,7 @@ public partial class ShiftManager
         state.TargetGain = UnityEngine.Random.Range(52, 82);
         state.TargetTrim = UnityEngine.Random.Range(16, 37) * (UnityEngine.Random.value < .5f ? 1 : -1);
         _radio.Value = state;
-        if (!state.Dead && _studio.OperatorPrefab != null)
-        {
-            var seat = _studio.Seat;
-            _announcer = Instantiate(_studio.OperatorPrefab, seat.position, seat.rotation);
-            _announcer.DisableAutoInit();
-            _announcer.NetworkObject.Spawn();
-            _announcer.SeatRadioOperatorServer();
-            _announcer.OnDamaged += OperatorHit;
-            _announcer.OnRemovedFromPlay += OperatorRemoved;
-        }
+        EnsureRadioOperator();
         _radioCall = StartCoroutine(CallStation());
     }
 
@@ -388,12 +375,8 @@ public partial class ShiftManager
         if (_stationDelivery) _studio.Mailbox?.ClearScriptedItemServer();
         _stationDelivery = false;
         RemoveStationKey();
-        if (_announcer != null)
-        {
-            _announcer.OnDamaged -= OperatorHit;
-            _announcer.OnRemovedFromPlay -= OperatorRemoved;
-            if (_announcer.IsSpawned) _announcer.NetworkObject.Despawn();
-        }
+        // A spared broadcaster stays at his post between shifts.
+        if (Broadcast.Attacked || Broadcast.Dead) RemoveRadioOperator();
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
         _lockStarted.Clear();
