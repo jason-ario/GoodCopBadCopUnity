@@ -532,6 +532,13 @@ public class PlayerAnimationController : NetworkBehaviour
     {
         if (_disabledForRagdoll) return;
 
+        if (_playerMovementController != null && _playerMovementController.IsClimbing)
+        {
+            ApplyLadderPose(bodyAnimator, false);
+            if (IsOwner) ApplyLadderPose(armsAnimator, true);
+            return;
+        }
+
         if (IsOwner == false)
         {
             // Proxy: drive animations from NetworkVariables, then apply bone-level pitch.
@@ -607,6 +614,104 @@ public class PlayerAnimationController : NetworkBehaviour
                 _camLeftHandBone.rotation, CamLeftArmRigIKTarget.rotation, camLeftArmRig.weight);
         }
         ApplyMutantReaction();
+    }
+
+    private void ApplyLadderPose(Animator rig, bool firstPerson)
+    {
+        if (!rig || !rig.isActiveAndEnabled || !rig.isHuman) return;
+        Vector3 origin = _playerMovementController.LadderOrigin;
+        float height = transform.position.y - origin.y;
+        float distance = Vector3.Dot(origin - transform.position, transform.forward);
+        float weight = Mathf.Clamp01(1f - Mathf.Abs(distance - ServiceLadder.Clearance) * 2.5f);
+        if (weight <= 0) return;
+
+        void Reach(bool right, bool hand)
+        {
+            float side = right ? 1 : -1;
+            var upper = rig.GetBoneTransform(hand
+                ? (right ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm)
+                : (right ? HumanBodyBones.RightUpperLeg : HumanBodyBones.LeftUpperLeg));
+            var joint = rig.GetBoneTransform(hand
+                ? (right ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm)
+                : (right ? HumanBodyBones.RightLowerLeg : HumanBodyBones.LeftLowerLeg));
+            var tip = rig.GetBoneTransform(hand
+                ? (right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand)
+                : (right ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot));
+            if (!upper || !joint || !tip) return;
+
+            // Opposite limbs move together. Plant on a fixed rung through the first half
+            // of a stride, then lift clear and ease onto the next one. Reversible with S.
+            float rung = ServiceLadder.Spacing;
+            float start = (right == hand ? 0 : 1) * rung;
+            float cycle = (height - start - .055f) / (2 * rung);
+            float step = Mathf.Floor(cycle);
+            float lift = Mathf.Clamp01((cycle - step - .5f) * 2);
+            float y = start + (step + Mathf.SmoothStep(0, 1, lift)) * 2 * rung;
+            y += hand ? 8 * rung : rung + .11f;
+            y = Mathf.Min(y, ServiceLadder.Height + (hand ? 1.08f : .12f));
+            float rail = hand ? Mathf.InverseLerp(ServiceLadder.Height, ServiceLadder.Height + rung, y) : 0;
+            float reach = hand ? Mathf.Lerp(.18f, .347f, rail) : .155f;
+            Vector3 target = origin + Vector3.up * y + transform.right * side * reach
+                - transform.forward * ((hand ? .105f : .18f) + Mathf.Sin(lift * Mathf.PI) * .18f);
+            Vector3 hint = upper.position + transform.right * side * (hand ? .46f : .18f)
+                + (hand ? -Vector3.up * .48f : transform.forward * .65f);
+            if (hand)
+            {
+                Vector3 grip = origin + Vector3.up * y + transform.right * side * reach;
+                GripRung(rig, upper, joint, tip, grip, hint, right, lift, rail, weight);
+            }
+            else SolveTwoBoneIK(upper, joint, tip, target, hint, weight);
+        }
+        Reach(false, true);
+        Reach(true, true);
+        if (!firstPerson) { Reach(true, false); Reach(false, false); }
+    }
+
+    // Construct the palm frame from the actual knuckles. The view arms and body
+    // use different bind rotations, but both must wrap the same world-space bar.
+    private void GripRung(Animator rig, Transform shoulder, Transform elbow, Transform wrist,
+        Vector3 grip, Vector3 hint, bool right, float lift, float rail, float weight)
+    {
+        int first = (int)(right ? HumanBodyBones.RightThumbProximal : HumanBodyBones.LeftThumbProximal);
+        Transform Bone(int digit, int joint = 0) => rig.GetBoneTransform((HumanBodyBones)(first + digit * 3 + joint));
+        var index = Bone(1);
+        var little = Bone(4);
+        if (!index || !little) return;
+
+        float side = right ? 1 : -1;
+        float open = Mathf.Sin(lift * Mathf.PI);
+        Vector3 across = (little.position - index.position) * side;
+        Vector3 palm = (index.position + little.position) * .5f - wrist.position;
+        Quaternion bind = Quaternion.LookRotation(palm, Vector3.Cross(palm, across));
+        Vector3 forward = transform.forward;
+        Vector3 up = Vector3.up;
+        // At the deck the hands turn out to grasp the uprights instead.
+        Quaternion roll = Quaternion.AngleAxis(-90 * side * rail, forward);
+        Vector3 normal = roll * up;
+        Vector3 aim = (forward + normal * (.55f + .55f * open)).normalized;
+        Quaternion align = Quaternion.LookRotation(aim, normal) * Quaternion.Inverse(bind);
+        Vector3 knuckles = grip + normal * (.042f + .03f * open) - forward * (.032f + .17f * open);
+        Vector3 target = knuckles - align * palm;
+        var rotation = align * wrist.rotation;
+        SolveTwoBoneIK(shoulder, elbow, wrist, target, hint, weight);
+        wrist.rotation = Quaternion.Slerp(wrist.rotation, rotation, weight);
+
+        // Close over the far side, then underneath. Extend only during the swing.
+        for (int digit = 0; digit < 5; digit++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                Transform bone = Bone(digit, j);
+                if (!bone || bone.childCount == 0) continue;
+                Vector3 axis = bone.GetChild(0).position - bone.position;
+                float bend = digit == 0 ? 62 - j * 48 : 3 + j * 69;
+                float angle = Mathf.Lerp(bend, digit == 0 ? 44 : -14 + j * 14, open) * Mathf.Deg2Rad;
+                Vector3 direction = forward * Mathf.Cos(angle) - normal * Mathf.Sin(angle);
+                if (digit == 0) direction -= roll * transform.right * side * .52f;
+                var delta = Quaternion.FromToRotation(axis, direction);
+                bone.rotation = Quaternion.Slerp(Quaternion.identity, delta, weight) * bone.rotation;
+            }
+        }
     }
 
     // Cosmetic only. Keep movement and camera control throughout the sting.

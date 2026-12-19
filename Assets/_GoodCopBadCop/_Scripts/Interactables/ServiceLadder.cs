@@ -1,0 +1,31 @@
+using UnityEngine;
+
+// Both ends use the same rung origin. The ladder's +Z points out from the mast.
+public sealed class ServiceLadder : Interactable
+{
+    public Transform Foot;
+    public Collider LandingGuard;
+    public bool Descending;
+    public AudioClip Step;
+
+    public void PlayStep()
+    {
+        if (Step && SFXController.Instance) SFXController.Instance.Play(Step);
+    }
+
+    public const float Spacing = .36f;
+    public const float Height = 90 * Spacing;
+    public const float Clearance = .76f;
+
+    public override string GetInteractVerb(PlayerInteractionController player)
+    {
+        if (player.pickupController.IsHoldingObject) return Loc.N("Free both hands to climb");
+        return Descending ? Loc.N("Climb down") : Loc.N("Climb tower");
+    }
+
+    public override void Interact(PlayerInteractionController player)
+    {
+        if (!player.IsOwner || player.pickupController.IsHoldingObject) return;
+        player.playerMovementController.MountLadder(this);
+    }
+}

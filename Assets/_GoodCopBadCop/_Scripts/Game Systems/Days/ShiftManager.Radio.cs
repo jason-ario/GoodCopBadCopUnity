@@ -8,7 +8,7 @@ public partial class ShiftManager
 {
     // Share the existing scene NetworkObject so the excursion works without the booth purchase.
     private readonly NetworkVariable<RadioState> _radio = new();
-    private RadioStudio _studio;
+    [SerializeField] private RadioStudio _studio;
     private readonly NetworkVariable<NetworkObjectReference> _stationGateRef = new();
     private readonly NetworkVariable<NetworkObjectReference> _stationPadlockRef = new();
     private GateController _stationGate;
@@ -25,13 +25,11 @@ public partial class ShiftManager
 
     private void StartRadioSync()
     {
-        var prefab = Resources.Load<RadioStudio>("DistrictRadio");
-        if (prefab == null)
+        if (!_studio)
         {
-            Debug.LogError("Missing DistrictRadio studio prefab.", this);
+            Debug.LogError("Missing scene radio studio reference.", this);
             return;
         }
-        _studio = Instantiate(prefab, prefab.transform.position, prefab.transform.rotation);
         _radio.OnValueChanged += ShowRadioState;
         if (IsServer)
         {
@@ -104,7 +102,7 @@ public partial class ShiftManager
         if (_stationPadlock != null && !_stationPadlock.IsSpawned) Destroy(_stationPadlock.gameObject);
         _stationGate = null;
         _stationPadlock = null;
-        if (_studio != null) Destroy(_studio.gameObject);
+        if (_studio) _studio.Show(default);
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
     }
@@ -120,6 +118,10 @@ public partial class ShiftManager
         _finishVisit = completed;
         var state = Broadcast;
         state.Phase = RadioPhase.Signal;
+        state.Tuned = false;
+        state.Routes = 0;
+        state.TargetGain = UnityEngine.Random.Range(52, 82);
+        state.TargetTrim = UnityEngine.Random.Range(16, 37) * (UnityEngine.Random.value < .5f ? 1 : -1);
         _radio.Value = state;
         if (!state.Dead && _studio.OperatorPrefab != null)
         {
@@ -233,7 +235,6 @@ public partial class ShiftManager
     {
         var state = Broadcast;
         state.Phase = phase;
-        if (phase == RadioPhase.Visited) state.Investigated = true;
         _radio.Value = state;
     }
 
@@ -276,12 +277,69 @@ public partial class ShiftManager
             var player = client.PlayerObject;
             if (player == null || (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead)) continue;
             if (!_studio.InsideBooth(player.transform.position)) continue;
-            SetRadioPhase(RadioPhase.Visited);
-            SaveRadio();
-            _finishVisit?.Invoke();
-            _finishVisit = null;
+            SetRadioPhase(RadioPhase.Patching);
             break;
         }
+    }
+
+    [Rpc(SendTo.Server)]
+    public void PatchRadioServerRpc(int lead, int socket, byte expectedRoutes, RpcParams rpc = default)
+    {
+        var state = Broadcast;
+        if (!_studio || !state.GateUnlocked || state.Routes != expectedRoutes ||
+            !NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var client)) return;
+        var player = client.PlayerObject;
+        if (!player || (player.transform.position - _studio.Bay.transform.position).sqrMagnitude > 16 ||
+            (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead)) return;
+        if (state.TryPatch(lead, socket)) _radio.Value = state;
+    }
+
+    // Players work independently. Only the first verified lock finishes the shared objective.
+    private readonly System.Collections.Generic.Dictionary<ulong, double> _lockStarted = new();
+
+    [Rpc(SendTo.Server)]
+    public void TuneRadioServerRpc(int frequency, int gain, int trim, bool begin, RpcParams rpc = default)
+    {
+        ulong id = rpc.Receive.SenderClientId;
+        var state = Broadcast;
+        if (!state.NeedsTuning || !state.GateUnlocked || _studio == null ||
+            !NetworkManager.ConnectedClients.TryGetValue(id, out var client)) return;
+        var player = client.PlayerObject;
+        var tuning = new RadioTuning { Frequency = frequency, Gain = gain, Trim = trim };
+        var unit = state.Phase == RadioPhase.Tower ? _studio.TowerSwitch : _studio.Switch;
+        if (player == null || (player.transform.position - unit.position).sqrMagnitude > 16f ||
+            (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead) || !tuning.Aligned(state))
+        {
+            _lockStarted.Remove(id);
+            return;
+        }
+
+        double now = NetworkManager.ServerTime.Time;
+        if (begin)
+        {
+            _lockStarted[id] = now;
+            return;
+        }
+        if (!_lockStarted.TryGetValue(id, out double started) || now - started < RadioTuning.LockTime) return;
+
+        _lockStarted.Clear();
+        if (state.Phase == RadioPhase.Tuning)
+        {
+            state.Phase = RadioPhase.Tower;
+            state.TargetGain = UnityEngine.Random.Range(38, 63);
+            state.TargetTrim = -state.TargetTrim;
+            _radio.Value = state;
+            return;
+        }
+
+        state.Phase = RadioPhase.Visited;
+        state.Investigated = true;
+        state.Tuned = true;
+        _radio.Value = state;
+        SaveRadio();
+        var finished = _finishVisit;
+        _finishVisit = null;
+        finished?.Invoke();
     }
 
     private void SaveRadio() => Broadcast.Save(SaveDataManager.Instance?.ActiveSlot);
@@ -306,7 +364,7 @@ public partial class ShiftManager
     [Rpc(SendTo.Server)]
     public void SwitchTransmitterServerRpc(bool disabled, RpcParams rpc = default)
     {
-        if (!Broadcast.Visiting || _studio == null ||
+        if (Broadcast.Phase != RadioPhase.Visited || _studio == null ||
             !NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var client)) return;
         var player = client.PlayerObject;
         if (player == null || (player.transform.position - _studio.Switch.position).sqrMagnitude > 16f ||
@@ -338,6 +396,7 @@ public partial class ShiftManager
         }
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
+        _lockStarted.Clear();
         SetRadioPhase(RadioPhase.Idle);
     }
 }

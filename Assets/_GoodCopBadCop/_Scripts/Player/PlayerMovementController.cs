@@ -16,7 +16,7 @@ public interface IPlayerControlsSettingsReceiver
 }
 
 [RequireComponent(typeof(CharacterController))]
-public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSettingsReceiver
+public partial class PlayerMovementController : NetworkBehaviour, IPlayerControlsSettingsReceiver
 {
     private CharacterController _characterController;
     [SerializeField] private float characterSpeed;
@@ -431,6 +431,7 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
 
     public override void OnNetworkDespawn()
     {
+        if (_ladder != null) LeaveLadder();
         base.OnNetworkDespawn();
         s_spawnedPlayers.Remove(this);
         GoodCopBadCop.EnvironmentSystem.UnderwaterZone.UnregisterPlayerBody(transform);
@@ -618,6 +619,13 @@ public class PlayerMovementController : NetworkBehaviour, IPlayerControlsSetting
     private void Update()
     {
         if(IsLocalPlayer == false) return;
+
+        if (IsClimbing)
+        {
+            if ((_playerHealth && _playerHealth.IsDead) || !_characterController.enabled) LeaveLadder();
+            else TickLadder();
+            return;
+        }
 
         // A resurrected corpse is driven by the server's NavMeshAgent (MutantEnemy) — the dead
         // owner's gravity-only CharacterController.Move must not fight it.

@@ -4,7 +4,7 @@ namespace GoodCopBadCop.Broadcast
 {
     public sealed class RadioStudio : MonoBehaviour
     {
-        public Transform Seat, Switch;
+        public Transform Seat, Switch, TowerSwitch, LadderFoot;
         public const string GateLockId = "DistrictRadio.Perimeter";
         public GateController GatePrefab;
         public LockController PadlockPrefab;
@@ -12,48 +12,9 @@ namespace GoodCopBadCop.Broadcast
         public PickableItemData GateKey;
         public Material[] YardOriginals, YardSketch;
         [SerializeField] private Transform yardLayout;
-        private readonly System.Collections.Generic.List<(Transform prop, Vector3 position, Quaternion rotation, Vector3 scale)> _originalLayout = new();
-        private Renderer[] _yard;
-        private void Start()
-        {
-            // Only replace the compound's renderers. Imported materials are shared with other locations.
-            var yard = GameObject.Find("---ENV_Radio Station");
-            if (yard == null || YardOriginals == null) return;
-            // The permanent yard is also used on days when the studio is absent.
-            // Each marker names a direct child of the yard and stores its studio-day pose.
-            if (yardLayout != null)
-            {
-                foreach (Transform marker in yardLayout)
-                {
-                    var prop = yard.transform.Find(marker.name);
-                    if (prop == null) continue;
-                    _originalLayout.Add((prop, prop.localPosition, prop.localRotation, prop.localScale));
-                    prop.SetPositionAndRotation(marker.position, marker.rotation);
-                    prop.localScale = marker.localScale;
-                }
-            }
-            _yard = yard.GetComponentsInChildren<MeshRenderer>(true);
-            SetYardMaterials(YardOriginals, YardSketch);
-        }
+        public PatchBay Bay;
+        public TreelineWatcher Watcher;
 
-        private void SetYardMaterials(Material[] from, Material[] to)
-        {
-            if (_yard == null) return;
-            foreach (var renderer in _yard)
-            {
-                if (renderer == null) continue;
-                var materials = renderer.sharedMaterials;
-                bool changed = false;
-                for (int i = 0; i < materials.Length; i++)
-                {
-                    int index = System.Array.IndexOf(from, materials[i]);
-                    if (index < 0) continue;
-                    materials[i] = to[index];
-                    changed = true;
-                }
-                if (changed) renderer.sharedMaterials = materials;
-            }
-        }
         private PostBox _mailbox;
         public PostBox Mailbox => _mailbox != null ? _mailbox : _mailbox = FindAnyObjectByType<PostBox>();
         private Transform _entrance;
@@ -76,6 +37,19 @@ namespace GoodCopBadCop.Broadcast
         {
             if (_monitor == null) _monitor = NewsReceiver.Create(Seat, 13);
             LiveSign.SetActive(state.Audible);
+            Bay.Show(state);
+            if (Watcher && _state.Phase != state.Phase)
+            {
+                if (_state.Phase == RadioPhase.Tower && state.Tuned) Watcher.Arm();
+                else if (state.Phase != RadioPhase.Visited) Watcher.ResetEncounter();
+            }
+            if (_state.Phase != state.Phase && state.NeedsTuning)
+            {
+                bool relay = state.Phase == RadioPhase.Tower;
+                var unit = (relay ? TowerSwitch : Switch).GetComponent<RadioTransmitter>();
+                var initial = relay ? RadioTuning.RelayInitial : RadioTuning.Initial;
+                unit.Panel.Display(initial, state, 0, 0, false, 0);
+            }
             if (_state.Phase != state.Phase)
             {
                 ClearObjective();
@@ -109,6 +83,24 @@ namespace GoodCopBadCop.Broadcast
                     _objective = new ScriptedObjectiveThreat(Loc.N("Investigate the radio station"),
                         Loc.N("Check on the operator in the studio under the radio tower."));
                 }
+                else if (state.Phase == RadioPhase.Patching)
+                {
+                    _marked = Bay.transform;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Reconnect the studio"),
+                        Loc.N("Find the patch bay in the tape archive. Follow the signal diagram on the panel."));
+                }
+                else if (state.Phase == RadioPhase.Tuning)
+                {
+                    _marked = Switch;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Tune the transmitter"),
+                        Loc.N("Tune the control room transmitter beside the studio window to 93.7 FM."));
+                }
+                else if (state.Phase == RadioPhase.Tower)
+                {
+                    _marked = LadderFoot;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Align the tower relay"),
+                        Loc.N("Climb the tower with empty hands. Use forward and back on the ladder. Tune the relay on the top platform."));
+                }
                 if (_objective != null)
                 {
                     TaskRegistry.Instance.AddThreat(_objective);
@@ -125,12 +117,23 @@ namespace GoodCopBadCop.Broadcast
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
             bool near = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - Seat.position).sqrMagnitude < 196;
-            _monitor.Listen(near, false, _state, shift.NetworkManager.ServerTime.Time);
+            _monitor.Listen(near && !RadioTuner.IsOpen, false, _state, shift.NetworkManager.ServerTime.Time);
             if (_marked != null && _marked == _entrance && PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - _marked.position).sqrMagnitude < 20)
             {
                 TutorialMarkerManager.Instance?.Unmark(_marked);
                 _marked = null;
+            }
+            if (_state.Phase == RadioPhase.Tower && PlayerInstance.Instance != null)
+            {
+                bool above = PlayerInstance.Instance.transform.position.y > LadderFoot.position.y + 3;
+                var target = above ? TowerSwitch : LadderFoot;
+                if (_marked != target)
+                {
+                    TutorialMarkerManager.Instance?.Unmark(_marked);
+                    _marked = target;
+                    TutorialMarkerManager.Instance?.Mark(target, .5f);
+                }
             }
             if (_state.Visiting && shift.IsServer && Time.time >= _nextCheck)
             {
@@ -147,17 +150,6 @@ namespace GoodCopBadCop.Broadcast
             _objective = null;
         }
 
-        private void OnDestroy()
-        {
-            SetYardMaterials(YardSketch, YardOriginals);
-            foreach (var original in _originalLayout)
-            {
-                if (original.prop == null) continue;
-                original.prop.SetLocalPositionAndRotation(original.position, original.rotation);
-                original.prop.localScale = original.scale;
-            }
-            _originalLayout.Clear();
-            ClearObjective();
-        }
+        private void OnDestroy() => ClearObjective();
     }
 }

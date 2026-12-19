@@ -8,6 +8,35 @@ namespace GoodCopBadCop.Tests.Editor
     public class RadioStationTests
     {
         [Test]
+        public void PatchBayRequiresTheWholeSignalChain()
+        {
+            var state = new RadioState { Phase = RadioPhase.Patching };
+            Assert.IsFalse(state.TryPatch(-1, 0));
+            Assert.IsFalse(state.TryPatch(0, 3));
+            Assert.IsTrue(state.TryPatch(0, 0));
+            Assert.IsFalse(state.TryPatch(2, 0));
+            Assert.IsTrue(state.TryPatch(0, -1));
+            Assert.IsTrue(state.TryPatch(2, 0));
+            Assert.IsTrue(state.TryPatch(1, 2));
+            Assert.IsFalse(state.NeedsTuning);
+            Assert.IsTrue(state.TryPatch(0, 1));
+            Assert.IsTrue(state.Patched);
+            Assert.AreEqual(RadioPhase.Tuning, state.Phase);
+            Assert.IsFalse(state.TryPatch(1, -1));
+        }
+
+        [Test]
+        public void PatchBayHasThreePhysicalLeads()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            Assert.IsNotNull(studio.Bay.GetComponent<Collider>());
+            Assert.IsNotNull(studio.Bay.GetComponent<RadioTuner>());
+            Assert.AreEqual(3, studio.Bay.Inputs.Length);
+            Assert.AreEqual(3, studio.Bay.Plugs.Distinct().Count());
+            Assert.IsTrue(studio.Bay.Leads.All(lead => lead.sharedMesh.vertexCount > 100));
+        }
+
+        [Test]
         public void ExistingSlotsReceiveNormalNews()
         {
             var state = RadioState.Load(JsonUtility.FromJson<SaveSlot>("{}"));
@@ -112,6 +141,82 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void TuningRequiresAllThreeDials()
+        {
+            var state = new RadioState { Phase = RadioPhase.Tuning, TargetGain = 65, TargetTrim = -24 };
+            var dial = RadioTuning.Initial;
+            dial.Turn(0, 31);
+            Assert.IsFalse(dial.Aligned(state));
+            dial.Turn(1, 37);
+            Assert.IsFalse(dial.Aligned(state));
+            dial.Turn(2, -22);
+            Assert.IsTrue(dial.Aligned(state));
+            Assert.AreEqual(1f, dial.Clarity(state));
+            dial.Turn(0, 1);
+            Assert.IsFalse(dial.Aligned(state));
+            dial.Turn(0, -1);
+            dial.Turn(1, -4);
+            Assert.IsFalse(dial.Aligned(state));
+        }
+
+        [Test]
+        public void DialsHavePhysicalStops()
+        {
+            var dial = RadioTuning.Initial;
+            for (int i = 0; i < 3; i++)
+            {
+                dial.Turn(i, 1000);
+                Assert.AreEqual(1f, dial.Fraction(i));
+                dial.Turn(i, -1000);
+                Assert.AreEqual(0f, dial.Fraction(i));
+            }
+        }
+
+        [Test]
+        public void RestoringSignalEndsLoopWithoutOverridingPower()
+        {
+            var state = new RadioState { Phase = RadioPhase.Tuning };
+            Assert.IsTrue(state.Repeating);
+            var slot = new SaveSlot();
+            state.Save(slot);
+            Assert.IsFalse(slot.RadioStationInvestigated);
+            state.Phase = RadioPhase.Tower;
+            state.Save(slot);
+            Assert.IsTrue(state.NeedsTuning);
+            Assert.IsFalse(slot.RadioStationInvestigated);
+            state.Tuned = true;
+            state.Phase = RadioPhase.Visited;
+            state.Save(slot);
+            Assert.IsTrue(slot.RadioStationInvestigated);
+            Assert.IsFalse(state.Repeating);
+            Assert.IsTrue(state.Audible);
+            state.Disabled = true;
+            Assert.IsFalse(state.Audible);
+        }
+
+        [Test]
+        public void TowerAndBoothHaveSeparateWorldInstruments()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            var booth = studio.Switch.GetComponent<RadioTransmitter>();
+            var relay = studio.TowerSwitch.GetComponent<RadioTransmitter>();
+            Assert.IsFalse(booth.IsRelay);
+            Assert.IsTrue(relay.IsRelay);
+            foreach (var unit in new[] { booth, relay })
+            {
+                Assert.AreEqual(RenderMode.WorldSpace, unit.Panel.GetComponent<Canvas>().renderMode);
+                Assert.AreEqual(3, unit.Panel.Knobs.Length);
+                Assert.IsTrue(unit.Panel.Knobs.All(k => k.GetComponent<MeshRenderer>()));
+                Assert.NotNull(unit.Panel.Trace.GetComponent<CanvasRenderer>());
+            }
+            var ends = studio.GetComponentsInChildren<ServiceLadder>();
+            var foot = ends.Single(a => !a.Descending);
+            var exit = ends.Single(a => a.Descending);
+            Assert.AreEqual(foot.LandingGuard, exit.LandingGuard);
+            Assert.AreEqual(ServiceLadder.Height, exit.transform.position.y - foot.transform.position.y, .01f);
+        }
+
+        [Test]
         public void AttackAloneCannotCompleteVisit()
         {
             var slot = new SaveSlot();
@@ -128,7 +233,11 @@ namespace GoodCopBadCop.Tests.Editor
             Assert.IsNotNull(studio.Switch.GetComponent<RadioTransmitter>());
             Assert.IsNotNull(studio.LiveSign);
             Assert.IsTrue(studio.InsideBooth(studio.Seat.position));
-            Assert.IsTrue(studio.InsideBooth(studio.Switch.position));
+            Assert.IsFalse(studio.InsideBooth(studio.Switch.position));
+            Assert.IsFalse(studio.InsideBooth(studio.Bay.transform.position));
+            Assert.Greater(Vector3.Distance(studio.Bay.transform.position, studio.Switch.position), 5);
+            Assert.NotNull(studio.Watcher);
+            Assert.IsFalse(studio.Watcher.gameObject.activeSelf);
             var lintel = studio.transform.Cast<Transform>().Single(t => t.name == "Lintel" && t.localPosition.x > 3f && t.localPosition.z < 2f);
             var doorway = lintel.localPosition;
             doorway.y = 0;
