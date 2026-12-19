@@ -1,0 +1,49 @@
+using NUnit.Framework;
+
+namespace GoodCopBadCop.Tests.Editor
+{
+    public class PlayerFallTests
+    {
+        [TestCase(2f, 0)]
+        [TestCase(4f, 0)]
+        [TestCase(6f, 12)]
+        [TestCase(12f, 48)]
+        [TestCase(21f, 102)]
+        public void DamageOnlyOnFirstContact(float height, int damage)
+        {
+            var fall = new PlayerFall();
+            Assert.AreEqual(0, fall.RecordMove(height, 1, false));
+            Assert.AreEqual(damage, fall.RecordMove(1, 0, true));
+            Assert.AreEqual(0, fall.RecordMove(0, 0, true));
+        }
+
+        [Test]
+        public void FallPoseStartsBeforeTheDamageThresholdAndEndsAtContact()
+        {
+            var fall = new PlayerFall();
+            fall.RecordMove(10, 9, false);
+            Assert.IsFalse(fall.LongFall);
+            fall.RecordMove(9, 8, false);
+            Assert.IsTrue(fall.LongFall);
+            Assert.AreEqual(0, fall.RecordMove(8, 7, true));
+            Assert.IsFalse(fall.LongFall);
+        }
+
+        [Test]
+        public void RisingStartsAnotherArc()
+        {
+            var fall = new PlayerFall();
+            fall.RecordMove(10, 2, false);
+            fall.RecordMove(2, 4, false);
+            Assert.AreEqual(0, fall.RecordMove(4, 0, true));
+        }
+
+        [Test]
+        public void TeleportDiscardsPreviousDrop()
+        {
+            var fall = new PlayerFall();
+            fall.RecordMove(30, 10, false);
+            Assert.AreEqual(0, fall.RecordMove(1, 0, true));
+        }
+    }
+}

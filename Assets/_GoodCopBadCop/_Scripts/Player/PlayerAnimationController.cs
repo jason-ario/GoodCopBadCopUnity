@@ -966,8 +966,29 @@ public class PlayerAnimationController : NetworkBehaviour
         }
     }
 
+    private static readonly int FallState = Animator.StringToHash("Base Layer.Fall");
+    private bool _wasInLongFall;
+
+    private static void EnterFall(Animator animator)
+    {
+        if (!animator || !animator.isActiveAndEnabled ||
+            animator.GetCurrentAnimatorStateInfo(0).fullPathHash == FallState ||
+            animator.GetNextAnimatorStateInfo(0).fullPathHash == FallState) return;
+        animator.CrossFadeInFixedTime(FallState, .09f, 0);
+    }
+
     private void UpdateAnimations()
     {
+        // The animator normally enters Fall from Jump or Running. A stationary
+        // drop (including a floor disappearing) has neither transition.
+        bool falling = _playerMovementController && _playerMovementController.IsInLongFall;
+        if (falling && !_wasInLongFall)
+        {
+            EnterFall(bodyAnimator);
+            if (IsLocalPlayer) EnterFall(armsAnimator);
+        }
+        _wasInLongFall = falling;
+
         if(IsLocalPlayer == false)
         {
             headLookAtTransform.position = headLookAtPos.Value;

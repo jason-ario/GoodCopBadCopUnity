@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DG.Tweening;
 using GoodCopBadCop.Input;
+using GoodCopBadCop.Effects;
 using GoodCopBadCop.Settings;
 using Unity.Netcode;
 using UnityEngine;
@@ -78,6 +79,9 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
     private float _smoothedMouseX;
     private float _smoothedMouseY;
     private float _verticalVelocity;
+    private PlayerFall _fall;
+    private readonly NetworkVariable<bool> _longFall = new(writePerm: NetworkVariableWritePermission.Owner);
+    public bool IsInLongFall => IsLocalPlayer ? _fall.LongFall : _longFall.Value;
     private float _baseMouseSensitivity;
     private float _settingsMouseSensitivity = 50f;
     private bool _invertYAxis;
@@ -431,6 +435,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
 
     public override void OnNetworkDespawn()
     {
+        _fall = default;
         if (_ladder != null) LeaveLadder();
         base.OnNetworkDespawn();
         s_spawnedPlayers.Remove(this);
@@ -596,6 +601,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         if (!isUnderwater || _isUnderwater) return;
 
         _isUnderwater = true;
+        _fall = default;
         if (_verticalVelocity < -2f)
             _verticalVelocity *= 0.15f;
     }
@@ -634,8 +640,11 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         // A dead player is a ragdoll: RagdollController.ActivateRagdoll disables the root
         // CharacterController, so every Move() (including the gravity-only pass below) would log
         // "CharacterController.Move called on inactive controller". Nothing here should drive it.
-        if (_playerHealth != null && _playerHealth.IsDead) return;
-        if (_characterController == null || !_characterController.enabled) return;
+        if ((_playerHealth != null && _playerHealth.IsDead) || !_characterController || !_characterController.enabled)
+        {
+            _fall = default;
+            return;
+        }
 
         UpdatePlayerCollisionIgnores();
         UpdateMutantCollisionIgnores();
@@ -704,13 +713,32 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         IsGrounded = isGrounded && !jumpAnimActive && !_isUnderwater;
 
         Vector3 moveVector = Vector3.up * _verticalVelocity;
-        CollisionFlags collisionFlags = _characterController.Move(moveVector * Time.deltaTime);
+        CollisionFlags collisionFlags = MoveCapsule(moveVector * Time.deltaTime);
 
         if (_verticalVelocity > 0f && (collisionFlags & CollisionFlags.Above) != 0)
             _verticalVelocity = 0f;
     }
 
-    void Move() 
+    // Both normal movement and gravity-only movement run on the owning player.
+    // Use actual floor contact here, not the early grounding probe used by audio.
+    private CollisionFlags MoveCapsule(Vector3 displacement)
+    {
+        float before = transform.position.y;
+        var flags = _characterController.Move(displacement);
+        if (_isUnderwater)
+        {
+            _fall = default;
+            return flags;
+        }
+
+        bool landed = (flags & CollisionFlags.Below) != 0;
+        int damage = _fall.RecordMove(before, transform.position.y, landed);
+        if (damage > 0 && _playerHealth)
+            _playerHealth.TakeDamage(damage, EffectKeys.HazardDamage);
+        return flags;
+    }
+
+    private void Move(bool jumpingFromLadder = false)
     {
         // Keyboard/D-pad input (legacy Input Manager)
         float keyboardXRaw = Input.GetAxisRaw("Horizontal");
@@ -778,7 +806,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
             {
                 _verticalVelocity = -2f; // Small constant to keep grounded
 
-                if (!_isUnderwater && IsJumpDown && !_isCrouching)
+                if (!jumpingFromLadder && !_isUnderwater && IsJumpDown && !_isCrouching)
                 {
                     _verticalVelocity = jumpForce;
                     _playerAnimationController.TriggerJumpAnim();
@@ -844,7 +872,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
             + ComputePlayerSeparationVelocity() + ComputeMutantSeparationVelocity();
 
         // Apply movement
-        CollisionFlags collisionFlags = _characterController.Move(moveVector * Time.deltaTime);
+        CollisionFlags collisionFlags = MoveCapsule(moveVector * Time.deltaTime);
 
         // Decay the horizontal knockback shove back toward zero over time.
         _externalVelocity = Vector3.MoveTowards(_externalVelocity, Vector3.zero, knockbackRecoveryRate * Time.deltaTime);
@@ -984,12 +1012,8 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         );
     }
 
-    void Rotate()
+    private Vector2 ReadLookDelta()
     {
-        // While the dialogue camera is blending back to the pre-dialogue pose, the blend owns
-        // body yaw + camera pos/rot; mouse look resumes once it completes.
-        if (_isDialogueCamBlendingOut) return;
-
         float appliedMouseSensitivity = _baseMouseSensitivity * (_settingsMouseSensitivity / 50f);
         float verticalDirection = _invertYAxis ? -1f : 1f;
 
@@ -1008,16 +1032,24 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         float controllerX =  rightStick.x * appliedControllerSensitivity * Time.deltaTime;
         float controllerY =  rightStick.y * appliedControllerSensitivity * Time.deltaTime * controllerVerticalDirection;
 
-        float totalX = _smoothedMouseX + controllerX;
-        float totalY = _smoothedMouseY + controllerY;
+        return new Vector2(_smoothedMouseX + controllerX, _smoothedMouseY + controllerY);
+    }
+
+    void Rotate()
+    {
+        // While the dialogue camera is blending back to the pre-dialogue pose, the blend owns
+        // body yaw + camera pos/rot; mouse look resumes once it completes.
+        if (_isDialogueCamBlendingOut) return;
+
+        var look = ReadLookDelta();
 
         // Rotate player (Y axis) based on horizontal look input
-        transform.Rotate(Vector3.up * totalX);
+        transform.Rotate(Vector3.up * look.x);
         
         // Rotate camera (X axis) based on vertical look input
         if (cameraTransform != null)
         {
-            _cameraPitch -= totalY;
+            _cameraPitch -= look.y;
             _cameraPitch = Mathf.Clamp(_cameraPitch, -maxLookAngle, maxLookAngle);
             
             // Combine base aim pitch with procedural recoil rotation
@@ -1625,6 +1657,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
 
         if (IsOwner)
         {
+            _longFall.Value = _fall.LongFall;
             // Publish this client's camera LOCAL position and rotation so spectating
             // clients reconstruct world position as: root.interpolated + local offset.
             // This keeps camera and body in sync because both share the same

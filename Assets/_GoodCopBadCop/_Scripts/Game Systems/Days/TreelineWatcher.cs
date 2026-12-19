@@ -78,7 +78,7 @@ namespace GoodCopBadCop.Broadcast
             float phase = _age * .84f + drop * 4;
             Vector3 Center(float t)
             {
-                float curve = t * 8 + phase;
+                float curve = t * 11 + phase - 3;
                 return new Vector3(_perch.x + t * (Mathf.Sin(curve) * 2.5f + 6 * drop),
                     Mathf.Lerp(-9, height, t),
                     _perch.z + t * (Mathf.Cos(curve * .68f) * 1.4f + 3 * drop));

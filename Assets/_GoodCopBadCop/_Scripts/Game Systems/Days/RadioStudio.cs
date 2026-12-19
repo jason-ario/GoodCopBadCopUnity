@@ -1,4 +1,6 @@
 using UnityEngine;
+using VolumetricFogAndMist2;
+using UnityEngine.Rendering;
 
 namespace GoodCopBadCop.Broadcast
 {
@@ -150,6 +152,80 @@ namespace GoodCopBadCop.Broadcast
             _objective = null;
         }
 
+        // Above the canopy the distant fog normally starts closer than the first
+        // trees. Blend a local copy of the active weather as the officer climbs.
+        private VolumetricFog _volume;
+        private VolumetricFogProfile _weather, _aboveTrees;
+        private Camera _view;
+        private float _clearance, _oldDensity;
+        private bool _rendering;
+
+        private void LateUpdate()
+        {
+            var player = PlayerInstance.Instance;
+            var view = player ? player.PlayerInteractionController?.cam : null;
+            float distance = view ? Vector3.Distance(view.transform.position, TowerSwitch.position) : 100;
+            float amount = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(15, 4, distance));
+            if (amount <= 0)
+            {
+                if (_view || _aboveTrees) ReleaseView();
+                return;
+            }
+            if (!_view)
+            {
+                _view = view;
+                _volume = FindAnyObjectByType<VolumetricFog>();
+                RenderPipelineManager.beginCameraRendering += BeginView;
+                RenderPipelineManager.endCameraRendering += EndView;
+            }
+            if (_volume && _volume.profile && _volume.profile != _aboveTrees)
+            {
+                if (_aboveTrees) Destroy(_aboveTrees);
+                _weather = _volume.profile;
+                _aboveTrees = Instantiate(_weather);
+                _volume.profile = _aboveTrees;
+                _clearance = -1;
+            }
+            if (Mathf.Approximately(_clearance, amount)) return;
+            _clearance = amount;
+            if (!_aboveTrees || !_weather) return;
+            float start = _weather.distantFogStartDistance;
+            _aboveTrees.distantFogStartDistance = Mathf.Lerp(start, Mathf.Max(start, 48), amount);
+            _volume.UpdateMaterialPropertiesNow();
+        }
+
+        private void BeginView(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != _view || _rendering) return;
+            _rendering = true;
+            _oldDensity = RenderSettings.fogDensity;
+            RenderSettings.fogDensity = Mathf.Lerp(_oldDensity, Mathf.Min(.018f, _oldDensity), _clearance);
+        }
+
+        private void EndView(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != _view || !_rendering) return;
+            RenderSettings.fogDensity = _oldDensity;
+            _rendering = false;
+        }
+
+        private void ReleaseView()
+        {
+            EndView(default, _view);
+            RenderPipelineManager.beginCameraRendering -= BeginView;
+            RenderPipelineManager.endCameraRendering -= EndView;
+            if (_volume && _aboveTrees && _volume.profile == _aboveTrees)
+            {
+                _volume.profile = _weather;
+                _volume.UpdateMaterialPropertiesNow();
+            }
+            if (_aboveTrees) Destroy(_aboveTrees);
+            _aboveTrees = _weather = null;
+            _view = null;
+            _clearance = 0;
+        }
+
+        private void OnDisable() => ReleaseView();
         private void OnDestroy() => ClearObjective();
     }
 }

@@ -17,6 +17,12 @@ public sealed class ServiceLadder : Interactable
     public const float Height = 90 * Spacing;
     public const float Clearance = .76f;
 
+    // The landing guard also blocks falls. Only offer descent when looking
+    // down into the opening, leaving the view across the forest unobstructed.
+    public override bool IsInteractable => base.IsInteractable && (!Descending ||
+        (PlayerInstance.Instance && PlayerInstance.Instance.CameraTransform &&
+         PlayerInstance.Instance.CameraTransform.forward.y < -.36f));
+
     public override string GetInteractVerb(PlayerInteractionController player)
     {
         if (player.pickupController.IsHoldingObject) return Loc.N("Free both hands to climb");
