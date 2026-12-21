@@ -623,7 +623,9 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
             float baseClamped = Mathf.Clamp01(baseWeight);
             float overrideClamped = Mathf.Clamp01(overrideWeight);
-            float controllerWeight = Mathf.Clamp01(1f - Mathf.Max(baseClamped, overrideClamped));
+            // Both clips contribute during a crossfade. Giving the controller any
+            // of that weight again lifts the rig off the floor halfway through.
+            float controllerWeight = Mathf.Clamp01(1f - baseClamped - overrideClamped);
 
             if (originalController != null)
             {

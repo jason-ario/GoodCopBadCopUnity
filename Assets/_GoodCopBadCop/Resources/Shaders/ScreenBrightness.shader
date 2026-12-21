@@ -1,6 +1,4 @@
-// Final-image brightness (user preference). Runs after all post-processing, so it never feeds
-// bloom/tonemapping. Uses a gamma curve: lifts/lowers midtones while keeping pure black and
-// pure white anchored, so it never crushes to black or blows out highlights.
+// Adjust the final image without feeding back into bloom or tonemapping.
 Shader "GoodCopBadCop/ScreenBrightness"
 {
     SubShader
@@ -20,12 +18,16 @@ Shader "GoodCopBadCop/ScreenBrightness"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
-            float _BrightnessGamma;
+            float _BrightnessGain;
 
             half4 Frag(Varyings input) : SV_Target
             {
                 half4 color = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, input.texcoord);
-                color.rgb = pow(max(color.rgb, 0.0h), _BrightnessGamma);
+                // Scale RGB together to preserve hue. Fade the adjustment to zero as
+                // the brightest channel approaches white, leaving HDR peaks intact.
+                float peak = max(color.r, max(color.g, color.b));
+                float headroom = 1.0 - saturate(peak);
+                color.rgb *= lerp(1.0, _BrightnessGain, headroom * headroom);
                 return color;
             }
             ENDHLSL

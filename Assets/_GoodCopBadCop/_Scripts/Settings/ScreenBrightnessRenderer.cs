@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 namespace GoodCopBadCop.Settings
 {
     /// <summary>
-    /// Applies the Brightness preference as a final-image gamma adjustment. The pass is injected at
+    /// Applies the Brightness preference as a final-image gain adjustment. The pass is injected at
     /// runtime through <see cref="RenderPipelineManager.beginCameraRendering"/> after all
     /// post-processing (same pattern as GlitchEffectView), so it never changes exposure, bloom or
     /// tonemapping and needs no renderer asset setup. Only the last camera of a stack is adjusted,
@@ -20,7 +20,7 @@ namespace GoodCopBadCop.Settings
         private const string ShaderResourcePath = "Shaders/ScreenBrightness";
         private const float NeutralThreshold = 0.001f;
 
-        private static readonly int BrightnessGammaId = Shader.PropertyToID("_BrightnessGamma");
+        private static readonly int BrightnessGainId = Shader.PropertyToID("_BrightnessGain");
 
         private sealed class BrightnessPass : ScriptableRenderPass
         {
@@ -61,7 +61,7 @@ namespace GoodCopBadCop.Settings
 
         private readonly Material material;
         private readonly BrightnessPass pass;
-        private float gamma = 1f;
+        private float gain = 1f;
 
         public ScreenBrightnessRenderer()
         {
@@ -77,12 +77,12 @@ namespace GoodCopBadCop.Settings
             RenderPipelineManager.beginCameraRendering += HandleBeginCameraRendering;
         }
 
-        /// <summary>Gamma exponent applied to the final image: &lt;1 brightens, &gt;1 darkens, 1 is neutral.</summary>
-        public void SetGamma(float value)
+        /// <summary>Linear gain in shadows, tapering to unity in highlights.</summary>
+        public void SetGain(float value)
         {
-            gamma = Mathf.Max(0.01f, value);
+            gain = Mathf.Max(0.01f, value);
             if (material != null)
-                material.SetFloat(BrightnessGammaId, gamma);
+                material.SetFloat(BrightnessGainId, gain);
         }
 
         public void Dispose()
@@ -94,7 +94,7 @@ namespace GoodCopBadCop.Settings
 
         private void HandleBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (pass == null || Mathf.Abs(gamma - 1f) < NeutralThreshold || camera.cameraType != CameraType.Game)
+            if (pass == null || Mathf.Abs(gain - 1f) < NeutralThreshold || camera.cameraType != CameraType.Game)
                 return;
 
             if (!camera.TryGetComponent(out UniversalAdditionalCameraData cameraData) ||

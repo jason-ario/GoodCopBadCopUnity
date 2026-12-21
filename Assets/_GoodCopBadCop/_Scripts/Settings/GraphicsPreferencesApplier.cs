@@ -17,7 +17,7 @@ namespace GoodCopBadCop.Settings
     /// overriding it at runtime made objects cull much closer than in the editor.
     /// Shadow distance/cascades and render scale are set on the active URP asset (URP ignores the QualitySettings
     /// equivalents) and restored on dispose so Editor play sessions don't dirty the asset.
-    /// Brightness is a final-image gamma adjustment applied after all post-processing by
+    /// Brightness is a final-image gain adjustment applied after all post-processing by
     /// <see cref="ScreenBrightnessRenderer"/> (it never touches exposure/bloom/tonemapping).
     /// Film Grain drives an override on the always-on global Volume identified by
     /// <see cref="GraphicsPreferencesVolumeAnchor"/>.
@@ -26,8 +26,8 @@ namespace GoodCopBadCop.Settings
     {
         private const float DefaultFilmGrainIntensity = 0.2f;
 
-        // Slider 0..100, 50 = neutral. Gamma = 2^(-range * (t*2-1)): ~0.57 (brighter) .. ~1.74 (darker).
-        private const float BrightnessGammaRange = 0.8f;
+        // Slider 0..100, 50 = neutral. Limit shadow gain to +/-0.8 stops (~0.57x to ~1.74x).
+        private const float BrightnessRangeStops = 0.8f;
 
         private readonly ISettingsModel model;
         private readonly GraphicsPreferencesVolumeAnchor volumeAnchor;
@@ -96,7 +96,7 @@ namespace GoodCopBadCop.Settings
             }
 
             float signed = Mathf.Clamp01(value / 100f) * 2f - 1f;
-            brightnessRenderer.SetGamma(Mathf.Pow(2f, -BrightnessGammaRange * signed));
+            brightnessRenderer.SetGain(Mathf.Pow(2f, BrightnessRangeStops * signed));
         }
 
         private void ApplyFilmGrain(bool isEnabled)

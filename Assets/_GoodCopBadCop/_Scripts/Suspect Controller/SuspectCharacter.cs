@@ -1761,6 +1761,16 @@ public class SuspectCharacter : Interactable
                   $"removeIdle: {data.removeIdleMicroMovements}).");
     }
 
+    // A service is not an inspection. Don't consume a resident's visit, roll
+    // responses or activate drunk behaviour just because they're in the pews.
+    public void InitializeForChurchService()
+    {
+        if (!IsServer) return;
+        SetInteractionLockedServer(true);
+        anomalyController.InitializeClean();
+        SyncAnomalySnapshot();
+    }
+
     /// <summary>
     /// Initializes the suspect with no anomalies. Used for tutorial suspects that must
     /// be clean regardless of the anomaly distribution settings.
