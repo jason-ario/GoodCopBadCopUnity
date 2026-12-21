@@ -12,7 +12,7 @@ using UnityEngine.Events;
 using UnityEngine.Playables;
 using UnityEngine.Serialization;
 
-public class SuspectController : NetworkBehaviour
+public partial class SuspectController : NetworkBehaviour
 {
     public static SuspectController Instance;
 
@@ -217,6 +217,16 @@ public class SuspectController : NetworkBehaviour
     [SerializeField] private Transform documentSpawnStartPos;
     [SerializeField] private Transform documentSpawnEndPos;
 
+    [SerializeField] private Envelope bribeEnvelope;
+    private SuspectCharacter _lastBribeRoll;
+    private bool _forceNextBribe;
+
+    // Keep the override on this host session. Missing paperwork leaves it armed.
+    public void ForceNextBribe()
+    {
+        if (IsServer) _forceNextBribe = true;
+    }
+
     [Header("Quarantine")]
     [SerializeField] private PlayableDirector quarantineTimeline;
     [SerializeField] private Transform suspectQuarantineFollowPos;
@@ -333,7 +343,8 @@ public class SuspectController : NetworkBehaviour
             }
         }
 
-        return _paperworkAwaitingPickup.Count == 0
+        return !(InspectionBench.Instance != null && InspectionBench.Instance.Pending)
+               && _paperworkAwaitingPickup.Count == 0
                && Time.time - _paperworkHandedOverTime >= verdictDelayAfterPaperwork;
     }
 
@@ -649,6 +660,7 @@ public class SuspectController : NetworkBehaviour
             isFullMutant = true;
         }
 
+        _roofCandidate = !isFullMutant && !ForceNextSuspectSkipEntryDialogue ? suspectCharacter : null;
         _currentSuspectIsFullMutant = isFullMutant;
         _fullMutantEncounterPending = isFullMutant;
         _currentSuspectIsReturningFullMutant = isFullMutant && dailySuspectManager.IsReturningFullMutantSlot(lineupIndex);
@@ -944,6 +956,45 @@ public class SuspectController : NetworkBehaviour
         // entrance gate (a separate GateController from gatePos/despawnPos below, which are
         // the exit-leg waypoints used in PassSequence) auto-opens for an approaching suspect on
         // its own via its proximity check, so no explicit Open/CloseGate call is needed here.
+        var bench = InspectionBench.Instance;
+        if (bench != null && _activeStandPos == standPos && !_currentSuspectIsFullMutant &&
+            !ForceNextSuspectNoPaperwork && suspectCharacter.Data.GivesPaperwork &&
+            CampaignManager.Instance != null && InspectionBench.InForce(CampaignManager.Instance.CurrentDay))
+        {
+            var resident = suspectCharacter;
+            resident.WalkTo(bench.approach.position, () =>
+            {
+                if (!resident || resident != suspectCharacter) return;
+                resident.WalkTo(bench.dropPoint.position, () => StartCoroutine(LeaveBelongings(resident, bench)));
+            });
+            return;
+        }
+        WalkToWindow();
+    }
+
+    private IEnumerator LeaveBelongings(SuspectCharacter resident, InspectionBench bench)
+    {
+        if (!resident || resident != suspectCharacter) yield break;
+        resident.SetLocomotionState(false);
+        yield return resident.transform.DORotateQuaternion(bench.dropPoint.rotation, .35f).WaitForCompletion();
+        if (!resident || resident != suspectCharacter) yield break;
+        TriggerCurrentSuspectAnimationClientRpc("Give");
+        // The Give clip reaches across the tabletop about a second in.
+        yield return new WaitForSeconds(1.05f);
+        if (!resident || resident != suspectCharacter) yield break;
+        bench.DropOff();
+        yield return new WaitForSeconds(.75f);
+        if (!resident || resident != suspectCharacter) yield break;
+        Vector3 towardWindow = _activeStandPos.position - resident.transform.position;
+        towardWindow.y = 0;
+        yield return resident.transform.DORotateQuaternion(Quaternion.LookRotation(towardWindow), .45f).WaitForCompletion();
+        if (!resident || resident != suspectCharacter) yield break;
+        resident.SetLocomotionState(true);
+        WalkToWindow();
+    }
+
+    private void WalkToWindow()
+    {
         suspectCharacter.WalkTo(_activeStandPos.position + suspectCharacter.standPosOffset, ArrivedAtPosition);
     }
 
@@ -998,6 +1049,7 @@ public class SuspectController : NetworkBehaviour
         // Now standing at the window — shootable/woundable from here on. Talk/interaction opens
         // once they've finished turning to face the window (OnRotationComplete).
         suspectCharacter.SetIsAtBooth(true);
+        InspectionBench.Instance?.ArrivedAtWindow();
 
         // Leg animators (procedural IK) stay disabled here — they are only ever re-enabled for
         // a full-mutant's window climb-through (see MutantSuspectBehaviour), never for a normal
@@ -1349,13 +1401,40 @@ public class SuspectController : NetworkBehaviour
         applicationLetter.SetPaperworkState(paperworkState, suspectCharacter.Data, paperworkSpec);
         applicationLetter.SetPaperworkSuspectServer(suspectCharacter);
         spawnedDocuments.Add(newApplicationForm.GetComponent<PickableObject>());
+        // Optional cash is never part of the folder or the verdict gate.
+        // A broken bribe rules out both random and forced offers, even after the return greeting.
+        if (suspectCharacter.Data.CanOfferBribe && _lastBribeRoll != suspectCharacter &&
+            SuspectRunRecords.Instance?.GetRecord(suspectCharacter.Data)?.RemembersBrokenBribe != true)
+        {
+            _lastBribeRoll = suspectCharacter;
+            if (bribeEnvelope != null && (_forceNextBribe || UnityEngine.Random.Range(0, 10) == 0))
+            {
+                _forceNextBribe = false;
+                OfferBribe();
+            }
+        }
         OnApplicationFormSpawned?.Invoke(applicationLetter);
 
+        TryScheduleRoofWatcher();
         BeginVerdictGateServer(newIDCard.GetComponent<PickableObject>(), newApplicationForm.GetComponent<PickableObject>());
 
         NotifyPaperworkSpawnedClientRpc(
             new NetworkObjectReference(newIDCard),
             new NetworkObjectReference(newApplicationForm));
+    }
+
+    private void OfferBribe()
+    {
+        // Slide onto the player-facing edge of the window ledge, clear of the paperwork.
+        Vector3 center = (documentSpawnStartPos.position + documentSpawnEndPos.position) * .5f;
+        center.y = documentSpawnEndPos.position.y;
+        Vector3 across = Vector3.ProjectOnPlane(documentSpawnEndPos.position - center, Vector3.up).normalized;
+        Vector3 towardPlayer = Vector3.Cross(Vector3.up, across);
+        Quaternion flat = Quaternion.LookRotation(Vector3.up, -towardPlayer);
+        Envelope offer = Instantiate(bribeEnvelope, center, flat);
+        offer.NetworkObject.Spawn();
+        offer.GetComponent<Rigidbody>().isKinematic = true;
+        offer.OfferAtWindow(suspectCharacter, center + towardPlayer * .18f);
     }
 
     private SuspectPaperworkState BuildPaperworkState()
@@ -1892,6 +1971,9 @@ public class SuspectController : NetworkBehaviour
             yield break;
 
         bool isClient = !IsServer;
+        // Snapshot this visit at verdict time. Taking an old envelope during the escort
+        // must not change the reaction or mark a later visit as a betrayal.
+        bool paidBribe = IsServer && suspectCharacter.BribeCollectedThisVisit;
 
         if (!IsScriptedDay1TutorialSuspect)
             ShiftManager.Instance.QuarantinedSuspect(suspectCharacter);
@@ -1904,10 +1986,7 @@ public class SuspectController : NetworkBehaviour
             SuspectRecord quarantineRecord = SuspectRunRecords.Instance?.GetRecord(suspectCharacter.Data);
             if (quarantineRecord != null)
             {
-                quarantineRecord.pendingVaccineReset = true;
-                quarantineRecord.hasEnteredCity = false;
-                quarantineRecord.populationKillPending = false;
-                quarantineRecord.quarantinedOnDay = CampaignManager.Instance?.CurrentDay ?? -1;
+                quarantineRecord.RecordQuarantine(CampaignManager.Instance?.CurrentDay ?? -1, paidBribe);
                 SuspectRunRecords.Instance.SaveRecords();
                 OnSuspectQuarantined?.Invoke();
 
@@ -1950,7 +2029,8 @@ public class SuspectController : NetworkBehaviour
             }
         }
 
-        if (IsServer) DialogueManager.Instance.SayDialogue(suspectCharacter, Loc.N("Wait... No... I'm healthy.. No!"));
+        if (IsServer && !paidBribe)
+            DialogueManager.Instance.SayDialogue(suspectCharacter, Loc.N("Wait... No... I'm healthy.. No!"));
 
         yield return new WaitForSeconds(2f);
 
@@ -1961,6 +2041,8 @@ public class SuspectController : NetworkBehaviour
 
         suspectCharacter.animator.SetBool("BeingRestrained", true);
 
+        // The guards start walking at 2.73s on the timeline, just after the restraint pose.
+        const float protestDelay = .73f;
         float quarantiningTime = 4.5f;
         float timeElapsed = 0f;
 
@@ -1973,6 +2055,9 @@ public class SuspectController : NetworkBehaviour
 
             suspectCharacter.transform.position = suspectQuarantineFollowPos.position;
             suspectCharacter.transform.rotation = suspectQuarantineFollowPos.rotation;
+            if (paidBribe && timeElapsed < protestDelay && timeElapsed + Time.deltaTime >= protestDelay)
+                DialogueManager.Instance.SayDialogue(suspectCharacter, Loc.N("Hey, I paid you!"));
+
             timeElapsed += Time.deltaTime;
         }
 
@@ -2181,6 +2266,7 @@ public class SuspectController : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        ClearRoofWatcher();
         base.OnNetworkDespawn();
         SuspectCharacter.OnSuspectKilledByPlayer -= HandleSuspectKilledByPlayer;
         SuspectCharacter.OnSuspectFledFromWounds -= HandleSuspectFledFromWounds;

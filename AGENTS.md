@@ -23,7 +23,8 @@ For AI-assisted project coding tasks:
 - For each task, identify: goal, relevant context, constraints, and done-when criteria.
 - Before editing, run `git status --short` and preserve unrelated user changes.
 - Keep changes scoped to the requested behavior and the smallest relevant subsystem.
-- Prefer existing Unity/project patterns over new abstractions.
+- Before implementing a mechanic, find a comparable working feature and inspect its scripts, prefabs, and scene wiring. Reuse or extend the existing system whenever it covers the requested behavior. Do not build a parallel controller, interaction mode, input path, or UI for it. If a new system is necessary, explain the specific gap first.
+- Keep physical tasks in first person. Use the existing pickup, carry, placement, throw, and deposit systems for world objects. Reserve `DiegeticViewController` for interactions that actually need a dedicated close-up, such as the fridge and tool locker.
 
 ## Player interactions and station text
 

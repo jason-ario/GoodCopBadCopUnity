@@ -18,6 +18,10 @@ public class SuspectCharacter : Interactable
     private SuspectData suspectData;
 
     public SuspectData Data => suspectData;
+
+    // Only the server resolves verdicts. A new visit starts with a fresh character.
+    internal bool BribeCollectedThisVisit { get; set; }
+
     public string ExpirationDate => suspectData.EntryPermitExpiryDate;
 
     [Header("Suspect State")] public int InfectionScore;
@@ -3144,6 +3148,14 @@ public class SuspectCharacter : Interactable
             string[] uncannyLines = suspectData.uncannyEntryDialogues;
             if (uncannyLines != null && uncannyLines.Length > 0)
                 return uncannyLines[UnityEngine.Random.Range(0, uncannyLines.Length)];
+        }
+
+        // The host chooses the line once and DialogueManager broadcasts it to nearby players.
+        if (IsServer && !_isReplacement && record != null && !record.IsFullyMutated &&
+            record.TryRecallBrokenBribe())
+        {
+            SuspectRunRecords.Instance.SaveRecords();
+            return Loc.N("Last time you took my money and sent me to quarantine anyway.");
         }
 
         // Normal entry dialogue

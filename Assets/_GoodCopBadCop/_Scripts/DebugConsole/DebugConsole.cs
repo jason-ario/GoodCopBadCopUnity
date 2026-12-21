@@ -1556,6 +1556,19 @@ public class DebugConsole : MonoBehaviour
         Debug.Log("[DebugConsole] Soldier mocking event will intercept the next Day 1 suspect spawn slot.");
     }
 
+    public void ForceNextSuspectBribe()
+    {
+        var booth = SuspectController.Instance;
+        if (booth == null || !booth.IsServer)
+        {
+            Debug.LogWarning("[DebugConsole] Run Force Next Suspect Bribe on the host.");
+            return;
+        }
+
+        booth.ForceNextBribe();
+        Debug.Log("[DebugConsole] The next eligible suspect to hand over documents will offer a bribe.");
+    }
+
     /// <summary>
     /// Arms the existing one-shot full-mutant override for the next regular or doppelganger
     /// suspect spawned by the host. The lineup, infection records, and day progression are left

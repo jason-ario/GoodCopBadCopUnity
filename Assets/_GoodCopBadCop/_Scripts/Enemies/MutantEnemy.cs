@@ -157,6 +157,9 @@ public class MutantEnemy : NetworkBehaviour
     [Tooltip("Collider used to compute random surface spawn points for gore pieces. Defaults to a CapsuleCollider or, failing that, any Collider found on this GameObject.")]
     [SerializeField] private Collider goreCollider;
 
+    [Tooltip("Drop physical or cosmetic chunks in addition to the death blood splatters.")]
+    [SerializeField] private bool dropGoreChunksOnDeath = false;
+
     [Tooltip("Random gore chunk/giblet prefabs that burst out of this mutant on a permanent death. Leave empty to disable gore entirely.")]
     [SerializeField] private GameObject[] goreDropPrefabs;
 
@@ -4044,6 +4047,13 @@ public class MutantEnemy : NetworkBehaviour
         if (count <= 0)
             return;
 
+        if (!dropGoreChunksOnDeath)
+        {
+            for (int i = 0; i < count; i++)
+                SpawnGoreBloodDecal(GetRandomGoreSpawnPosition());
+            return;
+        }
+
         List<Vector3> cosmeticPositions = new List<Vector3>();
         List<int> cosmeticPrefabIndices = new List<int>();
         List<Vector3> cosmeticVelocities = new List<Vector3>();
@@ -4617,13 +4627,13 @@ public class MutantEnemy : NetworkBehaviour
         // Attempt to drop a MutantBit if the night phase is active.
         RunDeathStep("mutant bit drop", () => MutantThreat.Instance?.TryDropBitAt(transform.position));
 
-        // Pop a burst of gore pieces out of the mutant's body on a permanent kill.
+        // Leave blood splatters on a permanent kill. Chunk drops are opt-in.
         RunDeathStep("gore burst", SpawnDeathGoreBurst);
 
         if (deathBehaviour == DeathBehaviour.PlayAnimation)
         {
             // The corpse persists (never despawned — see DespawnAfterDelay comment below),
-            // so let it be collected as junk, matching what happens to the gore it dropped.
+            // so let it be collected as junk.
             RunDeathStep("corpse junk pickup", EnableCorpseJunkPickup);
             //StartCoroutine(DespawnAfterDelay(deathAnimationDuration));
         }

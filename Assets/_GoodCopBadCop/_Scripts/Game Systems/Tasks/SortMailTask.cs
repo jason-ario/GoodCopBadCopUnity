@@ -298,6 +298,7 @@ public class SortMailTask : NetworkBehaviour, ISystemicThreat, IDailyTask
             IsActive = _isActive.Value,
             SortedCount = _sortedCount.Value,
             TotalCount = _totalCount.Value,
+            Prohibited = _todaysProhibitedGoods.ToArray(),
             Packages = packages.ToArray()
         };
     }
@@ -312,6 +313,19 @@ public class SortMailTask : NetworkBehaviour, ISystemicThreat, IDailyTask
 
         DespawnExistingPackages();
         _resolvedPackages.Clear();
+        if (state.Prohibited != null && state.Prohibited.Length > 0)
+        {
+            _todaysProhibitedGoods.Clear();
+            _todaysAllowedGoods.Clear();
+            _prohibitedGoodsToday.Clear();
+            foreach (string category in state.Prohibited)
+            {
+                _todaysProhibitedGoods.Add(category);
+                _prohibitedGoodsToday.Add(category);
+            }
+            foreach (string category in _goodsTypePool)
+                if (!_todaysProhibitedGoods.Contains(category)) _todaysAllowedGoods.Add(category);
+        }
         _sortedCount.Value = Mathf.Max(0, state.SortedCount);
 
         if (state.Packages != null)

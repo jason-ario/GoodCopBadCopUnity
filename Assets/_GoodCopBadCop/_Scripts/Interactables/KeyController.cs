@@ -38,13 +38,15 @@ public class KeyController : PickableObject
     }
 
     /// <summary>
-    /// True while the key may only leave the hand by being used on its padlock: it can't be thrown,
-    /// placed or stowed (the hotbar stays locked while it's held).
+    /// A required key cannot be thrown or placed. The station key can travel in a
+    /// hotbar slot while the officer uses other equipment on the way to the tower.
     /// </summary>
     public bool MustBeUsed => _mustBeUsed.Value;
 
     public override bool CanBeThrownByPlayer => !MustBeUsed && base.CanBeThrownByPlayer;
-    public override bool CanBeStowedByPlayer => !MustBeUsed && base.CanBeStowedByPlayer;
+    public override bool CanBeStowedByPlayer => MustBeUsed
+        ? LockId == GoodCopBadCop.Broadcast.RadioStudio.GateLockId
+        : base.CanBeStowedByPlayer;
     public override bool CanBePlacedByPlayer => !MustBeUsed && base.CanBePlacedByPlayer;
 
     /// <summary>
@@ -75,6 +77,21 @@ public class KeyController : PickableObject
             if (SaveDataManager.Instance.IsLockUnlocked(lockId))
                 StartCoroutine(DespawnNextFrameCoroutine());
         }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        // The server consumes the key at the lock. Release the matching local
+        // hand and slot before PickableObject tears down the network item.
+        if (NetworkManager != null && !NetworkManager.ShutdownInProgress &&
+            LockId == GoodCopBadCop.Broadcast.RadioStudio.GateLockId)
+        {
+            var player = PlayerInstance.Instance;
+            var pickup = player ? player.PlayerPickupController : null;
+            if (pickup && pickup.HeldObject == this)
+                pickup.ReleaseHeldObjectLocallyForServerDrop();
+        }
+        base.OnNetworkDespawn();
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

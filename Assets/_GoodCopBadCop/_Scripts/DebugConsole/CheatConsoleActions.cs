@@ -102,6 +102,9 @@ public static class CheatConsoleActions
 
         cheats.Add(("Day 5 Procession: Skip To March", () => LampDayEvent.Instance?.DebugSkipToMarch()));
 
+        cheats.Add(("Force Next Suspect Bribe", () =>
+            DebugConsole.Instance.EnsureGameStartedThen(DebugConsole.Instance.ForceNextSuspectBribe)));
+
         cheats.Add(("Force Next Civilian Suspect — Full Mutant (M)", () =>
             DebugConsole.Instance.EnsureGameStartedThen(DebugConsole.Instance.ForceNextSuspectFullMutant)));
 

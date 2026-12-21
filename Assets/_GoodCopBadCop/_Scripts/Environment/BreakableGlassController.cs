@@ -283,7 +283,7 @@ public class BreakableGlassController : MonoBehaviour
     }
 
     /// <summary>World-space bounds of the intact pane mesh, valid even while the pane is inactive.</summary>
-    private Bounds GetPaneWorldBounds()
+    internal Bounds GetPaneWorldBounds()
     {
         Transform pane = _normalGlass.transform;
         MeshFilter mf = _normalGlass.GetComponent<MeshFilter>();

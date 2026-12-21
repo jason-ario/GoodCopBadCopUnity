@@ -17,6 +17,8 @@ public class SuspectData : ScriptableObject
     public string EntryPermitExpiryDate;
     public bool IsResident = true;
     public bool GivesPaperwork = true;
+    [Tooltip("Allow a bribe with this suspect's documents (10% chance). Also required for the force-bribe cheat.")]
+    public bool CanOfferBribe;
     public TMPro.TMP_FontAsset handwritingFont;
 
     [Header("Infection")]

@@ -36,9 +36,9 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playContinuously: false,
                 blendInSeconds: 0.45f,
                 blendOutSeconds: 0.55f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 2.5f,
-                maxPauseSeconds: 5.5f,
+                maxPlaySeconds: 2.8f,
+                minPauseSeconds: 6f,
+                maxPauseSeconds: 10f,
                 "Paranoid_Nervously Look Around.fbx",
                 "Paranoid_Look Around Nervously.fbx",
                 "Paranoid_Look Over Shoulder.fbx");
@@ -52,9 +52,9 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playContinuously: false,
                 blendInSeconds: 0.45f,
                 blendOutSeconds: 0.55f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 2f,
-                maxPauseSeconds: 4f,
+                maxPlaySeconds: 2.6f,
+                minPauseSeconds: 7f,
+                maxPauseSeconds: 11f,
                 "Fearful_Terrified Standing.fbx");
 
             CreatePreset(
@@ -66,9 +66,9 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playContinuously: false,
                 blendInSeconds: 0.35f,
                 blendOutSeconds: 0.55f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 3f,
-                maxPauseSeconds: 7f,
+                maxPlaySeconds: 2.8f,
+                minPauseSeconds: 6f,
+                maxPauseSeconds: 10f,
                 "Laughing_Standing Laughing.fbx");
             ConfigurePresetAudio(
                 "Laughing Behavior.asset",
@@ -76,7 +76,7 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 LaughingFemaleAudioPath,
                 startDelaySeconds: 0.45f,
                 repeatDelaySeconds: 3f,
-                repeatCount: 1);
+                repeatCount: 0);
 
             CreatePreset(
                 "Violent Behavior.asset",
@@ -87,9 +87,9 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playContinuously: false,
                 blendInSeconds: 0.3f,
                 blendOutSeconds: 0.45f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 1.2f,
-                maxPauseSeconds: 3f,
+                maxPlaySeconds: 2.4f,
+                minPauseSeconds: 5f,
+                maxPauseSeconds: 9f,
                 "Violent_Ready Idle.fbx",
                 "Violent_Cheering.fbx",
                 "Violent_Shake Fist.fbx",
@@ -103,12 +103,12 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playbackSpeed: 0.45f,
                 randomize: true,
                 useFirstClipAsContinuousBase: false,
-                playContinuously: true,
+                playContinuously: false,
                 blendInSeconds: 0.55f,
                 blendOutSeconds: 0.55f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 0f,
-                maxPauseSeconds: 0f,
+                maxPlaySeconds: 3f,
+                minPauseSeconds: 6f,
+                maxPauseSeconds: 10f,
                 "Distracted_Looking Around Idle Stand.fbx",
                 "Distracted_Unarmed Idle Looking 1.fbx",
                 "Distracted_Unarmed Idle Looking 2.fbx");
@@ -122,9 +122,9 @@ namespace GoodCopBadCop.Editor.BehaviorAnimation
                 playContinuously: false,
                 blendInSeconds: 0.35f,
                 blendOutSeconds: 0.45f,
-                maxPlaySeconds: 0f,
-                minPauseSeconds: 0.4f,
-                maxPauseSeconds: 1.2f,
+                maxPlaySeconds: 2f,
+                minPauseSeconds: 4.5f,
+                maxPauseSeconds: 7.5f,
                 "Hyperactive_Neck Stretching.fbx",
                 "Hyperactive_Arm Stretching.fbx",
                 "Hyperactive_Batter On Deck.fbx");

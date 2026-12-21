@@ -22,14 +22,17 @@ namespace GoodCopBadCop.Broadcast
         [SerializeField] private Bounds boothBounds;
         public GameObject LiveSign;
         public MutantEnemy OperatorPrefab;
-#if UNITY_EDITOR
-        // Builds strip the EditorOnly model. In Play Mode the server owns the real operator.
         private void Awake()
         {
+            // DistrictRadio is a separate root from the terrain-side radio station POI.
+            if (!GetComponentInParent<GoodCopBadCop.Rendering.PointOfInterestLod>())
+                gameObject.AddComponent<GoodCopBadCop.Rendering.PointOfInterestLod>();
+#if UNITY_EDITOR
+            // Builds strip the EditorOnly model. In Play Mode the server owns the real operator.
             var preview = Seat ? Seat.Find("Operator preview") : null;
             if (preview) preview.gameObject.SetActive(false);
-        }
 #endif
+        }
         private NewsReceiver _monitor;
         private Transform _marked;
         private ISystemicThreat _objective;

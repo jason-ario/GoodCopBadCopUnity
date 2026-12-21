@@ -55,6 +55,22 @@ public class MailSortBin : Interactable
              "Leave empty to skip the throw animation.")]
     [SerializeField] private string _throwAnimTrigger = "";
 
+    [Tooltip("Only assigned on the checkpoint return tray and confiscation bin.")]
+    public InspectionBench inspection;
+
+    public void SetInspectionVisible(bool visible)
+    {
+        // Keep the scene NetworkObject alive for day transitions and late joiners.
+        foreach (Transform child in transform) child.gameObject.SetActive(visible);
+        _triggerZone.enabled = visible;
+    }
+
+    public override bool CanInteractWithItem(PickableObject item) => inspection
+        ? item is ResidentBelonging property && inspection.CanSort(property)
+        : item is not ResidentBelonging && base.CanInteractWithItem(item);
+
+    public override bool AcceptsHeldItems => inspection || base.AcceptsHeldItems;
+
     public MailSortBinType BinType => _binType;
 
     protected override void Awake()
@@ -96,6 +112,13 @@ public class MailSortBin : Interactable
     /// </summary>
     public void HandlePackageTriggerEnter(Collider other)
     {
+        if (inspection)
+        {
+            if (IsServer && other.attachedRigidbody &&
+                other.attachedRigidbody.TryGetComponent(out ResidentBelonging property) && !property.InFlight)
+                inspection.Deposit(property, this);
+            return;
+        }
         MailPackageItem package = other.GetComponentInParent<MailPackageItem>();
         if (package == null) return;
         // NOTE: see the matching comment in MailCubbySlot.OnTriggerEnter — do NOT gate on
@@ -127,7 +150,8 @@ public class MailSortBin : Interactable
         return _depositTarget != null ? _depositTarget.position : transform.position;
     }
 
-    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) => Loc.N("Sort");
+    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) =>
+        !inspection ? Loc.N("Sort") : this == inspection.confiscate ? Loc.N("Confiscate") : Loc.N("Return");
 
     /// <summary>
     /// Called by <see cref="PlayerInteractionController"/> on the local client when the player
@@ -139,7 +163,7 @@ public class MailSortBin : Interactable
     /// </summary>
     public override void InteractWithItem(PlayerInteractionController playerInteractionController, PickableObject item)
     {
-        if (item is not MailPackageItem package || package.IsResolved) return;
+        if (inspection ? !CanInteractWithItem(item) : item is not MailPackageItem { IsResolved: false }) return;
 
         base.InteractWithItem(playerInteractionController, item);
 
@@ -147,7 +171,7 @@ public class MailSortBin : Interactable
         if (animController != null && !string.IsNullOrEmpty(_throwAnimTrigger))
             animController.SetAnimTrigger(_throwAnimTrigger);
 
-        Vector3 startPosition = package.transform.position;
+        Vector3 startPosition = item.transform.position;
 
         // Release the package from the player's hand (skips DropServerRpc so the package is not
         // re-enabled as an interactable/NetworkTransform before the arc tween takes over).
@@ -155,7 +179,7 @@ public class MailSortBin : Interactable
 
         Vector3 endPosition = GetDepositWorldPosition();
 
-        ThrowPackageArcServerRpc(package.NetworkObject, startPosition, endPosition);
+        ThrowPackageArcServerRpc(item.NetworkObject, startPosition, endPosition);
     }
 
     /// <summary>
@@ -169,6 +193,22 @@ public class MailSortBin : Interactable
     {
         if (!packageRef.TryGet(out NetworkObject packageNetworkObject)) return;
 
+        if (inspection)
+        {
+            if (!packageNetworkObject.TryGetComponent(out ResidentBelonging property) ||
+                !inspection.CanSort(property) || property.InFlight || property.IsHeld) return;
+            endPosition = GetDepositWorldPosition();
+            if (Vector3.Distance(property.transform.position, endPosition) > 5f)
+            {
+                property.ResetPosition(inspection.Home(property));
+                return;
+            }
+            property.InFlight = true;
+            property.LockInteractableNetworked();
+            ThrowPackageArcClientRpc(packageRef, startPosition, endPosition);
+            StartCoroutine(FinishInspectionToss(property, inspection.Tray.Sequence, startPosition, endPosition));
+            return;
+        }
         MailPackageItem package = packageNetworkObject.GetComponent<MailPackageItem>();
         if (package == null || !package.IsSpawned || package.IsResolved) return;
 
@@ -187,12 +227,23 @@ public class MailSortBin : Interactable
     {
         if (!packageRef.TryGet(out NetworkObject packageNetworkObject)) return;
 
+        if (inspection && IsServer) return; // The server awaits its own arc before scoring.
         StartCoroutine(AnimateThrowArc(packageNetworkObject.transform, startPosition, endPosition));
     }
 
-    /// <summary>Moves <paramref name="packageTransform"/> along a simple parabolic arc.</summary>
+    private IEnumerator FinishInspectionToss(ResidentBelonging property, int sequence, Vector3 start, Vector3 end)
+    {
+        yield return AnimateThrowArc(property.transform, start, end);
+        if (!property || !property.InFlight || inspection.Tray.Sequence != sequence) yield break;
+        property.InFlight = false;
+        property.UnlockInteractableNetworked();
+        inspection.Deposit(property, this);
+    }
+
     private IEnumerator AnimateThrowArc(Transform packageTransform, Vector3 startPosition, Vector3 endPosition)
     {
+        var piece = inspection ? packageTransform.GetComponent<ResidentBelonging>() : null;
+        int sequence = inspection ? inspection.Tray.Sequence : 0;
         float elapsed = 0f;
         while (elapsed < _throwArcDuration)
         {
@@ -202,14 +253,13 @@ public class MailSortBin : Interactable
             Vector3 point = Vector3.Lerp(startPosition, endPosition, t);
             point.y += _throwArcHeight * Mathf.Sin(t * Mathf.PI);
 
-            if (packageTransform == null) yield break;
+            if (packageTransform == null || (inspection &&
+                (sequence != inspection.Tray.Sequence || !inspection.CanSort(piece)))) yield break;
             packageTransform.position = point;
 
+            if (t >= 1f) yield break;
             yield return null;
         }
-
-        if (packageTransform != null)
-            packageTransform.position = endPosition;
     }
 
     /// <summary>

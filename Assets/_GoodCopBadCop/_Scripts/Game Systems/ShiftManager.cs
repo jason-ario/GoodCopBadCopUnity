@@ -30,6 +30,16 @@ public partial class ShiftManager : NetworkBehaviour
     /// <summary>The current day's coarse phase. See <see cref="DayPhase"/>.</summary>
     public DayPhase CurrentPhase { get; private set; } = DayPhase.PreShift;
 
+    private bool _roofWatcherRolled;
+
+    internal bool TryRollRoofWatcher(float chance)
+    {
+        if (!IsServer || CurrentPhase != DayPhase.Shift || IsRestoringWorkdayState || _roofWatcherRolled)
+            return false;
+
+        return GoodCopBadCop.Enemies.RoofVisit.RollForDay(ref _roofWatcherRolled, chance, UnityEngine.Random.value);
+    }
+
     /// <summary>Fired on the server whenever a suspect is killed.</summary>
     public static event System.Action OnSuspectKilled;
 
@@ -546,6 +556,7 @@ public partial class ShiftManager : NetworkBehaviour
     /// </summary>
     public void SetCurrentDay(int day)
     {
+        _roofWatcherRolled = false;
         _currentDay = day;
         if (IsServer)
             _networkCurrentDay.Value = day;
@@ -583,7 +594,9 @@ public partial class ShiftManager : NetworkBehaviour
             Phase = (int)CurrentPhase,
             ShiftStarted = shiftStarted.Value,
             SuspectsComplete = _suspectsComplete,
-            ClockInArmed = _timecardMachine != null && _timecardMachine.IsClockInArmed,
+            // Rearm the clock so a mid-briefing save can replay the announcement on load.
+            ClockInArmed = (_timecardMachine != null && _timecardMachine.IsClockInArmed) ||
+                           CampaignManager.Instance?.ActiveDay is Day_07 { BriefingInProgress: true },
             ClockOutEnabled = _clockOutEnabledThisCycle,
             ClockedOut = TimecardMachine.HasClockedOutThisCycle,
             SuspectsProcessed = suspectsProcessed,
@@ -594,6 +607,7 @@ public partial class ShiftManager : NetworkBehaviour
             SuspectsKilledWrong = suspectsKilledWrong,
             SuspectsFled = suspectsFled,
             SubjectResults = _subjectResults.ToArray(),
+            RoofWatcherRolled = _roofWatcherRolled,
             SuspectIndex = SuspectController.Instance != null ? SuspectController.Instance.SuspectIndex : -1,
             Cash = GlobalHostVariables.Instance != null ? GlobalHostVariables.Instance.money.Value : 0,
             Pickables = PickableObjectRegistry.Instance.CaptureAll(),
@@ -607,6 +621,7 @@ public partial class ShiftManager : NetworkBehaviour
             Graffiti = CleanGraffitiTask.Instance != null ? CleanGraffitiTask.Instance.CaptureSaveState() : new GraffitiTaskSaveState(),
             Trash = TakeOutTrashTask.Instance != null ? TakeOutTrashTask.Instance.CaptureSaveState() : new TrashTaskSaveState(),
             Blood = CleanBloodTask.Instance != null ? CleanBloodTask.Instance.CaptureSaveState() : new BloodTaskSaveState(),
+            Inspection = InspectionBench.Instance?.Capture(),
             Mail = SortMailTask.Instance != null ? SortMailTask.Instance.CaptureSaveState() : new MailTaskSaveState(),
             FenceRepair = FenceRepairTask.Instance != null ? FenceRepairTask.Instance.CaptureSaveState() : new FenceTaskSaveState(),
             FollowTrail = FollowTrailThreat.Instance != null ? FollowTrailThreat.Instance.CaptureSaveState() : new FollowTrailTaskSaveState(),
@@ -723,6 +738,7 @@ public partial class ShiftManager : NetworkBehaviour
             OnShiftStart?.Invoke();
         yield return null;
 
+        _roofWatcherRolled = state.RoofWatcherRolled;
         suspectsProcessed = state.SuspectsProcessed;
         suspectsPassedCorrect = state.SuspectsPassedCorrect;
         suspectsPassedWrong = state.SuspectsPassedWrong;
@@ -757,6 +773,7 @@ public partial class ShiftManager : NetworkBehaviour
         TakeOutTrashTask.Instance?.RestoreSaveState(state.Trash);
         CleanBloodTask.Instance?.RestoreSaveState(state.Blood);
         SortMailTask.Instance?.RestoreSaveState(state.Mail);
+        InspectionBench.Instance?.Restore(state.Inspection);
         FenceRepairTask.Instance?.RestoreSaveState(state.FenceRepair);
         CleanBoothMessTask.Instance?.RestoreSaveState(state.BoothMess);
         duskDay1?.RestoreDuskStateAfterTasks();
@@ -1088,6 +1105,7 @@ public partial class ShiftManager : NetworkBehaviour
     {
         if (!IsServer) return;
         if (shiftStarted.Value) return;
+        if (CampaignManager.Instance?.ActiveDay is Day_07 { BriefingInProgress: true }) return;
 
         shiftStarted.Value = true;
         StartShiftClientRpc();

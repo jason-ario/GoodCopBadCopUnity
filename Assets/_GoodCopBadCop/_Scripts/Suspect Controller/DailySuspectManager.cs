@@ -515,16 +515,22 @@ public class DailySuspectManager : MonoBehaviour
     private void ArrangeMutantSlots()
     {
         int mutantCount = _mutantSlotIndices.Count;
-        if (mutantCount == 0) return;
+        bool teaching = CampaignManager.Instance?.ActiveDay is Day_07;
+        if (mutantCount == 0 && !teaching) return;
 
         var realSuspects = new List<SuspectData>();
         var realDoppelgangers = new List<DoppelgangerData>();
         var realIsReplacement = new List<bool>();
         var realIsFullMutant = new List<bool>();
+        int instructorSlot = -1;
 
         for (int i = 0; i < shiftSuspects.Count; i++)
         {
             if (_mutantSlotIndices.Contains(i)) continue;
+            if (teaching && instructorSlot < 0 && shiftSuspects[i] != null && shiftSuspects[i].GivesPaperwork &&
+                !_doppelgangerSlots.ContainsKey(i) && !_fullMutantSlotIndices.Contains(i) &&
+                !IsFullMutantSlotCandidate(i, SuspectRunRecords.Instance, false, out _))
+                instructorSlot = realSuspects.Count;
             realSuspects.Add(shiftSuspects[i]);
             realDoppelgangers.Add(_doppelgangerSlots.TryGetValue(i, out DoppelgangerData d) ? d : null);
             realIsReplacement.Add(_replacementSlotIndices.Contains(i));
@@ -540,12 +546,21 @@ public class DailySuspectManager : MonoBehaviour
 
         // Gap g = directly before real slot g. There is no gap after the last real slot, which
         // keeps a mutant off the tail and guarantees no two mutants are adjacent.
-        int placeable = Mathf.Min(mutantCount, realCount);
+        // The first Day 7 handover teaches baggage checks. Keep all corresponding slot flags aligned.
+        if (instructorSlot > 0)
+        {
+            MoveToFront(realSuspects, instructorSlot);
+            MoveToFront(realDoppelgangers, instructorSlot);
+            MoveToFront(realIsReplacement, instructorSlot);
+            MoveToFront(realIsFullMutant, instructorSlot);
+        }
+        int firstGap = teaching ? 1 : 0;
+        int placeable = Mathf.Min(mutantCount, realCount - firstGap);
         if (placeable < mutantCount)
             Debug.LogWarning($"[DailySuspectManager] {mutantCount} mutant intruder(s) but only {realCount} other slot(s) — dropping {mutantCount - placeable} so no two mutants are back to back.");
 
         var gaps = new List<int>(realCount);
-        for (int g = 0; g < realCount; g++) gaps.Add(g);
+        for (int g = firstGap; g < realCount; g++) gaps.Add(g);
         for (int k = 0; k < placeable; k++)
         {
             int swap = UnityEngine.Random.Range(k, gaps.Count);
@@ -990,6 +1005,13 @@ public class DailySuspectManager : MonoBehaviour
         }
 
         Debug.LogWarning($"[DailySuspectManager] Intercept at slot {consumedIndex} consumes guaranteed '{guaranteed.name}' — no later civilian slot to swap with.");
+    }
+
+    private static void MoveToFront<T>(List<T> items, int index)
+    {
+        var item = items[index];
+        items.RemoveAt(index);
+        items.Insert(0, item);
     }
 
     private static void SwapMembership(HashSet<int> set, int a, int b)

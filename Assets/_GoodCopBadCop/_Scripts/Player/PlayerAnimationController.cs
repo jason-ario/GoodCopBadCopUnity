@@ -554,6 +554,8 @@ public class PlayerAnimationController : NetworkBehaviour
             UpdateAnimations();
             ApplySwimBodyPose();
             ApplyProxyPitchBones();
+            if (_playerPickupController != null && _playerPickupController.ProxyHeldObject is Envelope proxyEnvelope)
+                proxyEnvelope.ApplyLeftHand(this, bodyAnimator);
             ApplyMutantReaction();
             return;
         }
@@ -622,7 +624,89 @@ public class PlayerAnimationController : NetworkBehaviour
             _camLeftHandBone.rotation = Quaternion.Slerp(
                 _camLeftHandBone.rotation, CamLeftArmRigIKTarget.rotation, camLeftArmRig.weight);
         }
+        if (_playerPickupController != null && _playerPickupController.HeldObject is Envelope envelope)
+            envelope.ApplyLeftHand(this, armsAnimator);
+        ApplyMonitorPose();
         ApplyMutantReaction();
+    }
+
+    private float _monitorRaise;
+
+    private void ApplyMonitorPose()
+    {
+        if (!_playerPickupController || _playerPickupController.HeldObject is not HeartRateScanner monitor)
+        {
+            _monitorRaise = 0f;
+            return;
+        }
+
+        _monitorRaise = Mathf.MoveTowards(_monitorRaise, monitor.IsBeingUsed ? 1f : 0f, Time.deltaTime / .25f);
+        if (_monitorRaise <= 0f || !armsAnimator || !armsAnimator.isActiveAndEnabled || !armsAnimator.isHuman) return;
+
+        var hand = _playerPickupController.RightArmCamObjectContainer;
+        int index = hand.ItemIndex(monitor.ItemData);
+        if (index < 0 || hand.ItemsHeld[index] is not HeartRateScanner slot || !slot.Screen) return;
+        var camera = Camera.main;
+        if (!camera) return;
+
+        Transform upper = armsAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        Transform elbow = armsAnimator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        Transform wrist = armsAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+        if (!upper || !elbow || !wrist) return;
+
+        // Square the screen to the camera around the wrist so the fingers stay on the grip.
+        // Account for that rotation when placing the display below the crosshair.
+        const float screenHeight = .32f;
+        float weight = Mathf.SmoothStep(0f, 1f, _monitorRaise);
+        Transform screen = slot.Screen;
+        Quaternion correction = camera.transform.rotation * Quaternion.Inverse(screen.rotation);
+        Quaternion grip = Quaternion.Slerp(wrist.rotation, correction * wrist.rotation, weight);
+        float depth = Vector3.Dot(screen.position - camera.transform.position, camera.transform.forward);
+        Vector3 center = camera.ViewportToWorldPoint(new Vector3(.5f, screenHeight, depth));
+        Vector3 targetWrist = center - correction * (screen.position - wrist.position);
+        SolveTwoBoneIK(upper, elbow, wrist, targetWrist, elbow.position, weight);
+        wrist.rotation = grip;
+        // The pickup's ParentConstraint already ran before this final arm correction.
+        monitor.transform.SetPositionAndRotation(slot.transform.position, slot.transform.rotation);
+    }
+
+    // The Mixamo left hand points along local Y, with the fingers curling toward local Z.
+    internal void PinchPaper(Animator rig, Vector3 contact, Quaternion paper, float pinch, float weight)
+    {
+        if (!rig || !rig.isActiveAndEnabled || !rig.isHuman) return;
+        Transform upper = rig.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+        Transform elbow = rig.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+        Transform wrist = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+        Transform index = rig.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
+        Transform thumb = rig.GetBoneTransform(HumanBodyBones.LeftThumbProximal);
+        if (!upper || !elbow || !wrist || !index || !thumb) return;
+
+        Vector3 reach = paper * new Vector3(-.77f, -.64f, .12f).normalized;
+        Vector3 palm = Vector3.Cross(paper * Vector3.back, reach);
+        Quaternion rotation = Quaternion.LookRotation(palm, reach);
+        float handLength = Vector3.Distance(wrist.position, index.position);
+        Vector3 target = contact - rotation * (new Vector3(.16f, .88f, .35f) * handLength);
+        Vector3 hint = upper.position + transform.TransformDirection(new Vector3(-1, -1, -.35f));
+        SolveTwoBoneIK(upper, elbow, wrist, target, hint, weight);
+        wrist.rotation = Quaternion.Slerp(wrist.rotation, rotation, weight);
+
+        // Oppose the index and thumb while the remaining fingers stay curled.
+        float spread = 1 - pinch;
+        Aim(HumanBodyBones.LeftThumbProximal, new Vector3(.35f + spread, .83f, .46f));
+        Aim(HumanBodyBones.LeftThumbIntermediate, new Vector3(.03f, .86f, .5f));
+        Aim(HumanBodyBones.LeftThumbDistal, new Vector3(-.32f, .91f, .3f));
+        Aim(HumanBodyBones.LeftIndexProximal, new Vector3(-.15f - spread * .45f, .5f + spread, .86f));
+        Aim(HumanBodyBones.LeftIndexIntermediate, new Vector3(-.25f, -.52f + spread, .82f));
+        Aim(HumanBodyBones.LeftIndexDistal, new Vector3(-.3f, -.87f, -.4f));
+
+        void Aim(HumanBodyBones bone, Vector3 direction)
+        {
+            Transform joint = rig.GetBoneTransform(bone);
+            if (!joint || joint.childCount == 0) return;
+            Vector3 axis = joint.GetChild(0).position - joint.position;
+            var delta = Quaternion.FromToRotation(axis, rotation * direction);
+            joint.rotation = Quaternion.Slerp(Quaternion.identity, delta, weight) * joint.rotation;
+        }
     }
 
     private void ApplyLadderPose(Animator rig, bool firstPerson)

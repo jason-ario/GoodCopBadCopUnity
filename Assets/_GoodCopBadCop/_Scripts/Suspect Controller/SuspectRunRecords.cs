@@ -116,6 +116,7 @@ public class SuspectRunRecords : MonoBehaviour
             record.killedOnDay             = entry.KilledOnDay;
             record.isReplacement           = entry.IsReplacement;
             record.quarantinedOnDay        = entry.QuarantinedOnDay;
+            record.quarantinedAfterBribe   = entry.QuarantinedAfterBribe;
             record.infectionScore          = entry.InfectionScore;
             record.isLegacyMutant          = entry.IsLegacyMutant;
             record.hasPlayedFullMutantEncounter = entry.HasPlayedFullMutantEncounter;
@@ -158,10 +159,8 @@ public class SuspectRunRecords : MonoBehaviour
         SuspectRecord record = GetRecordByName(suspectDataName);
         if (record == null) return;
 
-        record.pendingVaccineReset = true;
-        record.hasEnteredCity = false;
-        record.populationKillPending = false;
-        record.quarantinedOnDay = quarantinedOnDay;
+        // Only the host tracks dialogue history and selects the broadcast greeting.
+        record.RecordQuarantine(quarantinedOnDay, bribeCollected: false);
     }
 
     private const char SnapshotNameSeparator = '\n';

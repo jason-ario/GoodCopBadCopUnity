@@ -429,6 +429,7 @@ public class SaveDataManager : MonoBehaviour
                 KilledOnDay      = r.killedOnDay,
                 IsReplacement    = r.isReplacement,
                 QuarantinedOnDay = r.quarantinedOnDay,
+                QuarantinedAfterBribe = r.quarantinedAfterBribe,
                 InfectionScore   = r.infectionScore,
                 IsLegacyMutant   = r.isLegacyMutant,
                 HasPlayedFullMutantEncounter = r.hasPlayedFullMutantEncounter,
@@ -920,6 +921,7 @@ public class SuspectSaveEntry
     /// Compared against the current day to enforce the one-shift cooldown.
     /// </summary>
     public int QuarantinedOnDay = -1;
+    public SuspectRecord.BribeMemory QuarantinedAfterBribe;
 
     /// <summary>Accumulated infection score, advanced each day by <see cref="SuspectRunRecords.AdvanceDayInfection"/>.</summary>
     public int InfectionScore;

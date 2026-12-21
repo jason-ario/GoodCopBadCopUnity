@@ -1,543 +1,256 @@
-using System.Collections;
-using TMPro;
 using UnityEngine;
-using GogoGaga.OptimizedRopesAndCables;
 
 [RequireComponent(typeof(InternalBattery))]
 public class HeartRateScanner : PickableObject
 {
-    [SerializeField] private TextMeshPro readingText;
-    [SerializeField] private float maxDistance = 3f;
-
-    [Header("Two-Handed Presentation")]
-    [SerializeField] private Transform handle;
-    [SerializeField] private Transform cordStart;
-    [SerializeField] private Transform cordEnd;
-    [SerializeField] private LineRenderer cordLine;
-    [SerializeField] private Rope rope;
-
-    [Header("Reading Behavior")]
-    [SerializeField] private float scanDuration = 2.5f;
-    [SerializeField] private int readingJitter = 2;
-
-    [Header("Display")]
     [SerializeField] private MeshRenderer screenRenderer;
+    [SerializeField] private float maxDistance = 3f;
+    [SerializeField, Min(.1f)] private float scanDuration = 2.5f;
+    [SerializeField] private int highHeartRateThreshold = 110;
+    [SerializeField] private int elevatedHeartRateThreshold = 90;
     [SerializeField] private Color highColor = Color.red;
     [SerializeField] private Color elevatedColor = Color.yellow;
     [SerializeField] private Color normalColor = Color.green;
 
-    [SerializeField] private Color statusTextColor = new Color(0.35f, 0.42f, 0.35f);
-    [SerializeField] private Color idleColor = Color.black;
-    [SerializeField] private int highHeartRateThreshold = 110;
-    [SerializeField] private int elevatedHeartRateThreshold = 90;
-    [SerializeField] private int validHeartRateThreshold = 30;
-    [SerializeField] private int waveformWidth = 512;
-    [SerializeField] private int waveformHeight = 192;
-
     private InternalBattery internalBattery;
-    private Coroutine readingCoroutine;
-    private Texture2D waveformTexture;
-    private Color32[] waveformPixels;
-    private bool hasCompletedReading;
-    private SuspectCharacter scanTarget;
-    private int sampledBpm;
-    private ObjectContainer equippedHandleContainer;
-    private Transform defaultCordEnd;
-    private Coroutine twoHandedPresentationRoutine;
+    private SuspectCharacter target;
+    private float elapsed;
+    private bool reported;
+    private float nextRefresh;
+    private readonly RaycastHit[] hits = new RaycastHit[32];
+    private GoodCopBadCop.Equipment.PulseDisplay display;
+    internal Transform Screen => screenRenderer ? screenRenderer.transform : null;
 
     protected override void Awake()
     {
         base.Awake();
         internalBattery = GetComponent<InternalBattery>();
-        ResolveTwoHandedReferences();
-        if (screenRenderer == null)
-            screenRenderer = FindScreenRenderer();
-
-        CreateWaveformTexture();
-        ResetDisplay();
     }
 
+    public override void OnDestroy()
+    {
+        display?.Dispose();
+        base.OnDestroy();
+    }
+
+    // Body slots are inactive placeholders. Only the carried pickup drives the arm animation.
     public override void OnEquipped(PlayerPickupController player)
     {
-        // Body-hand container entries are inactive visual copies. They must not run
-        // pickup animation, two-handed presentation, or coroutines.
-        if (!isActiveAndEnabled) return;
-
-        ResolveTwoHandedReferences();
-        base.OnEquipped(player);
-        SetInternalHandles(true);
-        if (twoHandedPresentationRoutine != null)
-            StopCoroutine(twoHandedPresentationRoutine);
-
-        twoHandedPresentationRoutine = StartCoroutine(EnableTwoHandedPresentation(player));
+        if (isActiveAndEnabled) base.OnEquipped(player);
     }
 
     public override void OnUnequip(PlayerPickupController player)
     {
-        // The inactive body visual has no initialized Rope and is not a held world item.
-        if (!isActiveAndEnabled) return;
-
-        RestoreWorldPresentation();
-        base.OnUnequip(player);
+        if (isActiveAndEnabled) base.OnUnequip(player);
     }
 
     public override void OnDropped()
     {
-        RestoreWorldPresentation();
+        if (isUsing) OnStopUse();
         base.OnDropped();
     }
 
-    private IEnumerator EnableTwoHandedPresentation(PlayerPickupController player)
-    {
-        yield return null;
-        if (player == null) yield break;
-
-        equippedHandleContainer = GetSecondaryHandContainer(player);
-        SetTwoHandedPresentation(true);
-
-        // The right-hand object is reparented after OnEquipped. Run once more after
-        // that operation so its built-in handle cannot become visible for a frame.
-        yield return new WaitForEndOfFrame();
-        SetInternalHandles(true);
-        twoHandedPresentationRoutine = null;
-    }
-
-
-    public override void OnDestroy()
-    {
-        if (waveformTexture != null)
-            Destroy(waveformTexture);
-        base.OnDestroy();
-    }
-
-    /// <summary>LMB (held) scans a heart rate. Inherited by Scanner.</summary>
     public override string GetHeldUseVerb() => Loc.N("Scan");
 
     public override void OnStartUse()
     {
-        isUsing = true;
+        if (isUsing || internalBattery.IsBatteryEmpty() || !screenRenderer) return;
+        base.OnStartUse();
         playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", true);
-
-        if (internalBattery.IsBatteryEmpty())
-        {
-            ShutOff();
-            return;
-        }
-
-        if (readingCoroutine == null)
-        {
-            hasCompletedReading = false;
-            scanTarget = null;
-            sampledBpm = 0;
-            ResetDisplay();
-            readingCoroutine = StartCoroutine(PerformReading());
-        }
-    }
-
-    private void Update()
-    {
-        if (!isUsing)
-            return;
-
-        internalBattery.DrainBattery();
-        if (internalBattery.IsBatteryEmpty())
-            ShutOff();
-    }
-
-    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) => Loc.N("Recharge");
-
-    public override void InteractWithItem(PlayerInteractionController playerInteractionController, PickableObject item)
-    {
-        base.InteractWithItem(playerInteractionController, item);
-
-        if (item.GetComponent<Battery>() == null)
-            return;
-
-        if (internalBattery.GetBatteryLevel() < 1f)
-        {
-            internalBattery.Recharge(1f);
-            playerInteractionController.pickupController.DestroyEquippedItem();
-        }
-        else
-        {
-            Debug.Log("Battery is already full");
-        }
+        display ??= new GoodCopBadCop.Equipment.PulseDisplay(screenRenderer);
+        nextRefresh = 0;
     }
 
     public override void OnStopUse()
     {
-        isUsing = false;
-        playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", false);
-        ShutOff();
+        ForceClearUseState();
     }
 
-    private IEnumerator PerformReading()
+    public override void ForceClearUseState()
     {
-        float elapsed = 0f;
-        ClearWaveform(idleColor);
-
-        while (isUsing && elapsed < scanDuration)
-        {
-            SuspectCharacter suspect = GetTargetSuspect();
-            if (suspect == null)
-            {
-                elapsed = 0f;
-                sampledBpm = 0;
-                scanTarget = null;
-                if (readingText != null)
-                {
-                    readingText.text = "AIM";
-                    readingText.color = statusTextColor;
-                }
-                ClearWaveform(idleColor);
-                yield return null;
-                continue;
-            }
-
-            if (suspect != scanTarget)
-            {
-                scanTarget = suspect;
-                elapsed = 0f;
-                int jitter = Random.Range(-readingJitter, readingJitter + 1);
-                sampledBpm = Mathf.Max(validHeartRateThreshold, suspect.heartRateBpm + jitter);
-                ClearWaveform(idleColor);
-            }
-
-            elapsed += Time.deltaTime;
-
-            Color scanColor = GetHeartRateColor(sampledBpm);
-            DrawWaveform(elapsed / scanDuration, sampledBpm, scanColor);
-            if (readingText != null)
-            {
-                readingText.text = "SCAN";
-                readingText.color = GetReadingTextColor(sampledBpm);
-            }
-
-            yield return null;
-        }
-
-        if (isUsing && sampledBpm > 0)
-        {
-            UpdateReadingDisplay(sampledBpm);
-            hasCompletedReading = true;
-            SuspectReactionController.Report(scanTarget, SuspectStimulus.HeartRateScanned);
-        }
-
-        readingCoroutine = null;
+        if (isUsing && playerPickupController != null)
+            playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", false);
+        base.ForceClearUseState();
+        target = null;
+        elapsed = 0;
+        reported = false;
+        display?.TurnOff();
     }
 
+    private void Update()
+    {
+        if (!isUsing) return;
+        internalBattery.DrainBattery();
+        if (internalBattery.IsBatteryEmpty())
+        {
+            OnStopUse();
+            return;
+        }
+
+        var suspect = GetTargetSuspect();
+        if (suspect != target || !suspect)
+        {
+            target = suspect;
+            elapsed = 0;
+            reported = false;
+        }
+
+        if (target)
+        {
+            elapsed += Time.deltaTime;
+            if (!reported && elapsed >= scanDuration)
+            {
+                reported = true;
+                SuspectReactionController.Report(target, SuspectStimulus.HeartRateScanned);
+            }
+        }
+
+        if (Time.time < nextRefresh) return;
+        nextRefresh = Time.time + 1f / 30f;
+        int bpm = target ? target.heartRateBpm : 0;
+        Color color = bpm >= highHeartRateThreshold ? highColor :
+            bpm >= elevatedHeartRateThreshold ? elevatedColor : normalColor;
+        display.Draw(bpm, elapsed, Mathf.Clamp01(elapsed / scanDuration), color, internalBattery.GetBatteryLevel());
+    }
+
+    // Like the thermometer, read the closest suspect through the booth window.
     private SuspectCharacter GetTargetSuspect()
     {
-        if (Camera.main == null)
-            return null;
-
-        Ray ray = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-            return hit.collider.GetComponentInParent<SuspectCharacter>();
-
-        return null;
-    }
-
-    private Color GetHeartRateColor(int bpm)
-    {
-        if (bpm >= highHeartRateThreshold)
-            return highColor;
-
-        return bpm >= elevatedHeartRateThreshold ? elevatedColor : normalColor;
-    }
-
-    private Color GetReadingTextColor(int bpm)
-    {
-        return GetHeartRateColor(bpm);
-    }
-
-    private void UpdateReadingDisplay(int bpm)
-    {
-        if (readingText == null)
-            return;
-
-        readingText.text = $"{bpm} BPM";
-        readingText.color = GetReadingTextColor(bpm);
-    }
-
-    private void ResetDisplay()
-    {
-        if (readingText != null)
+        var cam = Camera.main;
+        if (!cam) return null;
+        var ray = cam.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+        int count = Physics.RaycastNonAlloc(ray, hits, maxDistance);
+        float nearest = float.PositiveInfinity;
+        SuspectCharacter closest = null;
+        for (int i = 0; i < count; i++)
         {
-            readingText.text = string.Empty;
-            readingText.color = statusTextColor;
+            if (hits[i].distance >= nearest) continue;
+            var suspect = hits[i].collider.GetComponentInParent<SuspectCharacter>();
+            if (!suspect) continue;
+            nearest = hits[i].distance;
+            closest = suspect;
+        }
+        return closest;
+    }
+
+    public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item) => Loc.N("Recharge");
+
+    public override void InteractWithItem(PlayerInteractionController player, PickableObject item)
+    {
+        base.InteractWithItem(player, item);
+        if (!item.GetComponent<Battery>() || internalBattery.GetBatteryLevel() >= 1f) return;
+        internalBattery.Recharge(1f);
+        player.pickupController.DestroyEquippedItem();
+    }
+}
+
+namespace GoodCopBadCop.Equipment
+{
+    // The self-lit screen uses symbols and seven-segment digits, with no font or HUD dependency.
+    internal sealed class PulseDisplay : System.IDisposable
+    {
+        private const int Width = 240, Height = 160;
+        private const float SecondsPerPixel = 1f / 80;
+        private static readonly int[] Digits = { 63, 6, 91, 79, 102, 109, 125, 7, 127, 111 };
+        private static readonly string[] Heart = { "01100110", "11111111", "11111111", "01111110", "00111100", "00011000" };
+        private readonly Color32[] pixels = new Color32[Width * Height];
+        private readonly Color32[] grid = new Color32[Width * Height];
+        private readonly Texture2D texture;
+        private readonly MeshRenderer screen;
+        private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+
+        public PulseDisplay(MeshRenderer screen)
+        {
+            this.screen = screen;
+            texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
+                { wrapMode = TextureWrapMode.Clamp, name = "ECG" };
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                grid[y * Width + x] = y < 96 && (x % 12 == 0 || y % 12 == 0)
+                    ? new Color32(24, 64, 55, 255) : new Color32(5, 25, 24, 255);
         }
 
-        ClearWaveform(idleColor);
-    }
+        public void Dispose() => Object.Destroy(texture);
 
-    private void ShutOff()
-    {
-        isUsing = false;
-        hasCompletedReading = false;
-        StopReading();
-
-        if (readingText != null)
+        public void TurnOff()
         {
-            readingText.text = string.Empty;
+            if (screen) screen.SetPropertyBlock(null);
         }
 
-        ClearWaveform(Color.black);
-    }
-
-    private void StopReading()
-    {
-        if (readingCoroutine == null)
-            return;
-
-        StopCoroutine(readingCoroutine);
-        readingCoroutine = null;
-    }
-
-    private void CreateWaveformTexture()
-    {
-        if (screenRenderer == null)
-            return;
-
-        waveformWidth = Mathf.Max(16, waveformWidth);
-        waveformHeight = Mathf.Max(16, waveformHeight);
-        waveformTexture = new Texture2D(waveformWidth, waveformHeight, TextureFormat.RGBA32, false)
+        public void Draw(int bpm, float elapsed, float progress, Color32 ink, float charge)
         {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-        waveformPixels = new Color32[waveformWidth * waveformHeight];
-        screenRenderer.material.mainTexture = waveformTexture;
-    }
+            System.Array.Copy(grid, pixels, grid.Length);
+            Color32 dim = new Color32(59, 111, 93, 255);
+            int size = bpm > 0 && Mathf.Abs(Mathf.Repeat(elapsed * bpm / 60f, 1) - .32f) < .1f ? 5 : 4;
+            for (int row = 0; row < Heart.Length; row++)
+            for (int col = 0; col < 8; col++)
+                if (Heart[row][col] == '1')
+                    Rect(34 + (col - 4) * size, 128 + (2 - row) * size, size, size, bpm > 0 ? ink : dim);
 
-    private void ClearWaveform(Color background)
-    {
-        if (waveformTexture == null)
-            return;
+            Rect(186, 121, 38, 18, dim);
+            Rect(224, 126, 4, 8, dim);
+            Rect(189, 124, 32, 12, grid[Width + 1]);
+            Rect(190, 125, Mathf.RoundToInt(30 * Mathf.Clamp01(charge)), 10, ink);
+            Rect(0, 96, Width, 3, dim);
+            Rect(0, 96, Mathf.RoundToInt(Width * progress), 3, ink);
 
-        Color32 fill = background;
-        for (int i = 0; i < waveformPixels.Length; i++)
-            waveformPixels[i] = fill;
-
-        waveformTexture.SetPixels32(waveformPixels);
-        waveformTexture.Apply(false);
-    }
-
-    private void DrawWaveform(float progress, int bpm, Color waveformColor)
-    {
-        if (waveformTexture == null)
-            return;
-
-        Color32 background = idleColor;
-        Color32 line = waveformColor;
-        for (int i = 0; i < waveformPixels.Length; i++)
-            waveformPixels[i] = background;
-
-        int drawnColumns = Mathf.Clamp(Mathf.CeilToInt(progress * waveformWidth), 0, waveformWidth);
-        float cycles = Mathf.Max(1f, bpm / 60f * scanDuration);
-        int previousX = -1;
-        int previousY = 0;
-        for (int x = 0; x < drawnColumns; x++)
-        {
-            float phase = x / (float)waveformWidth * cycles;
-            int y = Mathf.RoundToInt((0.42f + PulseShape(phase) * 0.38f) * (waveformHeight - 1));
-            if (previousX >= 0)
-                DrawLine(previousX, previousY, x, y, line);
+            if (progress < 1)
+            {
+                for (int i = 0; i < 3; i++) Rect(76 + i * 32, 125, 23, 6, dim);
+            }
             else
-                DrawDot(x, y, line);
-
-            previousX = x;
-            previousY = y;
-        }
-
-        waveformTexture.SetPixels32(waveformPixels);
-        waveformTexture.Apply(false);
-    }
-
-    private float PulseShape(float phase)
-    {
-        float t = phase - Mathf.Floor(phase);
-        float p = Mathf.Exp(-Mathf.Pow((t - 0.12f) / 0.035f, 2f)) * 0.2f;
-        float q = -Mathf.Exp(-Mathf.Pow((t - 0.28f) / 0.018f, 2f)) * 0.25f;
-        float r = Mathf.Exp(-Mathf.Pow((t - 0.32f) / 0.018f, 2f));
-        float s = -Mathf.Exp(-Mathf.Pow((t - 0.37f) / 0.024f, 2f)) * 0.35f;
-        float twave = Mathf.Exp(-Mathf.Pow((t - 0.62f) / 0.08f, 2f)) * 0.3f;
-        return p + q + r + s + twave;
-    }
-
-    private void DrawDot(int x, int y, Color32 color)
-    {
-        for (int offsetY = -1; offsetY <= 1; offsetY++)
-        {
-            int pixelY = y + offsetY;
-            if (x < 0 || x >= waveformWidth || pixelY < 0 || pixelY >= waveformHeight)
-                continue;
-
-            waveformPixels[pixelY * waveformWidth + x] = color;
-        }
-    }
-
-    private void DrawLine(int x0, int y0, int x1, int y1, Color32 color)
-    {
-        int deltaX = Mathf.Abs(x1 - x0);
-        int stepX = x0 < x1 ? 1 : -1;
-        int deltaY = -Mathf.Abs(y1 - y0);
-        int stepY = y0 < y1 ? 1 : -1;
-        int error = deltaX + deltaY;
-
-        while (true)
-        {
-            DrawDot(x0, y0, color);
-            if (x0 == x1 && y0 == y1)
-                break;
-
-            int doubledError = error * 2;
-            if (doubledError >= deltaY)
             {
-                error += deltaY;
-                x0 += stepX;
+                int value = Mathf.Clamp(bpm, 0, 999);
+                if (value >= 100) Digit(74, value / 100, ink);
+                if (value >= 10) Digit(106, value / 10 % 10, ink);
+                Digit(138, value % 10, ink);
             }
 
-            if (doubledError <= deltaX)
+            int last = 36;
+            for (int x = 4; x <= 234; x++)
             {
-                error += deltaX;
-                y0 += stepY;
+                float time = elapsed - (234 - x) * SecondsPerPixel;
+                if (time < 0 || bpm <= 0) continue;
+                int y = 36 + Mathf.RoundToInt(49 * PulseShape(time * bpm / 60f));
+                if (x == 4) last = y;
+                Rect(x, Mathf.Min(last, y) - 1, 3, Mathf.Abs(y - last) + 3, ink);
+                last = y;
             }
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            properties.SetTexture("_BaseMap", texture);
+            properties.SetColor("_BaseColor", Color.white);
+            screen.SetPropertyBlock(properties);
         }
-    }
 
-    private void ResolveTwoHandedReferences()
-    {
-        handle ??= transform.Find("Handle");
-        cordStart ??= FindDescendant(transform, "Cord Start");
-        defaultCordEnd ??= handle != null ? FindDescendant(handle, "Cord End") : null;
-        defaultCordEnd ??= FindDescendant(transform, "Cord End");
-        cordEnd ??= defaultCordEnd;
-        cordLine ??= GetComponentInChildren<LineRenderer>(true);
-        rope ??= GetComponentInChildren<Rope>(true);
-    }
-
-    private void SetTwoHandedPresentation(bool equipped)
-    {
-        SetInternalHandles(equipped);
-
-        if (equippedHandleContainer != null)
+        private void Digit(int x, int value, Color32 color)
         {
-            Transform proxyCordEnd = equippedHandleContainer.SetSecondaryHeldVisual(ItemData, equipped);
-            if (equipped && proxyCordEnd != null) cordEnd = proxyCordEnd;
+            int mask = Digits[value];
+            if ((mask & 1) != 0) Rect(x + 3, 145, 21, 6, color);
+            if ((mask & 2) != 0) Rect(x + 21, 130, 6, 18, color);
+            if ((mask & 4) != 0) Rect(x + 21, 108, 6, 18, color);
+            if ((mask & 8) != 0) Rect(x + 3, 105, 21, 6, color);
+            if ((mask & 16) != 0) Rect(x, 108, 6, 18, color);
+            if ((mask & 32) != 0) Rect(x, 130, 6, 18, color);
+            if ((mask & 64) != 0) Rect(x + 3, 125, 21, 6, color);
         }
 
-        if (!equipped)
+        private void Rect(int x, int y, int width, int height, Color32 color)
         {
-            cordEnd = defaultCordEnd;
-            equippedHandleContainer = null;
+            for (int row = y; row < y + height; row++)
+            for (int col = x; col < x + width; col++)
+                pixels[row * Width + col] = color;
         }
 
-        if (rope != null)
+        private static float PulseShape(float phase)
         {
-            rope.enabled = true;
-            rope.SetStartPoint(cordStart, true);
-            rope.SetEndPoint(cordEnd, true);
+            float t = phase - Mathf.Floor(phase);
+            float p = Mathf.Exp(-Mathf.Pow((t - 0.12f) / 0.035f, 2f)) * 0.2f;
+            float q = -Mathf.Exp(-Mathf.Pow((t - 0.28f) / 0.018f, 2f)) * 0.25f;
+            float r = Mathf.Exp(-Mathf.Pow((t - 0.32f) / 0.018f, 2f));
+            float s = -Mathf.Exp(-Mathf.Pow((t - 0.37f) / 0.024f, 2f)) * 0.35f;
+            float twave = Mathf.Exp(-Mathf.Pow((t - 0.62f) / 0.08f, 2f)) * 0.3f;
+            return p + q + r + s + twave;
         }
-    }
-
-    private void SetInternalHandles(bool equipped)
-    {
-        if (handle != null) handle.gameObject.SetActive(!equipped);
-
-        if (playerPickupController == null) return;
-
-        SetInternalHandleInContainer(playerPickupController.RightArmCamObjectContainer, equipped);
-        SetInternalHandleInContainer(playerPickupController.RightArmBodyObjectContainer, equipped);
-    }
-
-    private void SetInternalHandleInContainer(ObjectContainer container, bool equipped)
-    {
-        if (container == null) return;
-
-        foreach (PickableObject item in container.ItemsHeld)
-        {
-            if (item == null || item.ItemData != ItemData) continue;
-
-            Transform internalHandle = FindDescendant(item.transform, "Handle");
-            if (internalHandle != null) internalHandle.gameObject.SetActive(!equipped);
-        }
-
-        // Some Object Hold Point entries are prefab visuals, not ItemsHeld entries.
-        // They still must not show the monitor's built-in handle while the separate
-        // left-hand handle is active.
-        foreach (Transform monitor in container.GetComponentsInChildren<Transform>(true))
-        {
-            if (monitor.name != "Heart Rate Monitor") continue;
-
-            Transform internalHandle = monitor.Find("Handle");
-            if (internalHandle != null) internalHandle.gameObject.SetActive(!equipped);
-        }
-    }
-
-    private void RestoreWorldPresentation()
-    {
-        ResolveTwoHandedReferences();
-
-        if (twoHandedPresentationRoutine != null)
-        {
-            StopCoroutine(twoHandedPresentationRoutine);
-            twoHandedPresentationRoutine = null;
-        }
-
-        SetTwoHandedPresentation(false);
-
-        if (rope == null) return;
-
-        rope.enabled = true;
-        rope.SetStartPoint(cordStart, true);
-        rope.SetEndPoint(defaultCordEnd, true);
-        StartCoroutine(RefreshWorldCordAfterDrop());
-    }
-
-    private IEnumerator RefreshWorldCordAfterDrop()
-    {
-        // Placement changes the monitor transform later in the same frame. Refresh
-        // endpoints after that change so the world/stand loop renders immediately.
-        yield return null;
-
-        if (rope == null) yield break;
-
-        rope.enabled = true;
-        rope.SetStartPoint(cordStart, true);
-        rope.SetEndPoint(defaultCordEnd, true);
-    }
-
-    private ObjectContainer GetSecondaryHandContainer(PlayerPickupController player)
-    {
-        if (player.RightArmBodyObjectContainer != null && transform.IsChildOf(player.RightArmBodyObjectContainer.transform))
-            return player.LeftArmBodyObjectContainer;
-
-        return player.LeftArmCamObjectContainer;
-    }
-
-    private static Transform FindDescendant(Transform root, string objectName)
-    {
-        if (root == null) return null;
-
-        foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
-        {
-            if (child.name == objectName) return child;
-        }
-
-        return null;
-    }
-
-    private MeshRenderer FindScreenRenderer()
-    {
-        Transform screenTransform = transform.Find("Plane");
-        if (screenTransform != null && screenTransform.TryGetComponent(out MeshRenderer planeRenderer))
-            return planeRenderer;
-
-        screenTransform = transform.Find("Cube (3)");
-        if (screenTransform != null && screenTransform.TryGetComponent(out MeshRenderer cubeRenderer))
-            return cubeRenderer;
-
-        return GetComponentInChildren<MeshRenderer>(true);
     }
 }

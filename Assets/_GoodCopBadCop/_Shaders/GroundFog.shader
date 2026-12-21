@@ -41,7 +41,8 @@ Shader "GoodCopBadCop/GroundFog"
         _FogVoidStrength("Fog Void Strength", Range(0, 1)) = 1
 
         [Header(Quality)]
-        _Steps("Raymarch Steps", Range(8, 64)) = 28
+        _Steps("Long Ray Steps", Range(8, 64)) = 28
+        _SampleSpacing("Short Ray Sample Spacing (m, 0 = fixed steps)", Range(0, 0.3)) = 0.16
         _VerticalStep("Vertical Step (fraction of Fog Height)", Range(0.05, 1)) = 0.2
         _MaxSteps("Max Steps Per Pixel", Range(32, 256)) = 128
         _MaxMarchDistance("Max March Distance (m)", Float) = 60
@@ -111,6 +112,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float  _WakeLift;
                 float  _FogVoidStrength;
                 float  _Steps;
+                float  _SampleSpacing;
                 float  _VerticalStep;
                 float  _MaxSteps;
                 float  _MaxMarchDistance;
@@ -183,14 +185,6 @@ Shader "GoodCopBadCop/GroundFog"
                 return lerp(a, b, f.z);
             }
 
-            float Fbm(float3 p)
-            {
-                float n = ValueNoise(p) * 0.55;
-                n += ValueNoise(p * 2.03 + float3(17.1, 3.7, 9.2)) * 0.3;
-                n += ValueNoise(p * 4.07 + float3(5.3, 11.9, 2.1)) * 0.15;
-                return n;
-            }
-
             float ScreenJitter(float2 pixel)
             {
                 return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
@@ -218,36 +212,48 @@ Shader "GoodCopBadCop/GroundFog"
                 return g > -30000.0 ? g : bottomY;
             }
 
-            float FogDensity(float3 p, float3 pOS, float groundY, out float heightN)
+            float2 FogDensityAndHeight(float3 p, float3 pOS, float groundY)
             {
                 float4 inter = SampleInteraction(p);
                 float speed = length(inter.xy);
+                float h = p.y - groundY - speed * _WakeLift * (1.0 - inter.z);
+                float billow = _TopBillow * _FogHeight;
+                // Even the tallest noise peak cannot reach this sample. Keep the
+                // original march positions so thin wakes and terrain edges survive.
+                float2 result = float2(0, 1);
+                [branch] if (h < _FogHeight + billow)
+                {
+                    float3 q = p;
+                    q.xz -= _Wind.xy * _Time.y;
+                    q.y  -= _Wind.z * _Time.y;
+                    q.xz -= inter.xy * _PushAmount;   // fog is dragged along the push field
+                    q *= _NoiseScale;
 
-                float3 q = p;
-                q.xz -= _Wind.xy * _Time.y;
-                q.y  -= _Wind.z * _Time.y;
-                q.xz -= inter.xy * _PushAmount;   // fog is dragged along the push field
-                q *= _NoiseScale;
+                    float n = ValueNoise(q) * 0.55;
+                    // The remaining two octaves together can add at most 0.45.
+                    [branch] if (h < _FogHeight + (n - 0.05) * 2.0 * billow)
+                    {
+                        n += ValueNoise(q * 2.03 + float3(17.1, 3.7, 9.2)) * 0.3;
+                        n += ValueNoise(q * 4.07 + float3(5.3, 11.9, 2.1)) * 0.15;
 
-                float n = Fbm(q);
+                        // Lumpy top surface, lifted in the wake where fog is stirred but not carved.
+                        h -= (n - 0.5) * 2.0 * billow;
+                        float heightN = saturate(h / _FogHeight);
+                        float hm = 1.0 - heightN;
+                        hm *= hm;
 
-                // Lumpy top surface, lifted in the wake where fog is stirred but not carved.
-                float h = p.y - groundY;
-                h -= (n - 0.5) * _TopBillow * _FogHeight * 2.0;
-                h -= speed * _WakeLift * (1.0 - inter.z);
-                heightN = saturate(h / _FogHeight);
-                float hm = 1.0 - heightN;
-                hm *= hm;
+                        float d = saturate((n - _Coverage) / max(1.0 - _Coverage, 0.001));
+                        d = lerp(1.0, d, _NoiseStrength) * hm;
 
-                float d = saturate((n - _Coverage) / max(1.0 - _Coverage, 0.001));
-                d = lerp(1.0, d, _NoiseStrength) * hm;
+                        d *= 1.0 - inter.z * _ClearStrength;
+                        d *= 1.0 - ApplyFogVoids(p) * _FogVoidStrength;
 
-                d *= 1.0 - inter.z * _ClearStrength;
-                d *= 1.0 - ApplyFogVoids(p) * _FogVoidStrength;
-
-                float2 edge = saturate((0.5 - abs(pOS.xz)) / _EdgeFade);
-                d *= edge.x * edge.y;
-                return d;
+                        float2 edge = saturate((0.5 - abs(pOS.xz)) / _EdgeFade);
+                        d *= edge.x * edge.y;
+                        result = float2(d, heightN);
+                    }
+                }
+                return result;
             }
 
             half4 frag(Varyings IN) : SV_Target
@@ -290,7 +296,12 @@ Shader "GoodCopBadCop/GroundFog"
                 if (endDist <= startDist) return 0;
 
                 int steps = (int)_Steps;
-                float stepLen = (endDist - startDist) / steps;
+                float span = endDist - startDist;
+                // Short, depth-clipped rays otherwise pay for the full distant view.
+                // Keep at least 12 samples (unless authored lower), and at least
+                // six per cell of the highest noise octave when reducing work.
+                float spacing = min(_SampleSpacing, 1.0 / (6.0 * 4.07 * _NoiseScale));
+                float stepLen = max(span / steps, min(spacing, span / 12.0));
 
                 // Adaptive step: limit how much height each step covers to a fraction of the fog height,
                 // so a thin layer is always sampled several times. A ray's direction is constant, so this
@@ -334,11 +345,12 @@ Shader "GoodCopBadCop/GroundFog"
                         continue;
                     }
 
-                    float heightN;
-                    float d = FogDensity(p, pOS, groundY, heightN);
+                    float2 sampleFog = FogDensityAndHeight(p, pOS, groundY);
+                    float d = sampleFog.x;
+                    float heightN = sampleFog.y;
                     d *= saturate(dist / max(_NearFade, 0.001));
                     float farT = saturate((dist - fadeStart) / fadeLen);
-                    d *= pow(1.0 - farT * farT * (3.0 - 2.0 * farT), _FarFadePower);
+                    d *= pow(saturate(1.0 - farT * farT * (3.0 - 2.0 * farT)), _FarFadePower);
 
                     if (d > 0.001)
                     {

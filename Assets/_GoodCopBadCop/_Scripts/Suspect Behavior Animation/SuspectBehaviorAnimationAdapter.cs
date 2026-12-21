@@ -327,6 +327,16 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
         private IEnumerator PlayWithPauses(ActivePreset active)
         {
+            // Leave the normal Animator in control on arrival and after a one-shot.
+            // Use a shorter first gap so the clue can surface early in the inspection.
+            StopTransitionCoroutine();
+            StopAudioCoroutine();
+            StopGraph();
+            currentPreset = active.Preset;
+            currentClip = null;
+            isInPause = true;
+            yield return new WaitForSeconds(active.Preset.SelectPauseSeconds(active.SequenceSeed, -1) * 0.5f);
+
             int cycleIndex = 0;
             AnimationClip previousClip = null;
 
@@ -345,7 +355,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 if (active.Preset.MaxPlaySeconds > 0f)
                     clipSeconds = Mathf.Min(clipSeconds, active.Preset.MaxPlaySeconds);
 
-                float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds);
+                float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds - active.Preset.BlendOutSeconds);
                 if (playSeconds > 0f)
                     yield return new WaitForSeconds(playSeconds);
 

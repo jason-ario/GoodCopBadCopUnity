@@ -1224,7 +1224,7 @@ public class PickableObject : Interactable
         transform.position = position;
         transform.rotation = rotation;
 
-        if (_rb != null)
+        if (_rb != null && !_rb.isKinematic)
         {
             _rb.linearVelocity = Vector3.zero;
             _rb.angularVelocity = Vector3.zero;

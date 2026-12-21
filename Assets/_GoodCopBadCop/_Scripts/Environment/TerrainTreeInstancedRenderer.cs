@@ -34,6 +34,9 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
     [Tooltip("Max tree draw distance. 0 = use the terrain's Tree Distance.")]
     [SerializeField] private float maxDistanceOverride;
 
+    [Tooltip("Avoid offscreen colour passes and prefer simpler meshes in dense fog. Disable for comparison with the authored LODs.")]
+    [SerializeField] private bool optimizeDistantTrees = true;
+
     [Header("Rendering")]
     [Tooltip("Light probe mode for the instanced draws. The scene has no baked probes, so BlendProbes resolves to the ambient probe like the terrain did.")]
     [SerializeField] private LightProbeUsage lightProbeUsage = LightProbeUsage.BlendProbes;
@@ -63,6 +66,17 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         // Shadow-less copy used for trees beyond the main light's shadow distance (their
         // shadows can't land in the shadow map anyway). Null when the part casts no shadows.
         public Part noShadowTwin;
+        public Part shadowOnlyTwin;
+
+        public Part WithShadows(ShadowCastingMode mode)
+        {
+            return new Part
+            {
+                mesh = mesh, submesh = submesh, material = material, local = local,
+                localIsIdentity = localIsIdentity, shadows = mode,
+                receiveShadows = receiveShadows, layer = layer,
+            };
+        }
 
         public void Add(in Matrix4x4 matrix)
         {
@@ -97,6 +111,7 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
     private Vector3[] _treeLodPoints = new Vector3[0];
     private float[] _treeLodSizes = new float[0];
     private Vector3[] _treeCenters = new Vector3[0];
+    private Vector3[] _treeExtents = new Vector3[0];
     private float[] _treeRadii = new float[0];
     private int[] _treePrototype = new int[0];
 
@@ -348,17 +363,10 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
                 };
                 if (part.shadows == ShadowCastingMode.On || part.shadows == ShadowCastingMode.TwoSided)
                 {
-                    part.noShadowTwin = new Part
-                    {
-                        mesh = mesh,
-                        submesh = sub,
-                        material = part.material,
-                        local = local,
-                        localIsIdentity = identity,
-                        shadows = ShadowCastingMode.Off,
-                        receiveShadows = part.receiveShadows,
-                        layer = layer,
-                    };
+                    part.noShadowTwin = part.WithShadows(ShadowCastingMode.Off);
+                    // ShadowsOnly cannot also express TwoSided, so keep those draws intact.
+                    if (part.shadows == ShadowCastingMode.On)
+                        part.shadowOnlyTwin = part.WithShadows(ShadowCastingMode.ShadowsOnly);
                 }
                 parts.Add(part);
             }
@@ -395,6 +403,7 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         _treeLodPoints = new Vector3[instances.Length];
         _treeLodSizes = new float[instances.Length];
         _treeCenters = new Vector3[instances.Length];
+        _treeExtents = new Vector3[instances.Length];
         _treeRadii = new float[instances.Length];
         _treePrototype = new int[instances.Length];
         _treeCount = 0;
@@ -419,6 +428,7 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
             _treeLodPoints[t] = matrix.MultiplyPoint3x4(prototype.lodReference);
             _treeLodSizes[t] = prototype.lodSize * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
             _treeCenters[t] = bounds.center;
+            _treeExtents[t] = bounds.extents;
             _treeRadii[t] = bounds.extents.magnitude;
             _treePrototype[t] = prototypeIndex;
 
@@ -471,6 +481,12 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         if (_treeCount == 0) return;
         if (cam.cameraType != CameraType.Game && cam.cameraType != CameraType.SceneView) return;
 
+        if (cam.cullingMask == 0)
+        {
+            if (cam.cameraType == CameraType.Game) LastFrameDrawCalls = LastFrameInstances = 0;
+            return;
+        }
+
         GeometryUtility.CalculateFrustumPlanes(cam, _planes);
         for (int p = 0; p < 6; p++)
         {
@@ -484,6 +500,9 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         bool orthographic = cam.orthographic;
         float halfTan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
         int cullingMask = cam.cullingMask;
+        Vector3 forward = cam.transform.forward;
+        bool optimize = optimizeDistantTrees && !orthographic && cam.cameraType == CameraType.Game;
+        GetFogRange(optimize, out float fogStart, out float fogEnd);
 
         // URP keeps shadow distance on the pipeline asset (QualitySettings' value is ignored).
         var urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -504,26 +523,42 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
                 int i = _cellTrees[k];
                 float distanceSq = (_treeLodPoints[i] - cameraPosition).sqrMagnitude;
                 if (distanceSq > maxDistanceSq) continue;
+                float distance = Mathf.Sqrt(distanceSq);
+                bool beyondShadows = distance - _treeRadii[i] > shadowDistance;
                 if (!SphereInFrustum(_treeCenters[i], _treeRadii[i])) continue;
+                bool offscreen = optimize && !InView(_treeCenters[i], _treeExtents[i]);
+                if (offscreen && beyondShadows) continue;
 
                 float relativeHeight = orthographic
                     ? _treeLodSizes[i] * 0.5f * lodBias / Mathf.Max(cam.orthographicSize, 0.0001f)
-                    : _treeLodSizes[i] * 0.5f * lodBias / (Mathf.Max(Mathf.Sqrt(distanceSq), 0.0001f) * halfTan);
+                    : _treeLodSizes[i] * 0.5f * lodBias / (Mathf.Max(distance, 0.0001f) * halfTan);
 
                 Lod[] lods = _prototypes[_treePrototype[i]].lods;
+                float detailHeight = relativeHeight;
+                if (lods.Length > 1)
+                {
+                    float depth = Vector3.Dot(_treeCenters[i] - cameraPosition, forward) - _treeRadii[i];
+                    if (depth > fogStart)
+                    {
+                        float fade = Mathf.InverseLerp(fogStart, fogEnd, depth);
+                        detailHeight *= Mathf.Lerp(1f, 0.35f, fade);
+                    }
+                }
                 Lod lod = null;
                 for (int l = 0; l < lods.Length; l++)
                 {
+                    // Keep the original visibility cutoff, including empty billboard
+                    // levels. Fog can only substitute another visible mesh.
                     if (relativeHeight >= lods[l].screenHeight)
                     {
                         lod = lods[l];
+                        while (l + 1 < lods.Length && detailHeight < lod.screenHeight &&
+                               lod.parts.Length > 0 && lods[l + 1].parts.Length > 0)
+                            lod = lods[++l];
                         break;
                     }
                 }
                 if (lod == null) continue;
-
-                // Distance minus radius: a tree whose bounds reach into shadow range still casts.
-                bool beyondShadows = Mathf.Sqrt(distanceSq) - _treeRadii[i] > shadowDistance;
 
                 Matrix4x4 treeMatrix = _treeMatrices[i];
                 Part[] parts = lod.parts;
@@ -535,6 +570,11 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
                     {
                         if (part.shadows == ShadowCastingMode.ShadowsOnly) continue;
                         if (part.noShadowTwin != null) part = part.noShadowTwin;
+                    }
+                    else if (offscreen)
+                    {
+                        if (part.shadows == ShadowCastingMode.Off) continue;
+                        if (part.shadowOnlyTwin != null) part = part.shadowOnlyTwin;
                     }
                     if (part.count == 0) _activeParts.Add(part);
                     if (part.localIsIdentity) part.Add(treeMatrix);
@@ -575,6 +615,45 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
             LastFrameDrawCalls = draws;
             LastFrameInstances = instances;
         }
+    }
+
+    private static void GetFogRange(bool optimize, out float fogStart, out float fogEnd)
+    {
+        fogStart = float.PositiveInfinity;
+        fogEnd = float.PositiveInfinity;
+        if (optimize && RenderSettings.fog)
+        {
+            // Use eye depth, as in URP. Transition from ~50% to ~5% transmittance.
+            if (RenderSettings.fogMode == FogMode.Linear)
+            {
+                float start = RenderSettings.fogStartDistance;
+                float end = RenderSettings.fogEndDistance;
+                fogStart = Mathf.Lerp(start, end, 0.5f);
+                fogEnd = Mathf.Lerp(start, end, 0.95f);
+            }
+            else if (RenderSettings.fogDensity > 0f)
+            {
+                bool squared = RenderSettings.fogMode == FogMode.ExponentialSquared;
+                fogStart = (squared ? 0.833f : 0.693f) / RenderSettings.fogDensity;
+                fogEnd = (squared ? 1.731f : 2.996f) / RenderSettings.fogDensity;
+            }
+            fogStart = Mathf.Max(12f, fogStart);
+            fogEnd = Mathf.Max(fogStart + 10f, fogEnd);
+        }
+    }
+
+    private bool InView(Vector3 center, Vector3 extents)
+    {
+        // Keep one metre of padding for wind sway in the colour pass. Project the actual
+        // bounds onto each frustum normal instead of using the tree's full height.
+        float inset = Mathf.Max(0f, frustumPadding - 1f);
+        for (int p = 0; p < 6; p++)
+        {
+            Vector3 n = _planes[p].normal;
+            float radius = Mathf.Abs(n.x) * extents.x + Mathf.Abs(n.y) * extents.y + Mathf.Abs(n.z) * extents.z;
+            if (_planes[p].GetDistanceToPoint(center) < inset - radius) return false;
+        }
+        return true;
     }
 
     private bool SphereInFrustum(Vector3 center, float radius)

@@ -105,6 +105,28 @@ public class SuspectRecord
     /// </summary>
     public int quarantinedOnDay = -1;
 
+    // Independent of the quarantine cooldown. Old saves default to None.
+    public enum BribeMemory { None, PendingGreeting, Recalled }
+    public BribeMemory quarantinedAfterBribe;
+    public bool RemembersBrokenBribe => quarantinedAfterBribe != BribeMemory.None;
+
+    public void RecordQuarantine(int day, bool bribeCollected)
+    {
+        pendingVaccineReset = true;
+        hasEnteredCity = false;
+        populationKillPending = false;
+        quarantinedOnDay = day;
+        if (bribeCollected)
+            quarantinedAfterBribe = BribeMemory.PendingGreeting;
+    }
+
+    public bool TryRecallBrokenBribe()
+    {
+        if (quarantinedAfterBribe != BribeMemory.PendingGreeting) return false;
+        quarantinedAfterBribe = BribeMemory.Recalled;
+        return true;
+    }
+
     /// <summary>
     /// Returns true if this suspect is currently serving their quarantine cooldown and should be
     /// excluded from the given day's shift pool. Derived from the same

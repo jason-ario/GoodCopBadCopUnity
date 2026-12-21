@@ -77,8 +77,11 @@ public class ObiSolverDistanceCulling : MonoBehaviour
 
     private readonly List<FrozenRope> _frozenRopes = new List<FrozenRope>();
 
+    private GoodCopBadCop.Rendering.PointOfInterestLod _location;
+
     private void Awake()
     {
+        _location = GetComponentInParent<GoodCopBadCop.Rendering.PointOfInterestLod>();
         _obiSolver = GetComponent<ObiSolver>();
 
         if (pickableObject == null)
@@ -338,6 +341,7 @@ public class ObiSolverDistanceCulling : MonoBehaviour
             rope.meshFilter.sharedMesh = rope.bakedMesh;
             rope.meshRenderer.sharedMaterial = liveRenderer.material;
             rope.meshRenderer.enabled = true;
+            if (_location) _location.RegisterRenderer(rope.meshRenderer);
 
             liveRenderer.enabled = false;
         }

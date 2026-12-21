@@ -26,6 +26,7 @@ public class WorkdaySaveState
     public int SuspectsFled;
     public ShiftSubjectResult[] SubjectResults = Array.Empty<ShiftSubjectResult>();
     public int SuspectIndex;
+    public bool RoofWatcherRolled;
     public int Cash;
     public PickableObjectSaveData[] Pickables = Array.Empty<PickableObjectSaveData>();
     public string[] PlayerInventoryItemIds = Array.Empty<string>();
@@ -36,6 +37,7 @@ public class WorkdaySaveState
     public GraffitiTaskSaveState Graffiti = new();
     public TrashTaskSaveState Trash = new();
     public BloodTaskSaveState Blood = new();
+    public InspectionSaveState Inspection;
     public MailTaskSaveState Mail = new();
     public FenceTaskSaveState FenceRepair = new();
     public FollowTrailTaskSaveState FollowTrail = new();
@@ -117,6 +119,7 @@ public class TrashTaskSaveState
 [Serializable]
 public class MailTaskSaveState
 {
+    public string[] Prohibited;
     public bool IsActive;
     public int SortedCount;
     public int TotalCount;

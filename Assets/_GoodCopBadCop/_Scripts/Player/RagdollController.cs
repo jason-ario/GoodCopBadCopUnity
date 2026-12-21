@@ -44,6 +44,7 @@ public class RagdollController : MonoBehaviour
     [Tooltip("Angular damping applied to all ragdoll Rigidbodies when inside an underwater zone.")]
     [SerializeField] private float underwaterAngularDamping = 4f;
 
+    private LayerMask[] _originalLimbExclusions;
     private PlayerHealth _playerHealth;
     private CharacterController _characterController;
     private NetworkTransform _networkTransform;
@@ -100,6 +101,11 @@ public class RagdollController : MonoBehaviour
             ragdollRigidbodies = GetComponentsInChildren<Rigidbody>();
         if (ragdollColliders == null || ragdollColliders.Length == 0)
             ragdollColliders = GetComponentsInChildren<Collider>();
+
+        _originalLimbExclusions = new LayerMask[ragdollColliders.Length];
+        for (int i = 0; i < ragdollColliders.Length; i++)
+            if (ragdollColliders[i] != null)
+                _originalLimbExclusions[i] = ragdollColliders[i].excludeLayers;
 
         _characterController = GetComponent<CharacterController>();
         _networkTransform = GetComponent<NetworkTransform>();
@@ -385,10 +391,15 @@ public class RagdollController : MonoBehaviour
         else if (active)
             StartFreezeTimer();
 
-        foreach (var col in ragdollColliders)
+        int playerMask = LayerMask.GetMask("Player");
+        for (int i = 0; i < ragdollColliders.Length; i++)
         {
-            if (col.gameObject != gameObject)
+            Collider col = ragdollColliders[i];
+            if (col != null && col.gameObject != gameObject)
             {
+                // Keep world contacts and interaction rays, even after the corpse freezes.
+                // Restore the authored mask for living hitboxes on revival.
+                col.excludeLayers = _originalLimbExclusions[i].value | (active ? playerMask : 0);
                 col.enabled = active;
 
                 // Real ragdoll physics needs solid (non-trigger) colliders to collide with the

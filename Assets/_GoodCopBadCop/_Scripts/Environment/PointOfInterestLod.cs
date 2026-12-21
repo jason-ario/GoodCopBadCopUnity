@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using GogoGaga.OptimizedRopesAndCables;
+using VolumetricLights;
 
 namespace GoodCopBadCop.Rendering
 {
@@ -20,11 +22,10 @@ namespace GoodCopBadCop.Rendering
     ///     and density, so weather presets and BunkerFogZone are respected). Large pieces stay so
     ///     silhouettes against the skybox don't pop. With fog off this tier does nothing.
     ///
-    /// Culling only ever touches <see cref="Renderer.forceRenderingOff"/> (nothing else in the
-    /// project writes it), so gameplay that toggles <c>enabled</c>/<c>SetActive</c>, colliders,
-    /// raycasts, NetworkObjects and scripts are unaffected. Distances use each renderer's live
-    /// bounds, so carried/moved props are judged where they currently are. Renderers created
-    /// under the root after Start are not managed. Pure presentation: no network state.
+    /// Mesh culling uses live bounds, including for carried props. Runtime mesh creators
+    /// can call RegisterRenderer. At whole-location distance also suspend local display
+    /// cameras, decorative cables, volumetrics and ambient particles. Never deactivate
+    /// gameplay objects, lights, colliders or network behaviours.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PointOfInterestLod : MonoBehaviour
@@ -65,6 +66,9 @@ namespace GoodCopBadCop.Rendering
         [Tooltip("The fog tier never culls closer than this (m), whatever the fog density.")]
         [SerializeField] private float _minFogCullDistance = 60f;
 
+        [Tooltip("Suspend decorative effects and X-ray feeds while this location is distant.")]
+        [SerializeField] private bool _cullPresentation = true;
+
         [Header("Exclusions")]
         [Tooltip("Renderers under these transforms are never culled (e.g. landmarks that must stay visible).")]
         [SerializeField] private Transform[] _neverCull = new Transform[0];
@@ -75,6 +79,14 @@ namespace GoodCopBadCop.Rendering
 
         private readonly List<Renderer> _renderers = new List<Renderer>();
         private readonly List<bool> _culledByUs = new List<bool>();
+        private readonly List<Behaviour> _effects = new List<Behaviour>();
+        private readonly List<Behaviour> _suspended = new List<Behaviour>();
+        private readonly List<LineRenderer> _lines = new List<LineRenderer>();
+        private readonly List<LineRenderer> _hiddenLines = new List<LineRenderer>();
+        private readonly List<ParticleSystem> _ambient = new List<ParticleSystem>();
+        private readonly HashSet<ParticleSystem> _paused = new HashSet<ParticleSystem>();
+        private readonly HashSet<ParticleSystemRenderer> _hiddenParticles = new HashSet<ParticleSystemRenderer>();
+        private bool _presentationSuspended;
         private float _nextEvaluateTime;
         private Vector3 _lastCameraPosition;
         private bool _wasGloballyEnabled = true;
@@ -138,24 +150,117 @@ namespace GoodCopBadCop.Rendering
             _renderers.Clear();
             _culledByUs.Clear();
 
-            var excluded = new HashSet<Renderer>();
-            foreach (Transform root in _neverCull)
-            {
-                if (root == null) continue;
-                foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
-                    excluded.Add(r);
-            }
-
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
             {
-                if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
-                if (excluded.Contains(r)) continue;
-                _renderers.Add(r);
-                _culledByUs.Add(false);
+                if (Excluded(r.transform)) continue;
+                if (r is MeshRenderer || r is SkinnedMeshRenderer)
+                {
+                    TrackMesh(r);
+                    // Only authored meshes define the static footprint.
+                    if (_hasLocationBounds) _locationBounds.Encapsulate(r.bounds);
+                    else { _locationBounds = r.bounds; _hasLocationBounds = true; }
+                }
+            }
 
-                // Overall footprint captured once; the location itself does not move.
-                if (_hasLocationBounds) _locationBounds.Encapsulate(r.bounds);
-                else { _locationBounds = r.bounds; _hasLocationBounds = true; }
+            foreach (var feed in GetComponentsInChildren<XRayCamera>(true))
+            {
+                if (Excluded(feed.transform)) continue;
+                _effects.Add(feed);
+                _effects.Add(feed.GetComponent<Camera>());
+            }
+            foreach (var rope in GetComponentsInChildren<Rope>(true))
+            {
+                if (Excluded(rope.transform)) continue;
+                _effects.Add(rope);
+                if (rope.TryGetComponent(out RopeWindEffect wind)) _effects.Add(wind);
+                _lines.Add(rope.GetComponent<LineRenderer>());
+            }
+            foreach (var volume in GetComponentsInChildren<VolumetricLight>(true))
+                if (!Excluded(volume.transform)) _effects.Add(volume);
+
+            foreach (var ps in GetComponentsInChildren<ParticleSystem>(true))
+                if (ps.main.loop && ps.main.playOnAwake && !Excluded(ps.transform))
+                    _ambient.Add(ps);
+        }
+
+        private bool Excluded(Transform child)
+        {
+            foreach (var root in _neverCull)
+                if (root && child.IsChildOf(root)) return true;
+            return false;
+        }
+
+        public void RegisterRenderer(MeshRenderer mesh)
+        {
+            if (!mesh || Excluded(mesh.transform) || _renderers.Contains(mesh)) return;
+            TrackMesh(mesh);
+            _nextEvaluateTime = 0f;
+        }
+
+        private void TrackMesh(Renderer mesh)
+        {
+            _renderers.Add(mesh);
+            _culledByUs.Add(false);
+        }
+
+        private void SetPresentationSuspended(bool suspend)
+        {
+            if (_presentationSuspended == suspend) return;
+            _presentationSuspended = suspend;
+            if (suspend)
+            {
+                foreach (var effect in _effects)
+                {
+                    if (!effect || !effect.enabled) continue;
+                    _suspended.Add(effect);
+                    effect.enabled = false;
+                }
+                foreach (var line in _lines)
+                {
+                    if (!line || line.forceRenderingOff) continue;
+                    _hiddenLines.Add(line);
+                    line.forceRenderingOff = true;
+                }
+                return;
+            }
+
+            foreach (var effect in _suspended)
+                if (effect) effect.enabled = true;
+            _suspended.Clear();
+            foreach (var line in _hiddenLines)
+                if (line) line.forceRenderingOff = false;
+            _hiddenLines.Clear();
+            foreach (var renderer in _hiddenParticles)
+                if (renderer) renderer.forceRenderingOff = false;
+            _hiddenParticles.Clear();
+            foreach (var ps in _paused)
+                if (ps && ps.isPaused && ps.gameObject.activeInHierarchy) ps.Play(false);
+            _paused.Clear();
+        }
+
+        private void UpdateAmbient(Vector3 cameraPosition, float distanceSquared)
+        {
+            // An item may leave or return to the location without a POI transition.
+            foreach (var ps in _ambient)
+            {
+                if (!ps || !ps.gameObject.activeInHierarchy) continue;
+                var renderer = ps.GetComponent<ParticleSystemRenderer>();
+                if ((ps.transform.position - cameraPosition).sqrMagnitude > distanceSquared)
+                {
+                    if (!ps.isPlaying) continue;
+                    ps.Pause(false);
+                    _paused.Add(ps);
+                    if (renderer && !renderer.forceRenderingOff)
+                    {
+                        renderer.forceRenderingOff = true;
+                        _hiddenParticles.Add(renderer);
+                    }
+                }
+                else
+                {
+                    if (renderer && _hiddenParticles.Remove(renderer)) renderer.forceRenderingOff = false;
+                    if (_paused.Remove(ps) && ps.isPaused) ps.Play(false);
+                }
             }
         }
 
@@ -220,6 +325,8 @@ namespace GoodCopBadCop.Rendering
             }
 
             CulledCount = culled;
+            SetPresentationSuspended(wholeCulled && _cullPresentation);
+            if (_presentationSuspended) UpdateAmbient(camPos, wholeSqr);
         }
 
         /// <summary>
@@ -260,6 +367,7 @@ namespace GoodCopBadCop.Rendering
                 if (_renderers[i] != null) _renderers[i].forceRenderingOff = false;
                 _culledByUs[i] = false;
             }
+            SetPresentationSuspended(false);
             CulledCount = 0;
             IsWholeLocationCulled = false;
         }
