@@ -262,7 +262,7 @@ public class MeleeWeaponHitbox : NetworkBehaviour
             // would never take damage or even flinch. Checking MutantEnemy/SuspectCharacter first
             // ensures an active mutant is always damaged as a mutant, tag notwithstanding.
             // CanBeDamagedByPlayers also admits dormant lineup mutants attacking the booth window.
-            var monster = col.GetComponentInParent<GoodCopBadCop.Enemies.WaterMonster>();
+            var monster = col.GetComponentInParent<GoodCopBadCop.Enemies.WildernessMonster>();
             if (monster != null && monster.IsSpawned)
             {
                 Vector3 contact = col.ClosestPoint(attackOrigin);
@@ -608,7 +608,7 @@ public class MeleeWeaponHitbox : NetworkBehaviour
         {
             case HitKind.Mutant:
             {
-                if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WaterMonster monster))
+                if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WildernessMonster monster))
                 {
                     monster.TakeDamage(damage);
                     break;

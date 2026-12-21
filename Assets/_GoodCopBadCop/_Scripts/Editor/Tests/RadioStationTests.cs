@@ -9,6 +9,18 @@ namespace GoodCopBadCop.Tests.Editor
     public class RadioStationTests
     {
         [Test]
+        public void WatcherLocksTheBitePointAndAllowsADodge()
+        {
+            var visit = new TowerVisit { Start = 10, Noticed = 13, Aim = Vector3.up * 1.45f };
+            Assert.Less(visit.SinceBite(15.4), 0);
+            Assert.Greater(visit.SinceBite(16), 0);
+            Assert.True(visit.InReach(Vector3.zero));
+            Assert.False(visit.InReach(Vector3.right * 1.5f));
+            Assert.False(visit.Finished(19));
+            Assert.True(visit.Finished(22));
+        }
+
+        [Test]
         public void PatchBayRequiresTheWholeSignalChain()
         {
             var state = new RadioState { Phase = RadioPhase.Patching };
@@ -259,6 +271,8 @@ namespace GoodCopBadCop.Tests.Editor
             var foot = ends.Single(a => !a.Descending);
             var exit = ends.Single(a => a.Descending);
             Assert.AreEqual(foot.LandingGuard, exit.LandingGuard);
+            Assert.NotNull(foot.Step);
+            Assert.AreEqual(foot.Step, exit.Step);
             Assert.AreEqual(ServiceLadder.Height, exit.transform.position.y - foot.transform.position.y, .01f);
         }
 

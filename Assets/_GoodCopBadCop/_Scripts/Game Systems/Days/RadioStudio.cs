@@ -49,11 +49,6 @@ namespace GoodCopBadCop.Broadcast
             if (_monitor == null) _monitor = NewsReceiver.Create(Seat, 13);
             LiveSign.SetActive(state.Audible);
             Bay.Show(state);
-            if (Watcher && _state.Phase != state.Phase)
-            {
-                if (_state.Phase == RadioPhase.Tower && state.Tuned) Watcher.Arm();
-                else if (state.Phase != RadioPhase.Visited) Watcher.ResetEncounter();
-            }
             if (_state.Phase != state.Phase && state.NeedsTuning)
             {
                 bool relay = state.Phase == RadioPhase.Tower;
@@ -166,6 +161,8 @@ namespace GoodCopBadCop.Broadcast
         private void LateUpdate()
         {
             var player = PlayerInstance.Instance;
+            // The station can spawn before the terrain is active during scene loading.
+            if (player && Watcher) Watcher.PlantGrove();
             var view = player ? player.PlayerInteractionController?.cam : null;
             float distance = view ? Vector3.Distance(view.transform.position, TowerSwitch.position) : 100;
             float amount = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(15, 4, distance));

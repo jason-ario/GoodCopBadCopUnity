@@ -8,9 +8,12 @@ public sealed class ServiceLadder : Interactable
     public bool Descending;
     public AudioClip Step;
 
-    public void PlayStep()
+    public void PlayStep(int step)
     {
-        if (Step && SFXController.Instance) SFXController.Instance.Play(Step);
+        if (!Step || !SFXController.Instance) return;
+        // Alternate boot strikes and let the steel ring out between contacts.
+        bool heavy = (step & 1) == 0;
+        SFXController.Instance.Play(Step, heavy ? .32f : .25f, heavy ? .78f : .91f);
     }
 
     public const float Spacing = .36f;

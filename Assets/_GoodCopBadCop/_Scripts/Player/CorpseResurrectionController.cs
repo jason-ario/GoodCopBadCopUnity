@@ -601,6 +601,23 @@ public class CorpseResurrectionController : NetworkBehaviour
     }
 
 
+    // A body still in the watcher's jaws must not settle into collectible junk or resurrect.
+    internal void BeginAbductionServer()
+    {
+        if (!IsServer || !_playerHealth.IsDead) return;
+        ClearCorpseJunkServer();
+        BurnCorpse();
+    }
+
+    internal void FinishAbductionServer()
+    {
+        if (!IsServer || !IsSpawned || !_playerHealth.IsDead) return;
+        _hasActiveCorpse = false;
+        // Keep the player object available to the spectator/revive flow. The body
+        // disappears on all peers, including clients that join after the dive.
+        _isBurnedAway.Value = true;
+    }
+
     // ── Burn API (server-only) ─────────────────────────────────────────────────
 
     /// <summary>

@@ -114,8 +114,8 @@ public partial class PlayerMovementController
             if (Mathf.Abs(input) < .12f) input = 0;
             int oldStep = Mathf.FloorToInt(_climbHeight / (2 * ServiceLadder.Spacing));
             _climbHeight = Mathf.Clamp(_climbHeight + input * dt * 1.88f, 0, top);
-            if (oldStep != Mathf.FloorToInt(_climbHeight / (2 * ServiceLadder.Spacing)))
-                _ladder.PlayStep();
+            int step = Mathf.FloorToInt(_climbHeight / (2 * ServiceLadder.Spacing));
+            if (oldStep != step) _ladder.PlayStep(step);
         }
         var target = foot.TransformPoint(0, _climbHeight + .085f, depth);
         var before = transform.position;

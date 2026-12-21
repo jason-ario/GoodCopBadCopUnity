@@ -34,6 +34,38 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void CeremonyGarmentsCoverTheCivilianRosterWithoutChangingEverydayPrefabs()
+        {
+            var wardrobe = Resources.Load<CeremonyWardrobe>("CeremonyWardrobe");
+            Assert.IsNotNull(wardrobe);
+            Assert.IsNotNull(wardrobe.kerchief);
+            var fitted = new System.Collections.Generic.HashSet<SuspectData>();
+            foreach (var fit in wardrobe.fittings)
+            {
+                Assert.IsNotNull(fit.character);
+                Assert.IsTrue(fitted.Add(fit.character), fit.character.name);
+                Assert.AreEqual("Female", fit.character.Sex);
+                Assert.IsNotNull(fit.scarf);
+                var prefab = fit.character.CharacterPrefab;
+                Assert.AreEqual(fit.character, prefab.Data);
+                Assert.IsTrue(prefab.animator.isHuman);
+                Assert.IsNull(prefab.GetComponentInChildren<CeremonySkirt>(true));
+                Assert.IsNull(prefab.animator.GetBoneTransform(HumanBodyBones.Head).Find("Ceremony kerchief"));
+                if (fit.skirt)
+                    Assert.Greater(fit.skirtWidths.z, fit.skirtWidths.x);
+            }
+
+            var folders = new[] { "Assets/_GoodCopBadCop/_Data/Suspects/Suspect Datas" };
+            foreach (var guid in AssetDatabase.FindAssets("t:SuspectData", folders))
+            {
+                var person = AssetDatabase.LoadAssetAtPath<SuspectData>(AssetDatabase.GUIDToAssetPath(guid));
+                // Jana already wears a veil and gown. The cultist wears a hooded robe.
+                if (person.Sex == "Female" && person.name != "Jana" && person.name != "Female Cultist")
+                    Assert.IsTrue(fitted.Contains(person), person.name);
+            }
+        }
+
+        [Test]
         public void EveryServicePlaceHasANetworkSuspectAndAnimation()
         {
             var service = AssetDatabase.LoadAssetAtPath<GameObject>(

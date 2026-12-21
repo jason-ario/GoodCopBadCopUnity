@@ -280,7 +280,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
                 // silently swallowed by MutantEnemy's own dormancy guard, never reaching
                 // PlayerHealth at all.
                 // CanBeDamagedByPlayers = IsActive, plus dormant lineup mutants attacking the booth window.
-                var monster = hit.collider.GetComponentInParent<GoodCopBadCop.Enemies.WaterMonster>();
+                var monster = hit.collider.GetComponentInParent<GoodCopBadCop.Enemies.WildernessMonster>();
                 if (monster != null && monster.IsSpawned)
                 {
                     pelletEndPoints[i] = hit.point;
@@ -596,7 +596,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
                 if (!mutantRefs[i].TryGet(out NetworkObject targetObj) || targetObj == null) continue;
 
-                if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WaterMonster monster))
+                if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WildernessMonster monster))
                 {
                     int validContacts = 0;
                     int end = sliceStart + Mathf.Clamp(reportedPellets, 0, _pelletCount);

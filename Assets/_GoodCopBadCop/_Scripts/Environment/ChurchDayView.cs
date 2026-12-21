@@ -9,6 +9,8 @@ namespace GoodCopBadCop.EnvironmentSystem
     {
         [Tooltip("One-based campaign days with a service. Leave empty for an abandoned church every day.")]
         [SerializeField] private int[] ceremonyDays = Array.Empty<int>();
+        [Tooltip("Dress participating women when the service starts.")]
+        [SerializeField] private bool useCeremonyAttire = true;
         [SerializeField] private GameObject[] abandonedOnly;
         [SerializeField] private GameObject ceremony;
         [SerializeField] private Renderer church;
@@ -72,7 +74,9 @@ namespace GoodCopBadCop.EnvironmentSystem
             while (posed < participants.Count)
             {
                 if (!spawned.TryGetValue(participants[posed], out var actor)) return;
-                places[posed].Pose(actor.GetComponent<SuspectCharacter>());
+                var person = actor.GetComponent<SuspectCharacter>();
+                places[posed].Pose(person);
+                if (useCeremonyAttire) CeremonyWardrobe.Dress(person);
                 posed++;
             }
         }

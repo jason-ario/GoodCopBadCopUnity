@@ -55,6 +55,7 @@ public partial class ShiftManager
 
     private void RestoreRadio()
     {
+        if (_tower.Value.Active) FinishTowerVisit();
         if (Broadcast.Visiting) return;
         _radio.Value = RadioState.Load(SaveDataManager.Instance?.ActiveSlot);
         EnsureRadioOperator();
@@ -89,10 +90,94 @@ public partial class ShiftManager
         _announcer = null;
     }
 
-    private void ShowRadioState(RadioState before, RadioState after) => _studio.Show(after);
+    private readonly NetworkVariable<TowerVisit> _tower = new();
+
+    private void ShowRadioState(RadioState before, RadioState after)
+    {
+        _studio.Show(after);
+        if (!IsServer || !_studio.Watcher) return;
+        if (before.Phase == RadioPhase.Tower && after.Tuned)
+            _tower.Value = new TowerVisit { Active = true, Start = NetworkManager.ServerTime.Time };
+        else if (after.Phase != RadioPhase.Visited && _tower.Value.Active)
+            FinishTowerVisit();
+    }
+
+    private PlayerInstance TowerTarget(TowerVisit visit)
+    {
+        return visit.Noticed > 0 && NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(visit.Target, out var obj)
+            ? obj.GetComponent<PlayerInstance>() : null;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void NoticeTowerRpc(double start, RpcParams rpc = default)
+    {
+        var visit = _tower.Value;
+        double now = NetworkManager.ServerTime.Time;
+        if (!visit.Active || visit.Start != start || visit.Noticed != 0 || now - start < 1.2 ||
+            !NetworkManager.ConnectedClients.TryGetValue(rpc.Receive.SenderClientId, out var sender) ||
+            !sender.PlayerObject || !_studio.Watcher.OnDeck(sender.PlayerObject.GetComponent<PlayerInstance>())) return;
+
+        // The most exposed officer is the one closest to the creature, regardless of who saw it.
+        float nearest = float.PositiveInfinity;
+        foreach (var player in FindObjectsByType<PlayerInstance>())
+        {
+            if (!_studio.Watcher.OnDeck(player)) continue;
+            float distance = (player.transform.position - _studio.Watcher.Face.position).sqrMagnitude;
+            if (distance >= nearest) continue;
+            nearest = distance;
+            visit.Aim = player.transform.position + Vector3.up * TowerVisit.ChestHeight;
+            visit.Target = player.NetworkObjectId;
+            visit.Noticed = now;
+        }
+        _tower.Value = visit;
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsSpawned || !_studio || !_studio.Watcher) return;
+        var visit = _tower.Value;
+        var watcher = _studio.Watcher;
+        if (!visit.Active)
+        {
+            if (watcher.gameObject.activeSelf) watcher.ResetEncounter();
+            return;
+        }
+        double now = NetworkManager.ServerTime.Time;
+        if (visit.Finished(now))
+        {
+            if (IsServer) FinishTowerVisit();
+            watcher.ResetEncounter();
+            return;
+        }
+        var target = TowerTarget(visit);
+        if (IsServer && visit.Noticed > 0 && !visit.Resolved && visit.SinceBite(now) >= 0)
+        {
+            visit.Resolved = true;
+            if (watcher.OnDeck(target) && visit.InReach(target.transform.position) &&
+                target.TryGetComponent<CorpseResurrectionController>(out var corpse))
+            {
+                var health = target.PlayerHealth;
+                health.TakeDamage(health.MaxHealth, GoodCopBadCop.Effects.EffectKeys.MutantMeleeDamage, visit.Aim);
+                visit.Caught = health.IsDead;
+                if (visit.Caught) corpse.BeginAbductionServer();
+            }
+            _tower.Value = visit;
+        }
+        if (watcher.Present(visit, now, target)) NoticeTowerRpc(visit.Start);
+    }
+
+    private void FinishTowerVisit()
+    {
+        var visit = _tower.Value;
+        _tower.Value = default;
+        var target = TowerTarget(visit);
+        if (visit.Caught && target && target.PlayerHealth.IsDead)
+            target.GetComponent<CorpseResurrectionController>().FinishAbductionServer();
+    }
 
     private void StopRadioSync()
     {
+        if (_studio && _studio.Watcher) _studio.Watcher.ResetEncounter();
         OnDayStart -= RestoreRadio;
         RemoveRadioOperator();
         _radio.OnValueChanged -= ShowRadioState;

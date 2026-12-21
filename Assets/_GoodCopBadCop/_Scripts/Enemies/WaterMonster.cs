@@ -8,7 +8,7 @@ using UnityEngine;
 namespace GoodCopBadCop.Enemies
 {
     [RequireComponent(typeof(Animator), typeof(NetworkObject), typeof(NetworkTransform))]
-    public sealed class WaterMonster : NetworkBehaviour
+    public sealed class WaterMonster : WildernessMonster
     {
         [SerializeField] private WaterVolume water;
         [SerializeField] private float detectionRange = 65f;
@@ -52,7 +52,7 @@ namespace GoodCopBadCop.Enemies
         private static readonly int Hurt = Animator.StringToHash("Hurt");
 
         // Damage staggers this hazard. It has no death/despawn state.
-        public void TakeDamage(float amount)
+        public override void TakeDamage(float amount)
         {
             if (!IsSpawned || !IsServer || !(amount > 0)) return;
             double now = NetworkManager.ServerTime.Time;

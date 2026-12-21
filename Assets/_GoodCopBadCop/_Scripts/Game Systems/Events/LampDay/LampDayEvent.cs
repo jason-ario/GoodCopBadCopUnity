@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using DG.Tweening;
+using GoodCopBadCop.EnvironmentSystem;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -71,6 +72,8 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     [SerializeField] private float _fallbackRingRadius = 6f;
 
     [Header("Villagers")]
+    [Tooltip("Dress participating women when the procession gathers.")]
+    [SerializeField] private bool _useCeremonyAttire = true;
     [SerializeField, Min(1)] private int _villagerCount = 8;
     [Tooltip("Used to pad the crowd when there aren't enough living residents (and in solo test runs with an empty run record).")]
     [SerializeField] private SuspectCharacter[] _fallbackVillagerPrefabs;
@@ -473,7 +476,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
             villager.LateralOffset = lateralOffsets[i];
             villager.SpeedFactor = 1f + UnityEngine.Random.Range(-_speedVariance, _speedVariance);
             villager.NoiseSeed = UnityEngine.Random.Range(0f, 1000f);
-            AttachTorchTo(villager);
+            AttachProcessionVisuals(villager);
             EnableAgentServer(villager, pos);
             _villagers.Add(villager);
             _villagerIds.Add(netObj.NetworkObjectId);
@@ -1594,8 +1597,11 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
         agent.ResetPath();
     }
 
-    private void AttachTorchTo(LampDayVillager villager) =>
+    private void AttachProcessionVisuals(LampDayVillager villager)
+    {
+        if (_useCeremonyAttire) CeremonyWardrobe.Dress(villager.Character);
         villager.AttachTorch(_torchPrefab, _torchGripOffset, _torchWorldScale, _torchGripHeight, _torchHandFollow);
+    }
 
     private static NavMeshAgent GetActiveAgent(LampDayVillager v)
     {
@@ -1709,7 +1715,7 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
                 villager = no.gameObject.AddComponent<LampDayVillager>();
                 villager.Init(this, character, isServer: false);
                 villager.SetReferenceWalkSpeed(_walkAnimReferenceSpeed);
-                AttachTorchTo(villager);
+                AttachProcessionVisuals(villager);
             }
         }
 

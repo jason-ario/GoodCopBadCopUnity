@@ -284,7 +284,7 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
             // player would always be misclassified as a mutant hit and silently swallowed by
             // MutantEnemy's own dormancy guard, never reaching PlayerHealth at all.
             // CanBeDamagedByPlayers = IsActive, plus dormant lineup mutants attacking the booth window.
-            var monster = hit.collider.GetComponentInParent<GoodCopBadCop.Enemies.WaterMonster>();
+            var monster = hit.collider.GetComponentInParent<GoodCopBadCop.Enemies.WildernessMonster>();
             if (monster != null && monster.IsSpawned)
                 return new FireHit(ShotKind.Mutant, new NetworkObjectReference(monster.NetworkObject), hit.point);
 
@@ -519,7 +519,7 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
 
         if (kind == ShotKind.Mutant)
         {
-            if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WaterMonster monster))
+            if (targetObj.TryGetComponent(out GoodCopBadCop.Enemies.WildernessMonster monster))
             {
                 monster.TakeDamage(_damage);
                 return;

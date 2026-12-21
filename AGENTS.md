@@ -26,6 +26,14 @@ For AI-assisted project coding tasks:
 - Before implementing a mechanic, find a comparable working feature and inspect its scripts, prefabs, and scene wiring. Reuse or extend the existing system whenever it covers the requested behavior. Do not build a parallel controller, interaction mode, input path, or UI for it. If a new system is necessary, explain the specific gap first.
 - Keep physical tasks in first person. Use the existing pickup, carry, placement, throw, and deposit systems for world objects. Reserve `DiegeticViewController` for interactions that actually need a dedicated close-up, such as the fridge and tool locker.
 
+## Animation quality baseline
+
+- Use the polished Rabbit Monster as the minimum quality reference for all new and revised animations. See `Assets/_GoodCopBadCop/_Scripts/Enemies/RabbitPose.cs` and `Assets/_GoodCopBadCop/_Prefabs/Monsters/Rabbit Monster.prefab`. Adapt the timing and personality to the subject.
+- Make the action readable through silhouette, anticipation, acceleration, contact, follow-through and recovery. Match gameplay events to visible contact. Blend cleanly into and out of the action, including interruptions.
+- Animate the whole body. Show weight moving through the feet, knees, hips, spine and shoulders. Give idles subtle shifts and asymmetric secondary motion. Let limbs compress before takeoff and absorb the landing.
+- Keep supporting feet planted on uneven terrain while allowing deliberate steps, pivots and airborne motion. Reuse IK and Legs Animator where appropriate for the rig.
+- Review motion at gameplay speed from the player's view and a side angle when practical. Check for sliding, floating, clipping, joint pops and abrupt transitions in Play Mode.
+
 ## Player interactions and station text
 
 - Check comparable gameplay features before adding new UI or interaction code. For close-up panels, follow the fridge and tool locker pattern with `DiegeticViewController`, a saved Cinemachine view camera, and the shared Back button, input, HUD and control handling.
