@@ -8,6 +8,9 @@ public struct PlayerFall
     private float _distance;
     private float _lastHeight;
 
+    // Keep the contact move's distance available until the next grounding probe.
+    public float DropDistance { get; private set; }
+
     // Start reaching out before a damaging impact, but ignore stairs and ordinary hops.
     public bool LongFall => _distance >= 2f;
 
@@ -18,6 +21,7 @@ public struct PlayerFall
         if (Mathf.Abs(before - _lastHeight) > .5f || after > before) _distance = 0;
         _lastHeight = after;
         _distance += Mathf.Max(0, before - after);
+        DropDistance = _distance;
         if (!landed) return 0;
 
         int damage = Mathf.CeilToInt(Mathf.Max(0, _distance - SafeDrop) * DamagePerMeter);

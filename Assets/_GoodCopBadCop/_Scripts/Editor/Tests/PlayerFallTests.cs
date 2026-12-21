@@ -30,6 +30,26 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void StairDropsStaySeparateAndLandingDistanceSurvivesContact()
+        {
+            var fall = new PlayerFall();
+            for (int step = 0; step < 8; step++)
+            {
+                float start = -step * 0.25f;
+                fall.RecordMove(start, start - 0.125f, false);
+                fall.RecordMove(start - 0.125f, start - 0.25f, true);
+                Assert.AreEqual(0.25f, fall.DropDistance);
+            }
+
+            fall.RecordMove(-2, -3, false);
+            Assert.AreEqual(1f, fall.DropDistance);
+            fall.RecordMove(-3, -3.5f, true);
+            Assert.AreEqual(1.5f, fall.DropDistance);
+            fall.RecordMove(-3.5f, -3.5f, true);
+            Assert.AreEqual(0f, fall.DropDistance);
+        }
+
+        [Test]
         public void RisingStartsAnotherArc()
         {
             var fall = new PlayerFall();

@@ -135,8 +135,14 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
     // early-trigger value serialized on the Player prefab is dropped and touchdown timing is used.
     [Tooltip("Optional lead time (seconds) to play the land sound before actual ground contact, predicted from the current fall speed and a lookahead ground scan. 0 = play exactly on touchdown.")]
     [SerializeField, Min(0f)] private float landSoundLeadTime = 0f;
-    [Tooltip("Minimum downward speed (m/s) required before the land sound is allowed to play. Filters out the tiny, rapid grounded/ungrounded flickers caused by walking up or down stairs and slopes, which would otherwise re-trigger the sound every step.")]
+    [Tooltip("Minimum downward speed (m/s) for a landing sound after a drop beyond step height.")]
     [SerializeField] private float minFallSpeedForLandSound = 4f;
+
+    // Gravity can build up enough speed during a single stair step. Require
+    // actual downward travel beyond the step and the grounding probe's reach.
+    private bool CanPlayLandSound => !_landSoundPlayedForCurrentFall
+        && _verticalVelocity < -minFallSpeedForLandSound
+        && _fall.DropDistance > _characterController.stepOffset + groundCheckDistance;
 
     private bool _wasGrounded;
     private bool _landSoundPlayedForCurrentFall;
@@ -783,17 +789,8 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
 
         if (isGrounded)
         {
-            // Landing: transitioned from airborne to grounded while falling.
-            // Require a minimum fall speed so brief grounded/ungrounded flickers from
-            // walking up or down stairs/slopes (which barely change vertical velocity)
-            // don't repeatedly re-trigger the land sound.
-            if (!_wasGrounded && _verticalVelocity < -minFallSpeedForLandSound)
-            {
-                // Play on actual touchdown, unless the optional anticipation lookahead
-                // below already played it for this fall.
-                if (!_landSoundPlayedForCurrentFall)
-                    SFXController.Instance.Play(landSound);
-            }
+            if (!_wasGrounded && CanPlayLandSound)
+                SFXController.Instance.Play(landSound);
 
             _landSoundPlayedForCurrentFall = false;
 
@@ -828,7 +825,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
                 if (_verticalVelocity < underwaterTerminalVelocity)
                     _verticalVelocity = underwaterTerminalVelocity;
             }
-            else if (landSoundLeadTime > 0f && !_landSoundPlayedForCurrentFall && _verticalVelocity < -minFallSpeedForLandSound)
+            else if (landSoundLeadTime > 0f && CanPlayLandSound)
             {
                 // Optional: predict how far the player will fall in the next landSoundLeadTime
                 // seconds (using basic kinematics under the current gravity) and scan that

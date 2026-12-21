@@ -52,6 +52,9 @@ namespace GoodCopBadCop.EnvironmentSystem
         [Tooltip("Allow the entrance shadow through the top of an underground zone, such as a stairwell.")]
         [SerializeField] private bool entranceFromAbove;
 
+        [Tooltip("Carry the doorway shadow across the room even where a far door or window reveals the outdoors.")]
+        [SerializeField] private bool darkenThroughOpenings;
+
         [Tooltip("The camera to track. Falls back to Camera.main if not assigned.")]
         [SerializeField] private Camera targetCamera;
 
@@ -191,6 +194,7 @@ namespace GoodCopBadCop.EnvironmentSystem
         private static readonly int EntranceFadeDistance = Shader.PropertyToID("_EntranceFadeDistance");
         private static readonly int EntranceOpacity = Shader.PropertyToID("_EntranceOpacity");
         private static readonly int EntranceFromAbove = Shader.PropertyToID("_EntranceFromAbove");
+        private static readonly int DarkenThroughOpenings = Shader.PropertyToID("_DarkenThroughOpenings");
         private MaterialPropertyBlock _interiorProperties;
         private Material _interiorMaterial;
         private Mesh _interiorBox;
@@ -225,6 +229,7 @@ namespace GoodCopBadCop.EnvironmentSystem
                 _interiorProperties.SetFloat(EntranceFadeDistance, entranceFadeDistance);
                 _interiorProperties.SetFloat(EntranceOpacity, entranceOpacity);
                 _interiorProperties.SetFloat(EntranceFromAbove, entranceFromAbove ? 1f : 0f);
+                _interiorProperties.SetFloat(DarkenThroughOpenings, darkenThroughOpenings ? 1f : 0f);
                 var draw = new RenderParams(_interiorMaterial)
                 {
                     camera = targetCamera,

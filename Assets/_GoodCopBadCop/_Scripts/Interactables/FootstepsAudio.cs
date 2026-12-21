@@ -28,6 +28,8 @@ public class FootstepsAudio : MonoBehaviour
 
     public bool disable;
 
+    private const float StepGraceTime = 0.15f;
+    private float _airborneTime;
     private float _stepTimer;
     private CharacterController _characterController;
     private FootstepParticles _footstepParticles;
@@ -53,7 +55,9 @@ public class FootstepsAudio : MonoBehaviour
 
         bool isGrounded = _characterController != null && _characterController.isGrounded;
 
-        if (!isMoving || !isGrounded)
+        // Keep the stride through brief gaps between treads, but only play on contact.
+        _airborneTime = isGrounded ? 0f : _airborneTime + Time.deltaTime;
+        if (!isMoving || _airborneTime > StepGraceTime)
         {
             _stepTimer = 0f;
             return;
@@ -63,7 +67,7 @@ public class FootstepsAudio : MonoBehaviour
 
         _stepTimer += Time.deltaTime;
 
-        if (_stepTimer >= interval)
+        if (isGrounded && _stepTimer >= interval)
         {
             _stepTimer = 0f;
             movementController.PlayFootstepNetworked();

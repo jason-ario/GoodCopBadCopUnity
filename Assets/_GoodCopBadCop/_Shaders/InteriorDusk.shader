@@ -8,6 +8,7 @@ Shader "GoodCopBadCop/Interior Dusk"
         _EntranceFadeDistance ("Entrance fade distance", Float) = 2
         _EntranceOpacity ("Entrance opacity", Range(0,1)) = 1
         _EntranceFromAbove ("Underground entrance", Float) = 0
+        _DarkenThroughOpenings ("Darken through openings", Float) = 0
     }
 
     SubShader
@@ -32,22 +33,36 @@ Shader "GoodCopBadCop/Interior Dusk"
                 float _EntranceFadeDistance;
                 float _EntranceOpacity;
                 float _EntranceFromAbove;
+                float _DarkenThroughOpenings;
             CBUFFER_END
 
-            float4 Vert(float3 pos : POSITION) : SV_POSITION
+            float4 Vert(float3 pos : POSITION, out float3 exitLocal : TEXCOORD0) : SV_POSITION
             {
+                exitLocal = pos;
                 return TransformObjectToHClip(pos);
             }
 
-            half4 Frag(float4 positionCS : SV_POSITION) : SV_Target
+            half4 Frag(float4 positionCS : SV_POSITION, float3 exitLocal : TEXCOORD0) : SV_Target
             {
                 float2 uv = GetNormalizedScreenSpaceUV(positionCS);
                 float depth = SampleSceneDepth(uv);
+                // The rasterized back face is the far end of the ray inside this room.
+                // Stop there for sky and distant geometry, preserving nearer occluders.
+                #if UNITY_REVERSED_Z
+                    bool beyond = depth < positionCS.z;
+                #else
+                    bool beyond = depth > positionCS.z;
+                #endif
                 #if !UNITY_REVERSED_Z
                     depth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, depth);
                 #endif
                 float3 surface = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 float3 local = TransformWorldToObject(surface);
+                if (_DarkenThroughOpenings > 0.5 && beyond)
+                {
+                    local = clamp(exitLocal, -0.5, 0.5);
+                    surface = TransformObjectToWorld(local);
+                }
                 float3 edge = 0.5 - abs(local);
                 clip(min(edge.x, min(edge.y, edge.z)));
 
@@ -62,7 +77,9 @@ Shader "GoodCopBadCop/Interior Dusk"
                 float entryHeight = local.y + ray.y * entry;
                 float opening = 1.0 - (1.0 - _EntranceFromAbove) * smoothstep(0.32, 0.48, entryHeight);
                 float fog = inside * _InteriorDensity;
-                float amount = smoothstep(0.08, max(0.1, _EntranceFadeDistance), inside) * _EntranceOpacity;
+                float fade = max(0.1, _EntranceFadeDistance);
+                float opacity = lerp(_EntranceOpacity, 1.0, _DarkenThroughOpenings * smoothstep(fade, 2.0 * fade, inside));
+                float amount = smoothstep(0.08, fade, inside) * opacity;
                 float transmission = pow(saturate(1.0 - _InteriorStrength), 2.5);
                 amount *= 1.0 - transmission * exp2(-fog * fog * _InteriorStrength);
 
