@@ -17,16 +17,7 @@ using TMPro;
 /// object, it may not be spawned yet when this component enables, so binding is retried until
 /// it becomes available (covers both host/server start-up and late-joining clients).
 ///
-/// Render-texture overlay: the text lives on the "HiddenUI" layer inside the WorldSpace Canvas,
-/// which <see cref="_renderCamera"/> captures into the sign mesh's material (via its
-/// <c>_OverlayMap</c> slot). The Canvas itself is never rendered directly by gameplay cameras —
-/// only the resulting texture is visible, composited onto the sign's paper/base texture. This
-/// mirrors the RenderTexture approach used by <see cref="ExamPage"/> and
-/// <see cref="NewspaperContentsController"/>.
-///
-/// Scene setup: assign _goodsTypeTexts to the "Prohibited Good Type 1/2/3" TextMeshProUGUI
-/// children under Canvas/GameObject, in display order. Assign _renderCamera to the "Sign Render
-/// Camera" child (kept inactive except while snapshotting).
+/// The paper and its 3D text write depth before volumetric fog is composited.
 /// </summary>
 public class ProhibitedGoodsSignDisplay : MonoBehaviour
 {
@@ -41,18 +32,49 @@ public class ProhibitedGoodsSignDisplay : MonoBehaviour
     [SerializeField] private GameObject _signCanvas;
 
     private SortMailTask _boundTask;
-    private Coroutine _snapshotCoroutine;
+    private TextMeshPro[] _labels;
+
+    private void Awake()
+    {
+        _labels = GetComponentsInChildren<TextMeshPro>(true);
+    }
+
+    // A localized font may finish switching after the task or language event.
+    // Bind its live atlas on TMP's local material, leaving shared font assets untouched.
+    private IEnumerator BindSignInk()
+    {
+        yield return null;
+        foreach (var label in _labels)
+        {
+            if (!label || !label.font || !label.font.atlasTexture) continue;
+            var ink = label.fontMaterial;
+            if (!ink || !ink.HasProperty("_AlphaClip")) continue;
+            ink.mainTexture = label.font.atlasTexture;
+            ink.SetFloat("_ZWrite", 1);
+            ink.SetFloat("_AlphaClip", 1);
+            ink.EnableKeyword("_ALPHATEST_ON");
+            ink.renderQueue = 2451;
+            label.ForceMeshUpdate();
+        }
+    }
 
     private void OnEnable()
     {
-        Loc.LanguageChanged += RefreshDisplay;
+        Loc.LanguageChanged += OnLanguageChanged;
         TryBind();
+        StartCoroutine(BindSignInk());
     }
 
     private void OnDisable()
     {
-        Loc.LanguageChanged -= RefreshDisplay;
+        Loc.LanguageChanged -= OnLanguageChanged;
         Unbind();
+    }
+
+    private void OnLanguageChanged()
+    {
+        RefreshDisplay();
+        StartCoroutine(BindSignInk());
     }
 
     private void Update()

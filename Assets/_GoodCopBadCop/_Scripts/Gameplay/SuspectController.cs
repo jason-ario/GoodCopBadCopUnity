@@ -1929,6 +1929,167 @@ public partial class SuspectController : NetworkBehaviour
         UIController.Instance.ShowCashPopUpNotification(totalCoupons, Loc.T("Payout Issued"));
     }
     
+    // Layer the struggle over the Timeline's walk and the suspect's restraint clip.
+    // Use director time on both peers so a late visual RPC skips the same beats.
+    private readonly Dictionary<Animator, (bool leftSide, Transform hand)> _escortGrips = new();
+    private Animator[] _escortRigs;
+    private SuspectCharacter _escortedSuspect;
+    private Vector3 _escortStart, _escortForward;
+
+    private static float PullBeat(float t, float start, float peak, float end)
+    {
+        float phase = t < peak ? Mathf.InverseLerp(start, peak, t) : Mathf.InverseLerp(end, peak, t);
+        return Mathf.SmoothStep(0f, 1f, phase);
+    }
+
+    private void LateUpdate()
+    {
+        UpdateRoofWatcherPose();
+        if (!_escortedSuspect || _escortedSuspect != suspectCharacter || !quarantineTimeline || !quarantineTimeline.isActiveAndEnabled) return;
+        float t = (float)quarantineTimeline.time;
+        Animator body = _escortedSuspect.animator;
+        if (!body || !body.isHuman || !body.isActiveAndEnabled || t < 1.23f || t >= 3.68f) return;
+
+        Transform root = _escortedSuspect.transform;
+        Vector3 forward = root.forward;
+        Vector3 right = root.right;
+        // The near guard catches the sleeve first. Let the free arm reach for the
+        // booth before the second guard takes it and commits his weight.
+        float catchLeft = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1.27f, 1.57f, t));
+        float catchRight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1.49f, 1.86f, t));
+        float release = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3.68f, 3.05f, t));
+        float recoil = PullBeat(t, 1.48f, 1.78f, 2.26f);
+        float brace = PullBeat(t, 1.87f, 2.35f, 2.68f);
+        float haul = PullBeat(t, 2.43f, 2.74f, 3.51f);
+        float stumble = PullBeat(t, 2.85f, 3.18f, 3.68f);
+        float twist = -recoil + .87f * brace - .52f * haul;
+        float sink = .05f * recoil + .14f * brace + .08f * haul + .10f * stumble;
+        Vector3 shift = forward * (.06f * brace - .10f * recoil - .16f * haul - .12f * stumble)
+                        + right * (.105f * twist) - Vector3.up * sink;
+        ShiftWeight(body, shift, 19f * brace - 9f * recoil - 12f * haul + 5f * stumble, 24f * twist);
+        Transform head = body.GetBoneTransform(HumanBodyBones.Head);
+        if (head)
+        {
+            float lag = PullBeat(t, 1.65f, 1.94f, 2.24f) + PullBeat(t, 2.65f, 2.93f, 3.26f);
+            head.rotation = Quaternion.AngleAxis(12f * lag - 14f * brace - 10f * haul, right)
+                            * Quaternion.AngleAxis(28f * recoil - 21f * brace, Vector3.up) * head.rotation;
+        }
+
+        // Hold the upper arms apart through the change from Shocked to Restrained.
+        // The original clip brings both wrists behind the back at once.
+        GuideCaptiveArm(body, true, right, forward, catchLeft * release, recoil, .42f * brace, haul);
+        GuideCaptiveArm(body, false, right, forward, catchRight * release, .25f * recoil, brace, haul);
+
+        foreach (Animator guard in _escortRigs)
+        {
+            if (!guard || !guard.isActiveAndEnabled || !guard.isHuman || guard == body) continue;
+            Transform hips = guard.GetBoneTransform(HumanBodyBones.Hips);
+            if (!hips) continue;
+            // Pick the hand once. The soldiers pivot past the suspect on the
+            // way to the gate, so testing their local axes every frame swaps arms.
+            if (!_escortGrips.TryGetValue(guard, out var contact))
+            {
+                // The booth-side arm wraps over the sleeve. The far hand
+                // supports the shoulder blade instead of crossing the body.
+                bool useLeft = Vector3.Dot(_escortForward, guard.transform.right) < 0;
+                contact = (Vector3.Dot(hips.position - root.position, right) < 0,
+                    guard.GetBoneTransform(useLeft ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand));
+                _escortGrips.Add(guard, contact);
+            }
+            bool left = contact.leftSide;
+            float side = left ? -1f : 1f;
+            float grip = (left ? catchLeft : catchRight) * release;
+            float drive = left ? recoil + .75f * haul : .25f * recoil + haul;
+            Vector3 load = -right * (side * .15f * grip) + forward * (.08f * brace - .14f * drive)
+                           - Vector3.up * (.06f * grip + .08f * brace + .045f * drive);
+            ShiftWeight(guard, load, 12f * brace - 13f * drive, -side * (13f * grip + 8f * drive));
+
+            // Keep the inside hand on the bicep even as the prisoner twists away.
+            Transform shoulder = body.GetBoneTransform(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+            Transform elbow = body.GetBoneTransform(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+            Transform hand = contact.hand;
+            if (hand && shoulder && elbow)
+            {
+                Vector3 hold = Vector3.Lerp(shoulder.position, elbow.position, .62f)
+                               + right * (side * .055f) + forward * .115f;
+                Reach(hand, Vector3.Lerp(hand.position, hold, grip), -Vector3.up);
+                Transform support = guard.GetBoneTransform(hand == guard.GetBoneTransform(HumanBodyBones.LeftHand)
+                    ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
+                if (support)
+                {
+                    Vector3 back = shoulder.position + right * (side * .075f) - forward * .12f;
+                    float supportGrip = grip * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1.63f, 1.97f, t));
+                    Reach(support, Vector3.Lerp(support.position, back, supportGrip), -Vector3.up);
+                }
+            }
+        }
+    }
+
+    private static void GuideCaptiveArm(Animator body, bool left, Vector3 right, Vector3 forward,
+        float grip, float recoil, float reach, float haul)
+    {
+        if (grip <= 0f) return;
+        Transform upper = body.GetBoneTransform(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+        Transform elbow = body.GetBoneTransform(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+        Transform wrist = body.GetBoneTransform(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+        if (!upper || !elbow || !wrist) return;
+
+        // Solve for the wrist instead of rotating each arm segment independently.
+        // Keep the elbow below the shoulder as the guards fold the arms back.
+        Vector3 outside = left ? -right : right;
+        float span = Vector3.Distance(upper.position, elbow.position) + Vector3.Distance(elbow.position, wrist.position);
+        float restrained = Mathf.SmoothStep(0f, 1f, .65f * recoil + haul);
+        Vector3 offset = outside * (.21f - .14f * restrained)
+                         + forward * (.32f + .31f * reach - .68f * restrained)
+                         - Vector3.up * (.56f + .12f * restrained - .18f * reach);
+        Vector3 target = upper.position + offset * span;
+        Vector3 pole = outside * .52f - forward * .87f - Vector3.up * .65f;
+        Quaternion handLocal = wrist.localRotation;
+        Reach(wrist, Vector3.Lerp(wrist.position, target, grip), pole, grip);
+        wrist.localRotation = Quaternion.Slerp(wrist.localRotation, handLocal, grip);
+    }
+
+    private static void ShiftWeight(Animator rig, Vector3 displacement, float bend, float turn)
+    {
+        Transform hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+        Transform spine = rig.GetBoneTransform(HumanBodyBones.Spine);
+        Transform left = rig.GetBoneTransform(HumanBodyBones.LeftFoot);
+        Transform right = rig.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (!hips || !spine || !left || !right) return;
+        Vector3 l = left.position, r = right.position;
+        hips.position += displacement;
+        spine.rotation = Quaternion.AngleAxis(turn, Vector3.up)
+                         * Quaternion.AngleAxis(bend, rig.transform.right) * spine.rotation;
+        Reach(left, l, rig.transform.forward);
+        Reach(right, r, rig.transform.forward);
+    }
+
+    // Two-bone solve in world space. Preserve the animated bend plane and the
+    // orientation of each planted foot or gripping hand, including during steps.
+    private static void Reach(Transform tip, Vector3 target, Vector3 fallbackPole, float guide = 0f)
+    {
+        Transform joint = tip.parent, upper = joint.parent;
+        Quaternion orientation = tip.rotation;
+        Vector3 line = target - upper.position;
+        Vector3 first = joint.position - upper.position;
+        float a = first.magnitude, b = Vector3.Distance(joint.position, tip.position);
+        if (line.sqrMagnitude < .0001f || Mathf.Min(a, b) < .001f) return;
+        float d = Mathf.Clamp(line.magnitude, Mathf.Abs(a - b) + .0001f, a + b - .0001f);
+        float along = (a * a + d * d - b * b) / (2f * d);
+        Vector3 pole = Vector3.ProjectOnPlane(first, tip.position - upper.position);
+        if (pole.sqrMagnitude < .0001f) pole = fallbackPole;
+        if (guide > 0f)
+        {
+            Vector3 desired = Vector3.ProjectOnPlane(fallbackPole, line);
+            if (desired.sqrMagnitude > .0001f)
+                pole = Quaternion.AngleAxis(Vector3.SignedAngle(pole, desired, line) * guide, line) * pole;
+        }
+        Vector3 offset = Vector3.ProjectOnPlane(pole, line).normalized * Mathf.Sqrt(Mathf.Max(0, a * a - along * along));
+        upper.rotation = Quaternion.FromToRotation(first, line.normalized * along + offset) * upper.rotation;
+        joint.rotation = Quaternion.FromToRotation(tip.position - joint.position, target - joint.position) * joint.rotation;
+        tip.rotation = orientation;
+    }
+
     public void Quarantine()
     {
         if (!IsServer) return;
@@ -2012,6 +2173,11 @@ public partial class SuspectController : NetworkBehaviour
         if (quarantineTimeline != null)
         {
             quarantineTimeline.gameObject.SetActive(true);
+            _escortGrips.Clear();
+            _escortRigs = quarantineTimeline.GetComponentsInChildren<Animator>();
+            _escortedSuspect = suspectCharacter;
+            _escortStart = suspectCharacter.transform.position;
+            _escortForward = suspectCharacter.transform.forward;
             quarantineTimeline.Play();
 
             // Seek the client's timeline forward to compensate for network latency only.
@@ -2053,7 +2219,19 @@ public partial class SuspectController : NetworkBehaviour
             if (suspectCharacter == null)
                 break;
 
-            suspectCharacter.transform.position = suspectQuarantineFollowPos.position;
+            // Take up the slack in the follow track on the first backward
+            // step. Hand off as the track reaches the same distance, without
+            // snapping the prisoner back to the window after the yank.
+            Vector3 follow = suspectQuarantineFollowPos.position;
+            if (quarantineTimeline && _escortedSuspect == suspectCharacter)
+            {
+                float t = (float)quarantineTimeline.time;
+                float step = Mathf.SmoothStep(0, .36f, Mathf.InverseLerp(2.61f, 3.22f, t));
+                float travelled = Vector3.Dot(_escortStart - follow, _escortForward);
+                float blend = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(3.7f, 4.75f, t));
+                follow -= _escortForward * (Mathf.Clamp(step - travelled, 0, step) * blend);
+            }
+            suspectCharacter.transform.position = follow;
             suspectCharacter.transform.rotation = suspectQuarantineFollowPos.rotation;
             if (paidBribe && timeElapsed < protestDelay && timeElapsed + Time.deltaTime >= protestDelay)
                 DialogueManager.Instance.SayDialogue(suspectCharacter, Loc.N("Hey, I paid you!"));
@@ -2069,6 +2247,9 @@ public partial class SuspectController : NetworkBehaviour
 
         if (quarantineTimeline != null)
         {
+            _escortedSuspect = null;
+            _escortRigs = null;
+            _escortGrips.Clear();
             quarantineTimeline.gameObject.SetActive(false);
         }
     }

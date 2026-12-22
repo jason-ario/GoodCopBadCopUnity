@@ -75,6 +75,10 @@ public class MutantEnemyData : ScriptableObject
     public float giveUpPatrolMaxDistance = 24f;
 
     [Header("Fence Combat")]
+    [Tooltip("Break the whole panel at melee contact and vocalize when it opens.")]
+    public bool smashFenceInOneHit;
+    public AudioClip fenceBreakScream;
+
     [Tooltip("Damage dealt to a PerimiterFence per melee hit. Tune alongside the fence's Max Health.")]
     public float fenceDamagePerHit = 15f;
 

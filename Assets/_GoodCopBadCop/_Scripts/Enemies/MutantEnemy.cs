@@ -1220,7 +1220,7 @@ public class MutantEnemy : NetworkBehaviour
                                        ?? FindBlockingFenceAlongPath();
 
                     if (_fenceTarget != null && _fenceTarget.IsSpawned && !_fenceTarget.IsPassableByMutant
-                        && !IsInsideYard())
+                        && (data.smashFenceInOneHit || !IsInsideYard()))
                     {
                         if (_knockbackCoroutine == null)
                             _agent.isStopped = false;
@@ -1816,7 +1816,9 @@ public class MutantEnemy : NetworkBehaviour
     /// </summary>
     private PerimiterFence FindBlockingFenceTowardTarget(Vector3 targetPosition)
     {
-        if (IsInsideYard())
+        // Ocho can already overlap a trash spawn zone while still outside the fence.
+        // Only a panel directly between him and the player overrides that heuristic.
+        if (!data.smashFenceInOneHit && IsInsideYard())
             return null;
 
         // Cast from chest height toward the target, ignoring vertical offset.
@@ -2265,6 +2267,12 @@ public class MutantEnemy : NetworkBehaviour
         if (Time.time < _attackCooldownTimer || _fenceTarget == null)
             return;
 
+        if (data.smashFenceInOneHit && _currentTarget != null)
+        {
+            Vector3 toward = Vector3.ProjectOnPlane(_currentTarget.position - transform.position, Vector3.up);
+            if (Vector3.Angle(transform.forward, toward) > 25f) return;
+        }
+
         _attackCooldownTimer = Time.time + data.attackCooldown;
 
         // Capture the target NOW so DelayedFenceHit doesn't accidentally hit whichever
@@ -2286,6 +2294,26 @@ public class MutantEnemy : NetworkBehaviour
 
         if (_isDead || fence == null || !fence.IsSpawned)
             yield break;
+
+        if (data.smashFenceInOneHit)
+        {
+            // A giant's hand hitbox can pass above the panel. Check the actual panel
+            // at contact, not a second overlap centred on the elevated hand.
+            if (!IsServer || !_isActive.Value || fence.IsPassableByMutant || _isHeld) yield break;
+            Collider panel = GetSolidFenceCollider(fence);
+            if (!panel) yield break;
+            Vector3 contact = panel.ClosestPoint(transform.position + Vector3.up);
+            if ((contact - transform.position - Vector3.up).sqrMagnitude > data.attackRange * data.attackRange)
+                yield break;
+
+            fence.TakeMutantHitServer(fence.MaxHealth, contact);
+            if (fence.IsPassableByMutant && data.fenceBreakScream)
+            {
+                PlayFenceBreakScreamClientRpc();
+                _chaseScreamTimer = _chaseScreamIntervalMax;
+            }
+            yield break;
+        }
 
         if (attackHitbox != null)
         {
@@ -2401,7 +2429,7 @@ public class MutantEnemy : NetworkBehaviour
         }
         else if (_fenceTarget != null && IsFenceTargetInRange())
         {
-            faceTarget = _fenceTarget.transform;
+            faceTarget = data.smashFenceInOneHit && _currentTarget != null ? _currentTarget : _fenceTarget.transform;
         }
         else if (_doorTarget != null && Vector3.Distance(transform.position, _doorTarget.transform.position) <= data.attackRange * 1.5f)
         {
@@ -5069,6 +5097,12 @@ public class MutantEnemy : NetworkBehaviour
     }
 
     [ClientRpc]
+    private void PlayFenceBreakScreamClientRpc()
+    {
+        if (data) PlayVocal(data.fenceBreakScream, RandomVocalPitch(.68f), _vocalMinDistance, _vocalMaxDistance);
+    }
+
+    [ClientRpc]
     private void PlayChaseSoundClientRpc(int index)
     {
         if (!HasClips(_chaseSounds) || index < 0 || index >= _chaseSounds.Length) return;
@@ -5171,7 +5205,7 @@ public class MutantEnemy : NetworkBehaviour
         ulong newLookTargetId = 0;
 
         if (_currentTarget != null
-            && Vector3.Distance(transform.position, _currentTarget.position) <= lookAtRange)
+            && ((data.smashFenceInOneHit && _fenceTarget != null) || Vector3.Distance(transform.position, _currentTarget.position) <= lookAtRange))
         {
             NetworkObject targetNetObj = _currentTarget.GetComponent<NetworkObject>();
             if (targetNetObj != null)

@@ -43,7 +43,7 @@ public partial class SuspectController
         };
     }
 
-    private void LateUpdate()
+    private void UpdateRoofWatcherPose()
     {
         if (!IsSpawned) return;
         var visit = _roof.Value;
