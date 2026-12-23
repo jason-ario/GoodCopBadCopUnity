@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -41,14 +40,6 @@ public class ObjectPlacer : MonoBehaviour
     public bool IsActive;
     public bool IsInRange { get; private set; } = true;
 
-    /// <summary>
-    /// True for one frame after DeactivatePlacer is called, AND the placer was in range when it was deactivated.
-    /// Used by PlayerPickupController to confirm a valid drop on right-click release.
-    /// </summary>
-    public bool deactivatedThisFrame = false;
-    private bool _wasInRangeWhenDeactivated = false;
-    public bool WasInRangeWhenDeactivated => _wasInRangeWhenDeactivated;
-
     public PlacementBoard PlacementBoard => _currentPlacementBoard;
 
     private void Awake()
@@ -63,11 +54,6 @@ public class ObjectPlacer : MonoBehaviour
     
     private void Update()
     {
-        if (deactivatedThisFrame)
-        {
-            deactivatedThisFrame = false;
-        }
-
         if (IsActive && !_suppressArc)
         {
             RenderArcLineFromPlayerToThis();
@@ -96,15 +82,6 @@ public class ObjectPlacer : MonoBehaviour
             Vector3 point = Vector3.Lerp(Vector3.Lerp(startPos, midPoint, t), Vector3.Lerp(midPoint, endPos, t), t);
             arcLine.SetPosition(i, point);
         }
-    }
-
-    IEnumerator DeactivatedThisFrame()
-    {
-        deactivatedThisFrame = true;
-        yield return new WaitForEndOfFrame();
-        deactivatedThisFrame = false;
-        _currentPlacementBoard = null;
-        _hasPendingTargetPose = false;
     }
 
     public void SetItem(PickableItemData itemData)
@@ -274,10 +251,14 @@ public class ObjectPlacer : MonoBehaviour
     }
 
     /// <summary>
-    /// Records the pose (surface hit point + orientation) the placement preview is currently
-    /// interpolating toward. The pending value remains available through the release frame,
-    /// even if the preview is deactivated before the drop input is processed.
+    /// Records the exact destination for a tap or preview, including board changes mid-hold.
     /// </summary>
+    public void SetPlacementTarget(PlacementBoard board, Vector3 position, Quaternion rotation)
+    {
+        _currentPlacementBoard = board;
+        SetPendingTargetPose(position, rotation);
+    }
+
     public void SetPendingTargetPose(Vector3 position, Quaternion rotation)
     {
         _pendingTargetPosition = position;
@@ -340,7 +321,8 @@ public class ObjectPlacer : MonoBehaviour
 
         _ghostMaterials.Clear();
 
-        _wasInRangeWhenDeactivated = IsInRange;
+        _currentPlacementBoard = null;
+        _hasPendingTargetPose = false;
         IsInRange = true;
         container.gameObject.SetActive(false);
         IsActive = false;
@@ -351,17 +333,16 @@ public class ObjectPlacer : MonoBehaviour
             arcLine.positionCount = 0;
             arcLine.enabled = false;
         }
-        StartCoroutine(DeactivatedThisFrame());
+
     }
 
     public GameObject GetPickableObject(PickableItemData heldObject)
     {
         foreach (var item in objectContainer.ItemsHeld)
         {
-            if (item.ItemData == heldObject) // _pickableItemData is null if SetItem() wasn't called!
+            if (item != null && item.ItemData == heldObject) // _pickableItemData is null if SetItem() wasn't called!
             {
                 return item.gameObject;
-                break;
             }
         }
         

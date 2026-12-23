@@ -63,7 +63,12 @@ public class PlayerInteractionController : NetworkBehaviour
     /// Hanging placement boards are exempt from this check.
     /// </summary>
     private const float MaxPlacementSlopeAngle = 30f;
-    private bool _placerBlocked;
+    private const float PlacementPreviewDelay = 0.18f;
+    private float _placePressedAt;
+    private PickableObject _placingItem;
+    private bool _placementReady;
+    private bool PreviewRequested => _placingItem != null && RmbHeld &&
+        Time.unscaledTime - _placePressedAt >= PlacementPreviewDelay;
     private bool _canInteract = true;
     public bool CanInteract => _canInteract && !_suspectCamActive;
 
@@ -123,6 +128,7 @@ public class PlayerInteractionController : NetworkBehaviour
     // Gamepad controls are the current (rebindable) bindings from RebindableInput; the defaults are listed above.
     private bool LmbDown => Input.GetMouseButtonDown(0) || RebindableInput.GetGamepadDown(GameAction.UseItem);
     private bool LmbHeld => Input.GetMouseButton(0)     || RebindableInput.GetGamepadHeld(GameAction.UseItem);
+    private bool RmbDown => RebindableInput.GetMouseButtonDown(GameAction.PlaceObject) || RebindableInput.GetGamepadDown(GameAction.PlaceObject);
     private bool RmbHeld => RebindableInput.GetMouseButtonHeld(GameAction.PlaceObject) || RebindableInput.GetGamepadHeld(GameAction.PlaceObject);
     private bool RmbUp   => RebindableInput.GetMouseButtonUp(GameAction.PlaceObject)   || RebindableInput.GetGamepadUp(GameAction.PlaceObject);
     private bool MmbDown => RebindableInput.GetMouseButtonDown(GameAction.ThrowObject) || RebindableInput.GetGamepadDown(GameAction.ThrowObject) || DebugThrowKeyDown;
@@ -289,6 +295,7 @@ public class PlayerInteractionController : NetworkBehaviour
 
         if (IsViewNotOwn())
         {
+            _placingItem = null;
             ClearHoverState();
             return;
         }
@@ -304,6 +311,7 @@ public class PlayerInteractionController : NetworkBehaviour
 
         if (UIController.Instance == null || UIController.Instance.IsPaused)
         {
+            _placingItem = null;
             CancelHoldInteract();
             return;
         }
@@ -313,6 +321,7 @@ public class PlayerInteractionController : NetworkBehaviour
         // hidden item (e.g. leaving a folder floating at the hand pose). Block all of it while open.
         if (GuidebookController.IsLocalGuidebookOpen)
         {
+            _placingItem = null;
             CancelHoldInteract();
             ClearHoverState();
             if (ObjectPlacer.Instance != null && ObjectPlacer.Instance.IsActive)
@@ -320,7 +329,20 @@ public class PlayerInteractionController : NetworkBehaviour
             return;
         }
 
+        // A tap and a hold commit on the same edge. Only the preview needs a delay.
+        if (RmbDown)
+        {
+            _placingItem = _playerPickupController.HeldObject;
+            _placePressedAt = Time.unscaledTime;
+        }
+        if (!CanInteract || !_playerPickupController.CanPickUpAndPlace || DialogueChoiceSystem.IsPostDialogueInputBlocked ||
+            LmbHeld || LmbDown || (!RmbHeld && !RmbUp) || _placingItem != _playerPickupController.HeldObject)
+            _placingItem = null;
+
+        _placementReady = false;
         HandleReticle();
+        if (!_placementReady && !PreviewRequested && ObjectPlacer.Instance != null && ObjectPlacer.Instance.IsActive)
+            ObjectPlacer.Instance.DeactivatePlacer();
 
         // TEMP [StampDiag]: "stamp after hotbar swap does nothing" repro.
         if (LmbDown && _playerPickupController.HeldObject is InkStampPickup diagStamp)
@@ -345,17 +367,17 @@ public class PlayerInteractionController : NetworkBehaviour
             return;
         }
         
-        if (RmbUp)
+        if (RmbUp && _placingItem != null)
         {
-            // Place (RMB / LT release) onto a placement-slot target (IPickupSlot, e.g. the ink
-            // stamp holder) puts the held item into it, same as E / LMB. Checked before the
-            // _placerBlocked reset so an LMB-cancelled placement stays cancelled.
-            if (!LmbHeld && !_placerBlocked)
-                TryPlaceIntoTargetSlot();
-
-            _placerBlocked = false;
+            _placingItem = null;
+            // Resolve against this frame's hit. Never drop at a previous frame's preview.
+            if (TryPlaceIntoTargetSlot()) return;
+            if (_placementReady)
+            {
+                _playerPickupController.DropObject();
+                return;
+            }
         }
-
 
         // LMB / RT is ONLY for using the held item (including applying it to a target via
         // InteractWithItem — tool targets and E deposit/insert targets alike). Empty-handed it
@@ -708,58 +730,12 @@ public class PlayerInteractionController : NetworkBehaviour
             // Handle non-interactable placement surfaces (like PlacementBoard) and free placement
             bool placerInRange = hit.distance <= placementDistance;
 
-            // Boards opted into ShowGhostWhileAiming (e.g. a mail cubby's PlacementSlot) show the
-            // ghost â€” and put the reticle into its interact/hover state â€” as soon as the player
-            // aims at them while holding an item, without needing to hold RMB first.
-            bool aimGhostRequested = placementBoard != null && placementBoard.ShowGhostWhileAiming && _playerPickupController.IsHoldingObject && placementBoard.AcceptsItem(_playerPickupController.HeldObject.ItemData);
-
-            if (placerInRange)
+            if (_playerPickupController.IsHoldingObject)
             {
-                if (LmbDown && RmbHeld)
-                {
-                    _placerBlocked = true;
-                }
-
-                if ((aimGhostRequested || (RmbHeld && !LmbHeld && !_placerBlocked)) && pickupController.CanPickUpAndPlace)
-                {
-                    CheckActivatePlacer(placementBoard, hit, true);
-                }
-                else
-                {
-                    if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();
-                }
-                
-                if (_playerPickupController.IsHoldingObject)
-                {
-                    // Aim-shown ghost commits on the Interact key (see TryPlaceHeldObjectAtGhost) â€” show its icon.
-                    if (aimGhostRequested)
-                        reticle.SetInteractState(true, placementBoard.AimHoverText, true, actionVerb: Loc.N("Place"));
-                    else
-                        reticle.SetInteractState(false);
-                    reticle.SetTooFarState(false);
-                    return;
-                }
+                UpdatePlacementTarget(placementBoard, hit, placerInRange);
+                return;
             }
-            else
-            {
-                // Out of placement range â€” keep the placer visible but tint it red so the player knows they can't drop here
-                if ((aimGhostRequested || (RmbHeld && !LmbHeld && !_placerBlocked)) && pickupController.CanPickUpAndPlace && _playerPickupController.IsHoldingObject)
-                {
-                    CheckActivatePlacer(placementBoard, hit, false);
-                }
-                else if (ObjectPlacer.Instance.IsActive)
-                {
-                    ObjectPlacer.Instance.DeactivatePlacer();
-                }
 
-                if (_playerPickupController.IsHoldingObject)
-                {
-                    reticle.SetInteractState(false);
-                    reticle.SetTooFarState(false);
-                    return;
-                }
-            }
-            
             lastInteractable = null;
         }
         else if (RaycastTransparentBlocker.Raycast(ray, out RaycastHit surfaceHit, placementDistance, placementLayer, QueryTriggerInteraction.Ignore))
@@ -768,43 +744,16 @@ public class PlayerInteractionController : NetworkBehaviour
             // The surface itself usually isn't a PlacementBoard, but a tutorial hand-off
             // board may sit right on top of it, so snap to one nearby if present.
             PlacementBoard nearbyBoard = FindNearbyPlacementBoard(surfaceHit.point);
-            bool nearbyAimGhostRequested = nearbyBoard != null && nearbyBoard.ShowGhostWhileAiming && _playerPickupController.IsHoldingObject && nearbyBoard.AcceptsItem(_playerPickupController.HeldObject.ItemData);
-
-            if (LmbDown && RmbHeld)
-            {
-                _placerBlocked = true;
-            }
-
-            if ((nearbyAimGhostRequested || (RmbHeld && !LmbHeld && !_placerBlocked)) && pickupController.CanPickUpAndPlace)
-            {
-                CheckActivatePlacer(nearbyBoard, surfaceHit, true);
-            }
-            else
-            {
-                if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();
-            }
-
             if (_playerPickupController.IsHoldingObject)
             {
-                if (nearbyAimGhostRequested)
-                    reticle.SetInteractState(true, nearbyBoard.AimHoverText, true, actionVerb: Loc.N("Place"));
-                else
-                    reticle.SetInteractState(false);
-                reticle.SetTooFarState(false);
+                UpdatePlacementTarget(nearbyBoard, surfaceHit, true);
                 return;
             }
         }
-        else
+        else if (ObjectPlacer.Instance.IsActive)
         {
-            // Nothing hit â€” keep the placer visible but red if it is already active
-            if (RmbHeld && !LmbHeld && !_placerBlocked && pickupController.CanPickUpAndPlace && _playerPickupController.IsHoldingObject && ObjectPlacer.Instance.IsActive)
-            {
-                ObjectPlacer.Instance.SetInRange(false);
-            }
-            else if (ObjectPlacer.Instance.IsActive)
-            {
-                ObjectPlacer.Instance.DeactivatePlacer();
-            }
+            if (PreviewRequested) ObjectPlacer.Instance.SetInRange(false);
+            else ObjectPlacer.Instance.DeactivatePlacer();
         }
 
         // Reset both states if no valid target was found or returned early
@@ -1188,27 +1137,13 @@ public class PlayerInteractionController : NetworkBehaviour
     }
 
     /// <summary>
-    /// Activates the ObjectPlacer toward the current hit point.
-    /// When placementBoard is null, the object is placed freely on the surface at hit.point,
-    /// oriented by the surface normal. When a PlacementBoard is provided, its transform
-    /// orientation is used instead.
-    /// </summary>
-    /// <summary>
-    /// Commits the held object into the currently active placement ghost via the Interact key,
-    /// without needing to hold-then-release RMB first. Normal free-surface/board placement
-    /// only ever commits on RMB release (see <see cref="PlayerPickupController"/>'s Update), which
-    /// is fine there since the ghost only appears while RMB is held. Boards that opted into
-    /// <see cref="PlacementBoard.ShowGhostWhileAiming"/> (e.g. a mail cubby's <see cref="PlacementSlot"/>)
-    /// show their ghost passively just from aiming â€” the player may never hold RMB at all â€” so
-    /// this gives them an equivalent commit path via the Interact key instead (placing into a slot is
-    /// world interaction, not item use). Returns true if the placement was committed, so the caller
-    /// skips its normal world-interact handling for this press.
+    /// E can also commit the current aim preview on opt-in boards such as mail slots.
     /// </summary>
     private bool TryPlaceHeldObjectAtGhost()
     {
         if (!_playerPickupController.IsHoldingObject) return false;
         if (!_playerPickupController.HeldObject.CanBePlacedByPlayer) return false;
-        if (!ObjectPlacer.Instance.IsActive || !ObjectPlacer.Instance.IsInRange) return false;
+        if (!_placementReady || !ObjectPlacer.Instance.IsActive || !ObjectPlacer.Instance.IsInRange) return false;
 
         PlacementBoard board = ObjectPlacer.Instance.PlacementBoard;
         if (board == null || !board.ShowGhostWhileAiming) return false;
@@ -1225,35 +1160,18 @@ public class PlayerInteractionController : NetworkBehaviour
         return true;
     }
 
-    void CheckActivatePlacer(PlacementBoard placementBoard, RaycastHit hit, bool inRange)
+    void UpdatePlacementTarget(PlacementBoard placementBoard, RaycastHit hit, bool inRange)
     {
-        if (!_playerPickupController.IsHoldingObject) return;
-
-        // Per-item opt-out
-        if (!_playerPickupController.HeldObject.CanBePlacedByPlayer)
+        var held = _playerPickupController.HeldObject;
+        var placer = ObjectPlacer.Instance;
+        reticle.SetInteractState(false);
+        reticle.SetTooFarState(false);
+        if (!CanInteract || !_playerPickupController.CanPickUpAndPlace || DialogueChoiceSystem.IsPostDialogueInputBlocked ||
+            !held.CanBePlacedByPlayer || LmbHeld || LmbDown ||
+            (placementBoard != null && (placementBoard.IsPlacementBlocked || !placementBoard.AcceptsItem(held.ItemData)
+                || (placementBoard.IsHanging && !held.ItemData.canBeHung))))
         {
-            reticle.SetInteractState(false);
-            if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();
-            lastInteractable = null;
-            return;
-        }
-
-        // Board-specific item restriction (e.g. a mail slot should only accept the Small Package
-        // item, not any pickable) â€” see PlacementBoard.AcceptsItem.
-        if (placementBoard != null && !placementBoard.AcceptsItem(_playerPickupController.HeldObject.ItemData))
-        {
-            reticle.SetInteractState(false);
-            if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();
-            lastInteractable = null;
-            return;
-        }
-
-        // Hanging items need a hanging board
-        if (placementBoard != null && placementBoard.IsHanging && _playerPickupController.HeldObject.ItemData.canBeHung == false)
-        {
-            reticle.SetInteractState(false);
-            if (ObjectPlacer.Instance.IsActive) ObjectPlacer.Instance.DeactivatePlacer();
-            lastInteractable = null;
+            if (placer.IsActive) placer.DeactivatePlacer();
             return;
         }
 
@@ -1273,6 +1191,19 @@ public class PlayerInteractionController : NetworkBehaviour
                 inRange = false;
         }
 
+        bool aimGhost = placementBoard != null && placementBoard.ShowGhostWhileAiming;
+        bool preview = aimGhost || PreviewRequested;
+        if (placer.IsActive && (!preview || placer.PlacementBoard != placementBoard))
+            placer.DeactivatePlacer();
+
+        // DropObject falls back to the hand pose for unconfigured items. Never
+        // advertise or commit a surface placement without a usable reference.
+        _placementReady = inRange && (placementSlot != null ||
+            held.GetComponentInChildren<PlacementAnchor>(true) != null || placer.GetPickableObject(held.ItemData) != null);
+        if (_placementReady && !preview && !RmbUp && !(held is InkStampPickup) && string.IsNullOrEmpty(held.GetHeldUseVerb()))
+            reticle.ShowPlacementRing();
+        if (!preview && !(RmbUp && _placingItem != null && _placementReady)) return;
+
         // Determine placement pose: an exact PlacementSlot pose takes priority, then a generic
         // board's rotation (still following the hit point for position), otherwise align to the
         // surface normal at the raycast hit point for freeform placement.
@@ -1283,7 +1214,8 @@ public class PlayerInteractionController : NetworkBehaviour
                 : Quaternion.FromToRotation(Vector3.up, hit.normal);
 
         Vector3 targetPosition = placementSlot != null ? placementSlot.SnapPoint.position : hit.point;
-        ObjectPlacer.Instance.SetPendingTargetPose(targetPosition, targetRotation);
+        placer.SetPlacementTarget(placementBoard, targetPosition, targetRotation);
+        if (!preview) return;
 
         // Lerping is only safe while sliding along the same flat face. Jumping to another
         // collider or face (desk → raised tray/board, top → side) snaps so the interpolated
@@ -1321,7 +1253,9 @@ public class PlayerInteractionController : NetworkBehaviour
             ObjectPlacer.Instance.transform.rotation = Quaternion.Lerp(ObjectPlacer.Instance.transform.rotation, targetRotation, Time.deltaTime * objectPlacerLerpSpeed);
             ObjectPlacer.Instance.transform.position = Vector3.Lerp(ObjectPlacer.Instance.transform.position, targetPosition, Time.deltaTime * objectPlacerLerpSpeed);
         }
-        ObjectPlacer.Instance.SetInRange(inRange);
+        placer.SetInRange(_placementReady);
+        if (aimGhost && _placementReady)
+            reticle.SetInteractState(true, placementBoard.AimHoverText, true, actionVerb: Loc.N("Place"));
     }
     
 

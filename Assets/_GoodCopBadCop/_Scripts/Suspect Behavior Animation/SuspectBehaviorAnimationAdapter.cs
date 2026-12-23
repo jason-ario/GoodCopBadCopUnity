@@ -44,8 +44,15 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
         private void Awake()
         {
-            if (animator == null)
-                animator = GetComponentInChildren<Animator>(true);
+            // Some prefabs serialize the hidden mutant rig before the visible resident.
+            if (!animator || !animator.isActiveAndEnabled)
+            {
+                var resident = GetComponentInParent<SuspectCharacter>();
+                if (resident && resident.animator && resident.animator.isActiveAndEnabled)
+                    animator = resident.animator;
+                else if (!animator)
+                    animator = GetComponentInChildren<Animator>(true);
+            }
 
             if (audioSource == null)
                 audioSource = GetComponent<AudioSource>();

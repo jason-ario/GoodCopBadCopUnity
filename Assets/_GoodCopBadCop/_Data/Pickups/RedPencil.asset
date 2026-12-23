@@ -14,11 +14,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 4426364694829623801, guid: 38392992ae245d043b02cbd38b85ed8e, type: 3}
   canBeHung: 0
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 8300000, guid: f54ad6f0ab5fed548b95d254ae73c6d5, type: 3}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 0
   pickupAnimBool: HoldingPencil
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
+  icon: {fileID: 21300000, guid: b8872d610d29e4e9796de7b7704f4888, type: 3}
+  description: 

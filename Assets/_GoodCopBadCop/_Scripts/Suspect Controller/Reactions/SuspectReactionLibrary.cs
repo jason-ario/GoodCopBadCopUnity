@@ -1,4 +1,5 @@
 using System;
+using GoodCopBadCop.Booth;
 using System.Collections.Generic;
 using GoodCopBadCop.SuspectBehaviorAnimation;
 using UnityEngine;
@@ -71,6 +72,32 @@ public class SuspectReactionLibrary : ScriptableObject
     // -------------------------------------------------------------------------
     // Inspector fields
     // -------------------------------------------------------------------------
+
+    [Header("Theft gestures")]
+    [SerializeField] private BehaviorAnimationPreset protest;
+    [SerializeField] private BehaviorAnimationPreset recoil;
+    [SerializeField] private BehaviorAnimationPreset wince;
+    [SerializeField] private BehaviorAnimationPreset withdraw;
+    [SerializeField] private BehaviorAnimationPreset lookAway;
+    [SerializeField] private BehaviorAnimationPreset sigh;
+    [SerializeField] private BehaviorAnimationPreset laugh;
+
+    public BehaviorAnimationPreset TheftGesture(PersonalEffect item, EBoothTemperament temperament)
+    {
+        bool personal = item is PersonalEffect.FamilyPhoto or PersonalEffect.Wristwatch;
+        bool essential = item is PersonalEffect.RadiationPills or PersonalEffect.HouseKeys
+            or PersonalEffect.Wallet or PersonalEffect.Khinkali;
+
+        return temperament switch
+        {
+            EBoothTemperament.Nervous => personal ? withdraw : essential ? recoil : wince,
+            EBoothTemperament.Reserved => personal ? wince : essential ? withdraw : lookAway,
+            EBoothTemperament.Impatient => personal ? recoil : essential ? protest : sigh,
+            EBoothTemperament.Defiant => personal ? wince : protest,
+            EBoothTemperament.Playful => personal ? lookAway : essential ? recoil : laugh,
+            _ => personal ? wince : essential ? recoil : sigh
+        };
+    }
 
     [Header("Toggles")]
     [Tooltip("When false, suspects without a behavior anomaly do not react at all (QA / demo toggle).")]

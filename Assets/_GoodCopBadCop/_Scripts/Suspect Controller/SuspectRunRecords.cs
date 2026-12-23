@@ -29,7 +29,7 @@ public class SuspectRunRecords : MonoBehaviour
 
     [Header("Replacement System")]
     [Tooltip("Number of days after a suspect is killed before their replacement version activates and re-enters the shift pool.")]
-    [Min(1)] public int replacementWindowDays = 7;
+    [Min(1)] public int replacementWindowDays = 1;
 
     public static SuspectRunRecords Instance;
 
@@ -109,19 +109,7 @@ public class SuspectRunRecords : MonoBehaviour
             if (record.SuspectData == null) continue;
             if (!lookup.TryGetValue(record.SuspectData.name, out SuspectSaveEntry entry)) continue;
 
-            record.isKilled                = entry.IsKilled;
-            record.hasEnteredCity          = entry.HasEnteredCity;
-            record.populationKillPending   = entry.PopulationKillPending;
-            record.populationDeathRecorded = entry.PopulationDeathRecorded;
-            record.killedOnDay             = entry.KilledOnDay;
-            record.isReplacement           = entry.IsReplacement;
-            record.quarantinedOnDay        = entry.QuarantinedOnDay;
-            record.quarantinedAfterBribe   = entry.QuarantinedAfterBribe;
-            record.infectionScore          = entry.InfectionScore;
-            record.isLegacyMutant          = entry.IsLegacyMutant;
-            record.hasPlayedFullMutantEncounter = entry.HasPlayedFullMutantEncounter;
-            record.daysShown               = entry.DaysShown;
-            record.lastDayShown            = entry.LastDayShown;
+            record.Restore(entry);
             applied++;
         }
 
@@ -373,7 +361,7 @@ public class SuspectRunRecords : MonoBehaviour
     /// called when a legacy mutant is finally destroyed with fire (the only way to
     /// permanently kill a fully-mutated resident). Mirrors the standard kill bookkeeping
     /// (<see cref="SuspectRecord.isKilled"/> / <see cref="SuspectRecord.killedOnDay"/>) so this
-    /// resident never re-appears at the booth or in the legacy pool again. Persists immediately.
+    /// body leaves the legacy pool until a new incarnation arrives. Persists immediately.
     /// Server-only.
     /// </summary>
     public void ClearLegacyMutant(SuspectData data)
@@ -381,10 +369,7 @@ public class SuspectRunRecords : MonoBehaviour
         SuspectRecord record = GetRecord(data);
         if (record == null) return;
 
-        record.isLegacyMutant = false;
-        record.isKilled = true;
-        if (record.killedOnDay < 0)
-            record.killedOnDay = CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 1;
+        record.RecordDeath(CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 1);
 
         Debug.Log($"[SuspectRunRecords] '{data.name}' permanently destroyed by fire — removed from the legacy mutant pool.");
         SaveRecords();
@@ -540,7 +525,7 @@ public class SuspectRunRecords : MonoBehaviour
     /// Persists all changes to disk after advancing.
     /// Call this before DailySuspectManager populates the next shift.
     /// </summary>
-    public void AdvanceDayInfection()
+    public void AdvanceDayInfection(int arrivingDay)
     {
         int currentDay = CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : -1;
 
@@ -549,27 +534,21 @@ public class SuspectRunRecords : MonoBehaviour
         float dayMultiplier = AnomalyManager.Instance != null ? AnomalyManager.Instance.RollInfectionProgressionMultiplier() : 1f;
         Debug.Log($"[SuspectRunRecords] Day {currentDay} infection multiplier rolled: {dayMultiplier:F2}x.");
 
+        AdvanceOvernight(currentDay, arrivingDay, dayMultiplier);
+        SaveRecords();
+    }
+
+    // Separated from save I/O so the same transition can be tested without an active slot.
+    public void AdvanceOvernight(int currentDay, int arrivingDay, float dayMultiplier)
+    {
         foreach (SuspectRecord record in records)
         {
-            // --- Replacement activation check ---
-            // A killed suspect with a valid replacementConfig re-enters the pool as an uncanny
-            // replacement after replacementWindowDays have elapsed since their death.
-            if (record.isKilled && !record.isReplacement)
+            if (record.isKilled)
             {
-                if (currentDay >= 0 && record.killedOnDay >= 0
-                    && (currentDay - record.killedOnDay) >= replacementWindowDays
-                    && record.SuspectData != null && record.SuspectData.replacementIDPhoto != null)
-                {
-                    record.isReplacement = true;
-                    Debug.Log($"[SuspectRunRecords] '{record.SuspectData.name}' replacement activated on day {currentDay} " +
-                              $"(killed on day {record.killedOnDay}, window {replacementWindowDays}d).");
-                }
-                // Killed suspects (not yet replaced) skip normal infection advancement.
+                // Return at zero and start infection growth the following night.
+                record.TryReplace(arrivingDay, replacementWindowDays);
                 continue;
             }
-
-            // Replacement suspects also skip normal infection advancement (they're handled as doppelgangers).
-            if (record.isReplacement) continue;
 
             // Every living suspect progresses daily, seen or not, so later days naturally present
             // more infected suspects. Never-seen suspects are capped below the full-mutant threshold.
@@ -591,7 +570,7 @@ public class SuspectRunRecords : MonoBehaviour
                 }
                 else
                 {
-                    record.infectionScore = record.SuspectData.startingInfectionScore;
+                    record.infectionScore = record.isReplacement ? 0 : record.SuspectData.startingInfectionScore;
                     Debug.Log($"[SuspectRunRecords] '{record.SuspectData.name}' quarantine reset → score {record.infectionScore}.");
                 }
             }
@@ -608,8 +587,5 @@ public class SuspectRunRecords : MonoBehaviour
                 Debug.Log($"[SuspectRunRecords] '{record.SuspectData.name}' infection +{increase} (base {baseIncrease} × {dayMultiplier:F2} × {statusMultiplier:F2}{(neverSeen ? " never-seen" : " passed")}) → {record.infectionScore}{(record.IsFullyMutated ? " [FULLY MUTATED]" : "")}.");
             }
         }
-
-        // Flush all changes (including updated infection scores) to disk.
-        SaveRecords();
     }
 }

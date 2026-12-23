@@ -800,6 +800,14 @@ public class PickableObject : Interactable
     /// <summary>Subclass hook for saveable mutable item state such as ammo, contents, or mode.</summary>
     protected virtual void CaptureMutableSaveData(PickableObjectSaveData data) { }
 
+    // For newly spawned, partially used supplies. Reuse the pickup's resource limits
+    // without resetting its physics, ownership or position as a full restore would.
+    internal void InitializeResourceServer(int amount)
+    {
+        if (IsServer && !IsHeld)
+            RestoreMutableSaveData(new PickableObjectSaveData { HasResourceAmount = true, ResourceAmount = amount });
+    }
+
     /// <summary>Server-only subclass hook that reapplies saved mutable item state.</summary>
     protected virtual void RestoreMutableSaveData(PickableObjectSaveData data) { }
 
@@ -1041,6 +1049,8 @@ public class PickableObject : Interactable
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void UnlockInteractableNetworkedServerRpc()
         => _networkInteractableOverride.Value = -1;
+
+    protected override bool WhiteHoverOutline => true;
 
     protected override void Awake()
     {
@@ -1418,6 +1428,16 @@ public class PickableObject : Interactable
     /// invoked on the server, so it's safe to read server-only fields here.
     /// </summary>
     protected virtual bool CanBeGrabbedByServer(ulong requestingClientId) => true;
+
+    [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
+    internal void ReceiveStolenItemRpc(NetworkObjectReference original, RpcParams rpc = default)
+    {
+        if (!PlayerInstance.Instance || !original.TryGet(out var source, NetworkManager)) return;
+        var hand = PlayerInstance.Instance.PlayerPickupController;
+        if (!hand || !hand.HeldObject || hand.HeldObject.NetworkObject != source) return;
+        hand.ReleaseHeldObjectLocallyForServerDrop();
+        hand.PickUpObject(this);
+    }
 
     /// <summary>Returns NetworkObject ownership back to the server.</summary>
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -1909,11 +1929,9 @@ public class PickableObject : Interactable
     }
 
     /// <summary>
-    /// Activates the ParentConstraint to track the given transform with zero offset.
-    /// Call this after pre-positioning the object at the source world transform so
-    /// the constraint locks in at exactly the source location.
+    /// Track a socket from its pre-aligned pose. Placement targets use zero offsets.
     /// </summary>
-    public void SetParent(Transform parent)
+    public void SetParent(Transform parent, Vector3 positionOffset = default, Vector3 rotationOffset = default)
     {
         ConstraintSource source = new ConstraintSource();
         RemoveParent();
@@ -1934,8 +1952,8 @@ public class PickableObject : Interactable
         source.sourceTransform = parent;
         source.weight = 1;
         _parentConstraint.AddSource(source);
-        _parentConstraint.SetTranslationOffset(0, Vector3.zero);
-        _parentConstraint.SetRotationOffset(0, Vector3.zero);
+        _parentConstraint.SetTranslationOffset(0, positionOffset);
+        _parentConstraint.SetRotationOffset(0, rotationOffset);
         _parentConstraint.constraintActive = true;
     }
 

@@ -469,7 +469,7 @@ public class DailySuspectManager : MonoBehaviour
             SuspectRecord record = runRecords?.GetRecord(target);
             if (record != null)
             {
-                if (record.isKilled && !record.isReplacement) continue;
+                if (record.isKilled) continue;
                 if (record.IsOnQuarantineCooldown(currentDay)) continue;
                 if (runRecords.GetRemainingQuarantineDays(record, currentDay) > 0) continue;
                 if (runRecords.IsFullMutantInstanceActive(target)) continue;
@@ -728,7 +728,7 @@ public class DailySuspectManager : MonoBehaviour
     /// a <see cref="MutantSpawner"/> world spawn) — see <see cref="SuspectRunRecords.IsFullMutantInstanceActive"/>
     /// — since only one instance of a given character may exist at a time.
     /// Must run after all other injections so indices are stable.
-    /// Doppelganger, mutant-intruder, and replacement slots are never double-flagged.
+    /// Replacements can reach full mutation through ordinary progression.
     /// </summary>
     /// <summary>
     /// Demo-only override, driven by <see cref="DayBase.ForceEarlyFullMutants"/> /
@@ -904,7 +904,6 @@ public class DailySuspectManager : MonoBehaviour
         if (suspect == null) return false;
         if (_mutantSlotIndices.Contains(i)) return false;
         if (_doppelgangerSlots.ContainsKey(i)) return false;
-        if (_replacementSlotIndices.Contains(i)) return false;
 
         record = runRecords?.GetRecord(suspect);
         if (record == null || !(record.IsFullyMutated || record.isLegacyMutant)) return false;
@@ -958,7 +957,7 @@ public class DailySuspectManager : MonoBehaviour
             }
 
             SuspectRecord record = SuspectRunRecords.Instance?.GetRecord(suspect);
-            if (record != null && record.isKilled && !record.isReplacement)
+            if (record != null && record.isKilled)
             {
                 Debug.LogWarning($"[DailySuspectManager] Guaranteed suspect '{suspect.name}' is dead — skipped on day {today.DayNumber}.");
                 continue;
@@ -1126,21 +1125,7 @@ public class DailySuspectManager : MonoBehaviour
 
             SuspectRecord runRecord = SuspectRunRecords.Instance?.GetRecord(suspect);
 
-            // Permanently exclude suspects that were killed this session — UNLESS their
-            // replacement has activated, in which case they re-enter the pool.
-            if (runRecord != null && runRecord.isKilled)
-            {
-                if (runRecord.isReplacement)
-                {
-                    Debug.Log($"[DailySuspectManager] '{suspect.name}' re-entering pool as replacement.");
-                    // Fall through — included as an available suspect.
-                }
-                else
-                {
-                    Debug.Log($"[DailySuspectManager] '{suspect.name}' excluded — killed.");
-                    continue;
-                }
-            }
+            if (runRecord != null && runRecord.isKilled) continue;
 
             // Exclude suspects still serving their quarantine cooldown.
             if (runRecord != null && runRecord.IsOnQuarantineCooldown(currentDay))

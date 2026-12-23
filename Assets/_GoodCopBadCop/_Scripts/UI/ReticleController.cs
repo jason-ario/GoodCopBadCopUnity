@@ -94,6 +94,28 @@ public class ReticleController : MonoBehaviour, IIconPromptDriver
     private bool isEnemyTarget = false;
     private bool isEnemyInRange = false;
 
+    private Image _placementRing;
+    private int _placementFrame = -1;
+
+    public void ShowPlacementRing() => _placementFrame = Time.frameCount;
+
+    private void LateUpdate()
+    {
+        bool visible = reticle.enabled && _placementFrame == Time.frameCount && !isEnemyTarget && !canInteract;
+        if (visible && _placementRing == null && _holdRing != null)
+        {
+            var ring = new GameObject("Placement Ring", typeof(RectTransform), typeof(Image), typeof(Shadow));
+            _placementRing = ring.GetComponent<Image>();
+            _placementRing.rectTransform.SetParent(reticle.rectTransform, false);
+            _placementRing.rectTransform.sizeDelta = new Vector2(20f, 20f);
+            _placementRing.sprite = _holdRing.sprite;
+            _placementRing.raycastTarget = false;
+            ring.GetComponent<Shadow>().effectDistance = new Vector2(0f, -1f);
+        }
+        if (_placementRing != null && _placementRing.enabled != visible)
+            _placementRing.enabled = visible;
+    }
+
     private void Awake()
     {
         if (_holdRing != null)

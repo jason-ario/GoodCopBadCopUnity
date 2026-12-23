@@ -277,11 +277,10 @@ public class PlayerPickupController : NetworkBehaviour
             ApplyBodyConstraint();
     }
 
-    // UseItem (RT by default) = LMB, PlaceObject (LT by default) = RMB — mirrors PlayerInteractionController.
+    // UseItem (RT by default) = LMB. PlayerInteractionController owns placement input.
     // Gamepad controls follow the rebindable bindings in RebindableInput.
     private bool LmbHeld => Input.GetMouseButton(0)   || RebindableInput.GetGamepadHeld(GameAction.UseItem);
     private bool LmbUp   => Input.GetMouseButtonUp(0) || RebindableInput.GetGamepadUp(GameAction.UseItem);
-    private bool RmbUp   => Input.GetMouseButtonUp(1) || RebindableInput.GetGamepadUp(GameAction.PlaceObject);
 
     void Update()
     {
@@ -308,46 +307,6 @@ public class PlayerPickupController : NetworkBehaviour
         if (HeldObject != null && LmbUp && !_useHeldByZoom)
         {
             StopUsingObject();
-        }
-
-        if(CanPickUpAndPlace == false) return;
-        if (DialogueChoiceSystem.IsPostDialogueInputBlocked) return;
-
-        // The open guidebook hides the held item. Placing it now would drop an inactive object at
-        // its hidden hand pose — a kinematic folder left floating mid-air for every player.
-        if (GuidebookController.IsLocalGuidebookOpen) return;
-
-        if (HeldObject != null)
-        {
-            // Release right-click / LT: place the held object only if the placer is active and in range
-            if (RmbUp && !LmbHeld)
-            {
-                if (HeldObject == null)
-                {
-                    Debug.Log("HeldObject is null");
-                    return;
-                }
-
-                if (!HeldObject.CanBePlacedByPlayer)
-                {
-                    Debug.Log("Can't use placement board");
-                    return;
-                }
-                
-                if ((ObjectPlacer.Instance.IsActive && ObjectPlacer.Instance.IsInRange) || (ObjectPlacer.Instance.deactivatedThisFrame && ObjectPlacer.Instance.WasInRangeWhenDeactivated))
-                {
-                    // The ghost's board may have become blocked since it was shown (e.g. a mail
-                    // cubby's locker door closed) — keep holding instead of committing into it.
-                    PlacementBoard ghostBoard = ObjectPlacer.Instance.PlacementBoard;
-                    if (ghostBoard != null && ghostBoard.IsPlacementBlocked)
-                    {
-                        ObjectPlacer.Instance.DeactivatePlacer();
-                        return;
-                    }
-
-                    DropObject();
-                }
-            }
         }
     }
 
@@ -441,8 +400,15 @@ public class PlayerPickupController : NetworkBehaviour
             return;
         }
 
-        _followWorldObj.transform.position = _followTarget.position;
-        _followWorldObj.transform.rotation = _followTarget.rotation;
+        AlignWithGrip(_followWorldObj, _followTarget);
+    }
+
+    private static void AlignWithGrip(PickableObject item, Transform socket)
+    {
+        var data = item.ItemData;
+        var pose = socket.rotation;
+        item.transform.SetPositionAndRotation(
+            socket.position + pose * data.gripOffset, pose * Quaternion.Euler(data.gripEulerAngles));
     }
 
     public void TryUseObject()
@@ -875,7 +841,7 @@ public class PlayerPickupController : NetworkBehaviour
         _heldObject = pickableObject;
         ObjectPlacer.Instance.SetItem(itemData);
 
-        int itemIndex = rightArmCamObjectContainer.ItemIndex(itemData);
+        int itemIndex = rightArmCamObjectContainer.ItemIndex(itemData.Grip);
 
         // Set _camEquippedItem BEFORE writing the NetworkVariable: on the owner, setting
         // itemEquippedIndex.Value invokes OnItemValueChanged synchronously, and that callback
@@ -910,7 +876,7 @@ public class PlayerPickupController : NetworkBehaviour
             
             foreach (var item in currentObjectContainer.ItemsHeld)
             {
-                if (item.ItemData == itemData)
+                if (item && item.ItemData == itemData.Grip)
                     itemInContainer = item;
             }
 
@@ -923,7 +889,7 @@ public class PlayerPickupController : NetworkBehaviour
             // AutoObjectParentSync is disabled so NGO does not replicate the local
             // parent change; each client sets its own arm-appropriate constraint independently.
             // Pre-position the object at the slot's world transform so the constraint
-            // activates with a zero offset rather than snapping from wherever it was.
+            // activates at the authored grip without snapping from the previous position.
             // Clear any active SocketFollow before establishing the ParentConstraint.
             // If this object was sitting in a folder slot, SocketFollow (execution order 2)
             // runs after ParentConstraint and overrides the hand position every LateUpdate,
@@ -931,9 +897,8 @@ public class PlayerPickupController : NetworkBehaviour
             // local fix; FolderItem.OnEquipped broadcasts the clear to all other clients.
             pickableObject.ClearSocketFollow();
             pickableObject.NetworkObject.AutoObjectParentSync = false;
-            pickableObject.transform.position = itemInContainer.transform.position;
-            pickableObject.transform.rotation = itemInContainer.transform.rotation;
-            pickableObject.SetParent(itemInContainer.transform);
+            AlignWithGrip(pickableObject, itemInContainer.transform);
+            pickableObject.SetParent(itemInContainer.transform, itemData.gripOffset, itemData.gripEulerAngles);
         }
 
         if (itemData.useRightIK)

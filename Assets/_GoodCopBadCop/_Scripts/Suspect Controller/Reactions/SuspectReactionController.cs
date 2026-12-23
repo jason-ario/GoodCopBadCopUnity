@@ -153,6 +153,57 @@ public class SuspectReactionController : NetworkBehaviour
     // Server logic
     // -------------------------------------------------------------------------
 
+    // Called only after the bench commits a theft. A visit may already be mid-fidget.
+    private Coroutine _theftRoutine;
+
+    public void ReactToTheft(PersonalEffect item)
+    {
+        if (!IsServer || !IsSpawned) return;
+        // Address this resident directly. A joining peer may not have populated
+        // SuspectController.CurrentSuspect when the theft arrives.
+        TheftLineClientRpc(item);
+        if (!CanReact() || !adapter || !library) return;
+        if (_theftRoutine != null) StopCoroutine(_theftRoutine);
+        _theftRoutine = StartCoroutine(PlayTheftWhenReady(item));
+    }
+
+    [ClientRpc]
+    private void TheftLineClientRpc(PersonalEffect item) => InspectionBench.ShowTheftLine(suspect, item);
+
+    private IEnumerator PlayTheftWhenReady(PersonalEffect item)
+    {
+        float deadline = Time.time + 2.5f;
+        while (CanReact() && Time.time < deadline)
+        {
+            if (!adapter.IsPlayingOneShot && !adapter.IsSuspended && !ScriptedDialogueRunner.IsScriptedModeActive)
+            {
+                var voice = suspect.Data ? suspect.Data.boothVoice : null;
+                var temperament = _visit?.Fearful == true ? EBoothTemperament.Nervous :
+                    voice?.temperament ?? EBoothTemperament.Steady;
+                var preset = library.TheftGesture(item, temperament);
+                if (preset && preset.Clips is { Length: > 0 })
+                {
+                    _lastReactionTime = Time.time;
+                    _pendingUntil = 0;
+                    _bark?.MarkSpoke();
+                    PlayTheftClientRpc(item, temperament, UnityEngine.Random.Range(0, preset.Clips.Length));
+                }
+                break;
+            }
+            yield return null;
+        }
+        _theftRoutine = null;
+    }
+
+    [ClientRpc]
+    private void PlayTheftClientRpc(PersonalEffect item, EBoothTemperament temperament, int clipIndex)
+    {
+        if (!library || !adapter) return;
+        var preset = library.TheftGesture(item, temperament);
+        if (preset && clipIndex >= 0 && clipIndex < preset.Clips.Length)
+            adapter.PlayOneShot(preset, clipIndex);
+    }
+
     private bool HandleStimulusInternal(SuspectStimulus stimulus, bool isOutburst, ulong officer = 0)
     {
         if (!IsServer || !_active) return false;
@@ -442,6 +493,7 @@ public class SuspectReactionController : NetworkBehaviour
 
     private void StopRoutines()
     {
+        if (_theftRoutine != null) { StopCoroutine(_theftRoutine); _theftRoutine = null; }
         if (_pressureRoutine != null) { StopCoroutine(_pressureRoutine); _pressureRoutine = null; }
         _visit = null;
         _pendingUntil = 0;

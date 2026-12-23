@@ -311,6 +311,9 @@ public class GameManager : NetworkBehaviour
             LobbySpawnCompleteClientRpc();
         }
 
+        // Leave the opening broadcast clear of menu music.
+        MainMenuController.Instance.StopMainMenuMusic();
+
         // Plays the intro story cinematic while the screen is still black. Local/client-side
         // only (no network sync needed) and a no-op after the first time it has played this
         // application session — see IntroCinematicController.PlayIfNeeded.
@@ -320,10 +323,6 @@ public class GameManager : NetworkBehaviour
         // Tell the server this player is done (also sent when the cinematic was a no-op) so
         // lobby-world events like the bus can start once nobody is behind the black screen.
         NotifyIntroCinematicFinishedServerRpc();
-
-        // The main menu's background music has been playing underneath the black screen and
-        // the intro cutscene above — stop it now that the intro cutscene has finished.
-        MainMenuController.Instance.StopMainMenuMusic();
 
         // All clients — including the server-as-host — wait for the server's spawn-complete
         // signal before calling FadeOut. This prevents the camera from switching mid-fade

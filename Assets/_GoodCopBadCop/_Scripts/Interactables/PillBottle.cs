@@ -127,11 +127,16 @@ public class PillBottle : PickableObject, IAmmoProvider
         _animator.SetBool("TakePill", false);
         SetNearClipPlaneTightened(false);
 
-        ConsumePillServerRpc();
-
         playerPickupController.PlayerAnimationController.EnableRightArmMask();
         isUsing = false;
         _usePillBottleCoroutine = null;
+
+        // The last dose despawns immediately on the host. Clear the local hand
+        // and hotbar first, while the bottle and its animation rig still exist.
+        if (_usesRemaining.Value == 1 && playerPickupController.HeldObject == this)
+            playerPickupController.ReleaseHeldObjectLocallyForServerDrop();
+
+        ConsumePillServerRpc();
     }
 
     /// <summary>Tightens (or restores) the player's render camera near clip plane while drinking pills, mirroring the cigarette's effect.</summary>

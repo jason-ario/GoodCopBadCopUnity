@@ -58,12 +58,62 @@ public class MailSortBin : Interactable
     [Tooltip("Only assigned on the checkpoint return tray and confiscation bin.")]
     public InspectionBench inspection;
 
+    [Tooltip("Optional rear hinge on the ground-level inspection bin. Local +Z points toward the lip.")]
+    [SerializeField] private Transform _lidHinge;
+
+    // Only the deadline crosses the network. Overlapping tosses extend the same
+    // opening, and a joining observer can see that the bin is still in use.
+    private readonly NetworkVariable<double> _holdOpenUntil = new();
+    private float _lidTravel;
+    private float _rebound;
+    private const float OpenSeconds = .29f;
+    private const float CloseSeconds = .34f;
+    private const float ReboundSeconds = .14f;
+
+    public static float LidAngle(float travel, float rebound)
+    {
+        // Ease into the stop, accelerate on the way down, then tap the rim once.
+        float swing = Mathf.SmoothStep(0f, 103f, travel);
+        float bounce = Mathf.Sin(Mathf.PI * Mathf.Clamp01(rebound)) * 4f;
+        return -(swing + bounce);
+    }
+
+    private void LateUpdate()
+    {
+        if (!_lidHinge || !IsSpawned || !_lidHinge.gameObject.activeInHierarchy) return;
+        bool opening = NetworkManager.ServerTime.Time < _holdOpenUntil.Value;
+        if (!opening && _lidTravel == 0f && _rebound == 0f) return;
+
+        if (opening)
+        {
+            _lidTravel = Mathf.MoveTowards(_lidTravel, 1f, Time.deltaTime / OpenSeconds);
+            _rebound = 0f;
+        }
+        else if (_lidTravel > 0f)
+        {
+            _lidTravel = Mathf.MoveTowards(_lidTravel, 0f, Time.deltaTime / CloseSeconds);
+            if (_lidTravel == 0f) _rebound = 1f;
+        }
+        else _rebound = Mathf.Max(0f, _rebound - Time.deltaTime / ReboundSeconds);
+
+        _lidHinge.localRotation = Quaternion.Euler(LidAngle(_lidTravel, _rebound), 0f, 0f);
+    }
+
     public void SetInspectionVisible(bool visible)
     {
         // Keep the scene NetworkObject alive for day transitions and late joiners.
         foreach (Transform child in transform) child.gameObject.SetActive(visible);
         _triggerZone.enabled = visible;
+        if (!visible && _lidHinge)
+        {
+            _lidTravel = _rebound = 0f;
+            _lidHinge.localRotation = Quaternion.identity;
+            if (IsServer && IsSpawned) _holdOpenUntil.Value = 0;
+        }
     }
+
+    public override bool LetsInteractionRayReachContents(PickableObject heldItem) =>
+        inspection && this == inspection.returns && !heldItem;
 
     public override bool CanInteractWithItem(PickableObject item) => inspection
         ? item is ResidentBelonging property && inspection.CanSort(property)
@@ -114,9 +164,19 @@ public class MailSortBin : Interactable
     {
         if (inspection)
         {
-            if (IsServer && other.attachedRigidbody &&
-                other.attachedRigidbody.TryGetComponent(out ResidentBelonging property) && !property.InFlight)
+            if (!IsServer || !other.attachedRigidbody ||
+                !other.attachedRigidbody.TryGetComponent(out ResidentBelonging property) ||
+                property.InFlight || property.IsHeld || !property.WasPickedUp || !inspection.CanSort(property)) return;
+            if (!_lidHinge)
+            {
                 inspection.Deposit(property, this);
+                return;
+            }
+
+            // A loose throw entering the mouth needs the same clearance as a
+            // prompted toss. Stop the rigidbody before handing off to the arc.
+            var start = property.transform.position;
+            StartInspectionToss(property, start, property.transform.rotation, GetDepositWorldPosition());
             return;
         }
         MailPackageItem package = other.GetComponentInParent<MailPackageItem>();
@@ -144,6 +204,7 @@ public class MailSortBin : Interactable
     /// </summary>
     private Vector3 GetDepositWorldPosition()
     {
+        if (_lidHinge && _depositTarget) return _depositTarget.position;
         if (_triggerZone != null)
             return _triggerZone.bounds.center;
 
@@ -173,6 +234,16 @@ public class MailSortBin : Interactable
 
         Vector3 startPosition = item.transform.position;
 
+        if (inspection && item is ResidentBelonging property)
+        {
+            // Do not relinquish the network claim in separate RPCs. The host checks
+            // the holder and commits the release together, before another grab can win.
+            var rotation = property.transform.rotation;
+            playerInteractionController.pickupController.ReleaseHeldObjectLocallyForServerDrop();
+            InspectionTossRpc(property.NetworkObject, inspection.Tray.Sequence, startPosition, rotation);
+            return;
+        }
+
         // Release the package from the player's hand (skips DropServerRpc so the package is not
         // re-enabled as an interactable/NetworkTransform before the arc tween takes over).
         playerInteractionController.pickupController.ReleaseHeldObjectForThrow();
@@ -193,22 +264,7 @@ public class MailSortBin : Interactable
     {
         if (!packageRef.TryGet(out NetworkObject packageNetworkObject)) return;
 
-        if (inspection)
-        {
-            if (!packageNetworkObject.TryGetComponent(out ResidentBelonging property) ||
-                !inspection.CanSort(property) || property.InFlight || property.IsHeld) return;
-            endPosition = GetDepositWorldPosition();
-            if (Vector3.Distance(property.transform.position, endPosition) > 5f)
-            {
-                property.ResetPosition(inspection.Home(property));
-                return;
-            }
-            property.InFlight = true;
-            property.LockInteractableNetworked();
-            ThrowPackageArcClientRpc(packageRef, startPosition, endPosition);
-            StartCoroutine(FinishInspectionToss(property, inspection.Tray.Sequence, startPosition, endPosition));
-            return;
-        }
+        if (inspection) return;
         MailPackageItem package = packageNetworkObject.GetComponent<MailPackageItem>();
         if (package == null || !package.IsSpawned || package.IsResolved) return;
 
@@ -227,13 +283,46 @@ public class MailSortBin : Interactable
     {
         if (!packageRef.TryGet(out NetworkObject packageNetworkObject)) return;
 
-        if (inspection && IsServer) return; // The server awaits its own arc before scoring.
         StartCoroutine(AnimateThrowArc(packageNetworkObject.transform, startPosition, endPosition));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void InspectionTossRpc(NetworkObjectReference item, int sequence, Vector3 start,
+        Quaternion rotation, RpcParams rpc = default)
+    {
+        if (!inspection || !item.TryGet(out var obj, NetworkManager) ||
+            !obj.TryGetComponent(out ResidentBelonging property) ||
+            !property.HeldForDecision(inspection, sequence, rpc.Receive.SenderClientId)) return;
+
+        var end = this == inspection.returns ? inspection.Home(property) : GetDepositWorldPosition();
+        if (!(Vector3.Distance(start, end) <= 5f) || !(Quaternion.Dot(rotation, rotation) is > .99f and < 1.01f))
+        {
+            property.ResetPosition(inspection.Home(property));
+            return;
+        }
+        StartInspectionToss(property, start, rotation, end);
+    }
+
+    private void StartInspectionToss(ResidentBelonging property, Vector3 start, Quaternion rotation, Vector3 end)
+    {
+        property.InFlight = true;
+        // Re-enable server-authoritative NetworkTransform on all peers. This also
+        // breaks proxy arm follow. Only the host writes the arc, including for late joins.
+        property.ReleaseAt(start, rotation);
+        property.LockInteractableNetworked();
+        if (_lidHinge)
+            _holdOpenUntil.Value = NetworkManager.ServerTime.Time + _throwArcDuration + .13f;
+        StartCoroutine(FinishInspectionToss(property, inspection.Tray.Sequence, start, end));
     }
 
     private IEnumerator FinishInspectionToss(ResidentBelonging property, int sequence, Vector3 start, Vector3 end)
     {
         yield return AnimateThrowArc(property.transform, start, end);
+        // Give observers time to render the last samples before the final pose
+        // broadcast clears their interpolation buffer (especially the trip to storage).
+        if (property && NetworkManager.ConnectedClients.Count > 1 &&
+            property.TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var sync) && sync.Interpolate)
+            yield return new WaitForSeconds(sync.PositionMaxInterpolationTime + 4f / NetworkManager.NetworkConfig.TickRate);
         if (!property || !property.InFlight || inspection.Tray.Sequence != sequence) yield break;
         property.InFlight = false;
         property.UnlockInteractableNetworked();
@@ -244,17 +333,38 @@ public class MailSortBin : Interactable
     {
         var piece = inspection ? packageTransform.GetComponent<ResidentBelonging>() : null;
         int sequence = inspection ? inspection.Tray.Sequence : 0;
+        bool returning = piece && this == inspection.returns;
+        Quaternion startRotation = packageTransform.rotation;
+        // A loose item already over the lid only needs a little lift while it opens.
+        float arcHeight = returning ? Mathf.Min(.18f, _throwArcHeight) : _throwArcHeight;
+        if (_lidHinge)
+        {
+            float reach = Vector3.ProjectOnPlane(startPosition - endPosition, Vector3.up).magnitude;
+            arcHeight = Mathf.Min(arcHeight, .05f + reach * .5f);
+        }
+
         float elapsed = 0f;
         while (elapsed < _throwArcDuration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / _throwArcDuration);
 
-            Vector3 point = Vector3.Lerp(startPosition, endPosition, t);
-            point.y += _throwArcHeight * Mathf.Sin(t * Mathf.PI);
+            Vector3 point = Vector3.Lerp(startPosition, endPosition, _lidHinge ? t * (2f - t) : t);
+            if (_lidHinge)
+            {
+                // Clear the near wall before dropping vertically through the opening.
+                point.y = Mathf.Lerp(startPosition.y, endPosition.y, t * t);
+            }
+            point.y += arcHeight * Mathf.Sin(t * Mathf.PI);
 
             if (packageTransform == null || (inspection &&
                 (sequence != inspection.Tray.Sequence || !inspection.CanSort(piece)))) yield break;
+            if (returning)
+            {
+                // Level the item before it touches down on the tray liner.
+                float turn = Mathf.SmoothStep(0f, 1f, t / .8f);
+                packageTransform.rotation = Quaternion.Slerp(startRotation, piece.TrayRotation, turn);
+            }
             packageTransform.position = point;
 
             if (t >= 1f) yield break;

@@ -242,6 +242,8 @@ public abstract class Interactable : NetworkBehaviour, IInteractable
 
     /// <summary>True while the reticle is on this object (last hover-driven <see cref="Highlight"/> call).</summary>
     private bool _hovered;
+    private Color _beforeHover;
+    protected virtual bool WhiteHoverOutline => false;
 
     /// <summary>True while the overlay-pulse style is currently written onto the HighlightEffect.</summary>
     private bool _overlayStyleApplied;
@@ -369,6 +371,12 @@ public abstract class Interactable : NetworkBehaviour, IInteractable
 
     public virtual void Highlight(bool highlight)
     {
+        // Only the hover tint changes. Restore the authored colour for held objective effects.
+        if (_hovered != highlight && WhiteHoverOutline)
+        {
+            if (highlight) _beforeHover = highlightEffect.outlineColor;
+            highlightEffect.outlineColor = highlight ? Color.white : _beforeHover;
+        }
         _hovered = highlight;
 
         // While any hold is active (tutorial call-out, pickup affordance), ignore hover-driven
@@ -715,7 +723,9 @@ public abstract class Interactable : NetworkBehaviour, IInteractable
     /// </summary>
     public virtual bool CanInteractWithItem(PickableObject item)
     {
-        return item != null
+        // Inspection props share a pickup's hand pose, but only the bench bins can
+        // consume them. Generic item matches (e.g. a trash can) would strand the tray.
+        return item != null && item is not ResidentBelonging
             && itemsThatCanInteractWith != null
             && Array.IndexOf(itemsThatCanInteractWith, item.ItemData) >= 0;
     }

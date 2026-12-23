@@ -31,11 +31,13 @@ public class ProhibitedGoodsSignDisplay : MonoBehaviour
              "the render camera is capturing it, so it never sits around doing nothing.")]
     [SerializeField] private GameObject _signCanvas;
 
+    private InspectionBench _inspection;
     private SortMailTask _boundTask;
     private TextMeshPro[] _labels;
 
     private void Awake()
     {
+        _inspection = GetComponentInParent<InspectionBench>(true);
         _labels = GetComponentsInChildren<TextMeshPro>(true);
     }
 
@@ -61,13 +63,19 @@ public class ProhibitedGoodsSignDisplay : MonoBehaviour
     private void OnEnable()
     {
         Loc.LanguageChanged += OnLanguageChanged;
-        TryBind();
+        if (_inspection)
+        {
+            CampaignManager.OnDayChanged += RefreshOrder;
+            RefreshDisplay();
+        }
+        else TryBind();
         StartCoroutine(BindSignInk());
     }
 
     private void OnDisable()
     {
         Loc.LanguageChanged -= OnLanguageChanged;
+        CampaignManager.OnDayChanged -= RefreshOrder;
         Unbind();
     }
 
@@ -79,9 +87,11 @@ public class ProhibitedGoodsSignDisplay : MonoBehaviour
 
     private void Update()
     {
-        if (_boundTask == null)
+        if (!_inspection && _boundTask == null)
             TryBind();
     }
+
+    private void RefreshOrder(int day) => RefreshDisplay();
 
     private void TryBind()
     {
@@ -110,6 +120,12 @@ public class ProhibitedGoodsSignDisplay : MonoBehaviour
     // to the new language's font. Without re-translating here, the old language's glyphs render as tofu boxes.
     private void RefreshDisplay()
     {
+        if (_inspection)
+        {
+            for (int i = 0; i < _goodsTypeTexts.Length; i++)
+                _goodsTypeTexts[i].text = Loc.TranslateSource(_inspection.ListedCategory(i));
+            return;
+        }
         if (_boundTask == null || _goodsTypeTexts == null) return;
 
         NetworkList<FixedString64Bytes> prohibited = _boundTask.ProhibitedGoodsToday;

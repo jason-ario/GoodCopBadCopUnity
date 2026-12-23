@@ -49,7 +49,7 @@ public class SuspectData : ScriptableObject
 
     [Header("Replacement System")]
     [Tooltip("Face photo used when this suspect returns as an uncanny replacement after being killed. " +
-             "Leave null to disable replacement for this character.")]
+             "Leave null to keep the original ID photo.")]
     public Texture2D replacementIDPhoto;
 
     public Texture2D IDPhoto;

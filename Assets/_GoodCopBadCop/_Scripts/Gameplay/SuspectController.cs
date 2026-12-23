@@ -2276,15 +2276,12 @@ public partial class SuspectController : NetworkBehaviour
         if (!IsScriptedDay1TutorialSuspect)
             ShiftManager.Instance.KillSuspect(suspectCharacter);
 
-        // Permanently remove this suspect from future shifts.
+        // Keep the identity out of circulation until the next replacement.
         SuspectRecord killRecord = SuspectRunRecords.Instance?.GetRecord(suspectCharacter.Data);
         if (killRecord != null)
         {
             populationService?.RecordContactableResidentKilled(killRecord);
-            killRecord.isKilled    = true;
-            killRecord.hasEnteredCity = false;
-            killRecord.populationKillPending = false;
-            killRecord.killedOnDay = CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : -1;
+            killRecord.RecordDeath(CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 1);
             SuspectRunRecords.Instance.SaveRecords();
             if (populationService != null)
                 SaveDataManager.Instance?.SavePopulation(populationService.ToSaveData());

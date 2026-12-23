@@ -38,7 +38,13 @@ public class InspectionBench : NetworkBehaviour
     }
 
     public bool CanSort(ResidentBelonging item) => Ready && item && Slot(item) >= 0;
-    public Vector3 Home(ResidentBelonging item) => places[Slot(item)].position;
+    public Vector3 Home(ResidentBelonging item) => Home(item, Slot(item));
+
+    private Vector3 Home(ResidentBelonging item, int slot)
+    {
+        var box = item.GetComponent<BoxCollider>();
+        return places[slot].position + Vector3.up * (box.size.y * .5f - box.center.y);
+    }
 
     public override void OnNetworkSpawn()
     {
@@ -80,12 +86,66 @@ public class InspectionBench : NetworkBehaviour
         _tray.Value = default;
     }
 
-    public bool Prohibited(int index)
+    public bool Prohibited(int index) => InspectionOrder.Prohibited(Today, index);
+
+    public string ListedCategory(int row) => InspectionOrder.Label(InspectionOrder.ListedCategory(Today, row));
+
+    internal void Steal(ResidentBelonging property, int sequence, ulong sender)
     {
-        var today = SortMailTask.Instance.ProhibitedGoodsToday;
-        for (int i = 0; i < today.Count; ++i)
-            if (today[i].ToString() == categories[index]) return true;
-        return false;
+        if (!property.HeldForDecision(this, sequence, sender)) return;
+
+        int slot = Slot(property);
+        var tray = Tray;
+        if (!tray.TrySteal(sequence, slot)) return;
+
+        // Commit only once a persistent pickup exists. Leave it on the bench if the
+        // officer has dropped the original or disconnected before the handoff.
+        var pickup = PickableObjectRegistry.SpawnRuntimeItemServer(property.ItemData,
+            Home(property), property.TrayRotation);
+        if (!pickup) return;
+        var effect = (PersonalEffect)tray.Item(slot);
+        int amount = effect switch
+        {
+            PersonalEffect.PistolAmmo => Random.Range(1, 6),
+            PersonalEffect.RadiationPills => 1,
+            PersonalEffect.Cigarettes => Random.Range(1, 4),
+            _ => 0
+        };
+        if (amount > 0) pickup.GetComponent<PickableObject>().InitializeResourceServer(amount);
+
+        _tray.Value = tray;
+        // Send on the spawned pickup itself. NGO defers this RPC until the thief
+        // has the new object, even if spawn delivery trails the tray update.
+        pickup.GetComponent<PickableObject>().ReceiveStolenItemRpc(property.NetworkObject,
+            RpcTarget.Single(sender, RpcTargetUse.Temp));
+        var resident = SuspectController.Instance?.CurrentSuspect;
+        if (resident) resident.GetComponent<SuspectReactionController>()?.ReactToTheft(effect);
+    }
+
+    internal static void ShowTheftLine(SuspectCharacter resident, PersonalEffect effect)
+    {
+        var dialogue = DialogueManager.Instance;
+        if (!resident || !resident.Speaking || !dialogue || dialogue.HasActiveSubtitles ||
+            dialogue.IsSpeaking || ScriptedDialogueRunner.IsScriptedModeActive) return;
+
+        string line = effect switch
+        {
+            PersonalEffect.RadiationPills => Loc.N("Please, officer. I still have to walk through the fallout."),
+            PersonalEffect.Khinkali => Loc.N("That was my lunch. What am I supposed to eat?"),
+            PersonalEffect.Cigarettes => Loc.N("At least leave me one."),
+            PersonalEffect.PistolAmmo => Loc.N("Those rounds were for the road home."),
+            PersonalEffect.Camera => Loc.N("Keep the camera. Just give me the film."),
+            PersonalEffect.Vodka => Loc.N("I know where the evidence box is. That's your pocket."),
+            PersonalEffect.Flashlight => Loc.N("How am I supposed to get home in the dark?"),
+            PersonalEffect.Battery => Loc.N("That's the last battery for my radio."),
+            PersonalEffect.Wallet => Loc.N("My rent is in there, officer."),
+            PersonalEffect.Wristwatch => Loc.N("My father gave me that watch."),
+            PersonalEffect.FamilyPhoto => Loc.N("Please. It's the only picture I have of them."),
+            PersonalEffect.HouseKeys => Loc.N("How am I supposed to get into my own house?"),
+            PersonalEffect.PocketKnife => Loc.N("I thought that was going in the box."),
+            _ => Loc.N("Hey! I saw you take that.")
+        };
+        dialogue.SpawnSubtitles(Loc.TranslateSource(line), resident.Speaking.SpeakerName, Color.white);
     }
 
     // The props arrive before the resident. Keep the close-up locked until they
@@ -123,7 +183,7 @@ public class InspectionBench : NetworkBehaviour
         bool banned = Prohibited(item);
         if (!tray.Decide(tray.Sequence, slot, seize, banned))
         {
-            property.ResetPosition(places[slot].position);
+            property.ResetPosition(Home(property));
             ExplainRpc(banned);
             return;
         }
@@ -141,7 +201,7 @@ public class InspectionBench : NetworkBehaviour
     private void ExplainRpc(bool banned)
     {
         UIController.Instance?.ShowTextNotification(banned
-            ? Loc.N("Listed item. Put it in the evidence box on the right.")
+            ? Loc.N("Listed category. Put it in the evidence bin on the right.")
             : Loc.N("Permitted item. Put it back on the tray."));
     }
 
@@ -165,17 +225,25 @@ public class InspectionBench : NetworkBehaviour
         {
             for (int i = 0; i < 3; i++)
             {
-                if (old.Available(i) && (!tray.Available(i) || old.Sequence != tray.Sequence))
+                bool newVisit = old.Sequence != tray.Sequence;
+                if ((old.Available(i) || old.IsReturned(i)) &&
+                    (newVisit || (!tray.Available(i) && !tray.IsReturned(i))))
+                    items[old.Item(i)].ReturnToStorage();
+
+                if (tray.IsReturned(i) && (newVisit || !old.IsReturned(i)))
                 {
-                    var removed = items[old.Item(i)];
-                    removed.ReturnToStorage();
+                    var returned = items[tray.Item(i)];
+                    returned.ResetPosition(Home(returned, i));
+                    returned.LockInteractableNetworked();
                 }
                 if (!tray.Available(i)) continue;
                 var piece = items[tray.Item(i)];
                 if (old.Sequence != tray.Sequence)
                 {
                     piece.LockInteractableNetworked();
-                    piece.ForceDropWithPhysicsServer(places[i].position + Vector3.up * (.17f + .04f * i), Vector3.zero);
+                    // The hand socket is the pivot. Clear the table even for tall bottles.
+                    piece.transform.rotation = piece.TrayRotation;
+                    piece.ForceDropWithPhysicsServer(Home(piece) + Vector3.up * .06f, Vector3.zero);
                 }
                 if (tray.AtWindow && !old.AtWindow) piece.UnlockInteractableNetworked();
             }
@@ -184,7 +252,7 @@ public class InspectionBench : NetworkBehaviour
         if (Ready && _task == null)
         {
             _task = new ScriptedObjectiveThreat(Loc.N("Inspect belongings"),
-                Loc.N("Go to the outdoor bench. Put listed goods in the evidence box. Return the rest to the tray."));
+                Loc.N("Go to the outdoor bench. Put goods from the listed categories in the evidence bin. Return the rest to the tray."));
             TaskRegistry.Instance?.AddThreat(_task);
         }
         if (Ready && tray.Guided && !old.AtWindow)

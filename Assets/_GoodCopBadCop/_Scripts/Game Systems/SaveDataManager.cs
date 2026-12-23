@@ -428,6 +428,7 @@ public class SaveDataManager : MonoBehaviour
                 PopulationDeathRecorded = r.populationDeathRecorded,
                 KilledOnDay      = r.killedOnDay,
                 IsReplacement    = r.isReplacement,
+                ReplacementGeneration = r.replacementGeneration,
                 QuarantinedOnDay = r.quarantinedOnDay,
                 QuarantinedAfterBribe = r.quarantinedAfterBribe,
                 InfectionScore   = r.infectionScore,
@@ -892,7 +893,7 @@ public class SuspectSaveEntry
     /// <summary>Matches <see cref="SuspectData.name"/> — the ScriptableObject asset name.</summary>
     public string SuspectName;
 
-    /// <summary>True when this suspect was permanently eliminated and must never reappear.</summary>
+    /// <summary>True when this suspect is awaiting a replacement.</summary>
     public bool IsKilled;
 
     /// <summary>True once this suspect was passed through the gate into the city.</summary>
@@ -912,9 +913,9 @@ public class SuspectSaveEntry
 
     /// <summary>
     /// True when the replacement version of this killed suspect has been activated.
-    /// The replacement spawns as a doppelganger using the suspect's replacementConfig.
     /// </summary>
     public bool IsReplacement;
+    public int ReplacementGeneration;
 
     /// <summary>
     /// Campaign day on which this suspect was most recently quarantined (-1 = never).

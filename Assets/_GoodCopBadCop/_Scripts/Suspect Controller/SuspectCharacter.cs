@@ -1,4 +1,5 @@
 using GoodCopBadCop.Effects;
+using GoodCopBadCop.Residents;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -35,13 +36,14 @@ public class SuspectCharacter : Interactable
     /// At runtime, returns the replacement face photo when this suspect has been initialized
     /// as a replacement. For normal suspects, SuspectData is the source of truth.
     /// </summary>
-    public Texture2D IDPhoto => _isReplacement && suspectData != null && suspectData.replacementIDPhoto != null
+    public Texture2D IDPhoto => IsReplacement && suspectData != null && suspectData.replacementIDPhoto != null
         ? suspectData.replacementIDPhoto
         : suspectData != null ? suspectData.IDPhoto : null;
 
     /// <summary>True when this character has been spawned as an uncanny replacement of a killed suspect.</summary>
-    public bool IsReplacement => _isReplacement;
-    private bool _isReplacement;
+    public bool IsReplacement => _generation.Value > 0;
+    private readonly NetworkVariable<int> _generation = new NetworkVariable<int>();
+    private RenderTexture _replacementFace;
     [SerializeField] Collider interactionCollider;
 
     [Tooltip("When assigned, direct interaction (Interact key) opens a simple 3-choice world " +
@@ -1278,6 +1280,9 @@ public class SuspectCharacter : Interactable
         if (IsServer && _fullMutantResolutionPending)
             HandleFullMutantResolved();
 
+        _generation.OnValueChanged -= ApplyReplacementFace;
+        if (_replacementFace) Destroy(_replacementFace);
+        _replacementFace = null;
         base.OnNetworkDespawn();
     }
 
@@ -1795,45 +1800,21 @@ public class SuspectCharacter : Interactable
         drunkBehaviour?.TryActivate();
     }
 
-    /// <summary>
-    /// Initializes this suspect as their uncanny replacement version.
-    /// The character spawns clean (no physical anomalies) but will serve replacement
-    /// dialogue, use the replacement ID photo, and present as subtly wrong.
-    /// Replicated to all clients via <see cref="SyncReplacementClientRpc"/>.
-    /// </summary>
     public void InitializeAsReplacement()
     {
-        _isReplacement = true;
-
-        anomalyController.InitializeClean();
-
-        SuspectRecord record = SuspectRunRecords.Instance?.GetRecord(suspectData);
-        if (record != null)
+        InitializeByInfectionStage();
+        // Full mutation already plays its own arrival cue.
+        if (!_fullMutantFormActive)
         {
-            MarkSuspectShown(record);
-            suspectRecordViewer.SetRecord(record);
+            OnSuspectPresentingUncanny?.Invoke(this, 100);
+            PlayUncannyArriveSoundClientRpc();
         }
-        else
-            Debug.Log($"[SuspectCharacter] No record found for replacement '{suspectData.name}'.");
-
-        ChosenEntryReasonIndex = UnityEngine.Random.Range(0, 2);
-        ChosenSymptomResponseIndex = UnityEngine.Random.Range(0, 2);
-        ChosenWhoDoYouLiveWithIndex = UnityEngine.Random.Range(0, 2);
-
-        SyncAnomalySnapshot();
-        SyncReplacementClientRpc(true);
-
-        OnSuspectPresentingUncanny?.Invoke(this, 100);
-        PlayUncannyArriveSoundClientRpc();
-
-        Debug.Log($"[SuspectCharacter] '{suspectData.name}' initialized as replacement.");
     }
 
-    [ClientRpc]
-    private void SyncReplacementClientRpc(bool isReplacement, ClientRpcParams rpcParams = default)
+    private void ApplyReplacementFace(int previous, int generation)
     {
-        if (IsServer) return;
-        _isReplacement = isReplacement;
+        if (generation <= 0 || !suspectData || _replacementFace) return;
+        _replacementFace = ReplacementFace.Apply(suspectData.name, _baseVersion ? _baseVersion : gameObject, generation);
     }
 
     private void MarkSuspectShown(SuspectRecord record)
@@ -1859,7 +1840,7 @@ public class SuspectCharacter : Interactable
         // while the player wasn't looking — without making them as advanced as a suspect who was
         // actually seen and progressed day over day (that path never hits this branch again since
         // isFirstAppearance is only true once).
-        if (isFirstAppearance && currentDay > 0 && AnomalyManager.Instance != null && !record.IsFullyMutated)
+        if (!IsReplacement && isFirstAppearance && currentDay > 0 && AnomalyManager.Instance != null && !record.IsFullyMutated)
         {
             int tieredStartingScore = AnomalyManager.Instance.GetNeverSeenStartingScore(currentDay);
             if (tieredStartingScore > record.infectionScore)
@@ -1890,6 +1871,15 @@ public class SuspectCharacter : Interactable
     {
         base.OnNetworkSpawn();
 
+        // Identity follows the resident through scripted visits and late joins too.
+        if (IsServer)
+        {
+            var record = SuspectRunRecords.Instance?.GetRecord(suspectData);
+            _generation.Value = record != null && record.isReplacement ? Mathf.Max(1, record.replacementGeneration) : 0;
+        }
+        _generation.OnValueChanged += ApplyReplacementFace;
+        ApplyReplacementFace(0, _generation.Value);
+
         if (!IsServer)
             RequestAnomalySnapshotServerRpc();
     }
@@ -1905,12 +1895,7 @@ public class SuspectCharacter : Interactable
         // Legacy world mutants (ActivateAsLegacyMutant) never run an Initialize* method, so the
         // anomaly gate below must not block the mutant-state catch-up.
         if (_anomalySnapshotInitialized)
-        {
             SyncAnomalySnapshot(target);
-
-            if (_isReplacement)
-                SyncReplacementClientRpc(true, target);
-        }
 
         // Sent after the anomaly snapshot so the mutated form (which hides symptoms) wins.
         if (_fullMutantFormActive || _mutantVoiceActive || _suspectUpdateDisabled)
@@ -3153,7 +3138,7 @@ public class SuspectCharacter : Interactable
 
         // Uncanny override: fully-mutated suspects AND replacements use uncanny entry dialogues when authored.
         SuspectRecord record = SuspectRunRecords.Instance?.GetRecord(suspectData);
-        if (_isReplacement || (record != null && record.IsFullyMutated))
+        if (IsReplacement || (record != null && record.IsFullyMutated))
         {
             string[] uncannyLines = suspectData.uncannyEntryDialogues;
             if (uncannyLines != null && uncannyLines.Length > 0)
@@ -3161,7 +3146,7 @@ public class SuspectCharacter : Interactable
         }
 
         // The host chooses the line once and DialogueManager broadcasts it to nearby players.
-        if (IsServer && !_isReplacement && record != null && !record.IsFullyMutated &&
+        if (IsServer && record != null && !record.IsFullyMutated &&
             record.TryRecallBrokenBribe())
         {
             SuspectRunRecords.Instance.SaveRecords();
@@ -3193,11 +3178,11 @@ public class SuspectCharacter : Interactable
 
         if (anomalyController != null && anomalyController.ActiveCountOfType<StoryMismatchAnomaly>() > 0
             && !string.IsNullOrEmpty(set.mismatchAnswer))
-            answer = set.mismatchAnswer;
+            return set.mismatchAnswer;
 
         // Uncanny override: fully-mutated suspects AND replacements serve the uncanny answer when authored.
         SuspectRecord record = SuspectRunRecords.Instance?.GetRecord(suspectData);
-        if ((_isReplacement || (record != null && record.IsFullyMutated)) && !string.IsNullOrEmpty(set.uncannyAnswer))
+        if ((IsReplacement || (record != null && record.IsFullyMutated)) && !string.IsNullOrEmpty(set.uncannyAnswer))
             answer = set.uncannyAnswer;
 
         return string.IsNullOrEmpty(answer) ? null : answer;

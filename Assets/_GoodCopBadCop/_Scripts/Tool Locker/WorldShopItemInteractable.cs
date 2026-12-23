@@ -43,6 +43,9 @@ public class WorldShopItemInteractable : Interactable
     private ShopItem _shopItem;
     private PlayerInteractionController _currentPlayer;
     private bool _popupOpen;
+    public event System.Action CheckoutChanged;
+    public bool CheckingOut => _popupOpen;
+    protected override bool WhiteHoverOutline => true;
 
     // ─── Constants ────────────────────────────────────────────────────────────
 
@@ -105,7 +108,18 @@ public class WorldShopItemInteractable : Interactable
     /// their purchase popup. This prevents tutorial-gated piles from showing an interaction prompt
     /// before the relevant tutorial unlocks their <see cref="ShopItem"/>.
     /// </summary>
-    public override bool IsInteractable => base.IsInteractable && _shopItem != null && _shopItem.IsAvailable;
+    public override bool IsInteractable => _onDisplay && base.IsInteractable && _shopItem != null && _shopItem.IsAvailable;
+
+    private bool _onDisplay = true;
+
+    // A different customer can change a shared display during checkout.
+    public void SetOnDisplay(bool visible)
+    {
+        _onDisplay = visible;
+        if (visible) return;
+        ClosePurchaseView();
+        Highlight(false);
+    }
 
 
     protected override string DefaultInteractVerb => Loc.N("Buy");
@@ -113,7 +127,7 @@ public class WorldShopItemInteractable : Interactable
     /// <summary>Opens the purchase view when the player clicks or presses E on this item.</summary>
     public override void Interact(PlayerInteractionController player)
     {
-        if (_popupOpen || _shopItem == null || !_shopItem.IsAvailable) return;
+        if (_popupOpen || !IsInteractable) return;
         _currentPlayer = player;
         OpenPurchaseView();
     }
@@ -123,6 +137,7 @@ public class WorldShopItemInteractable : Interactable
     private void OpenPurchaseView()
     {
         _popupOpen = true;
+        CheckoutChanged?.Invoke();
         _shopItem.SetHighlightBlocked(true);
 
         // Suspend player movement and standard interaction.
@@ -145,6 +160,7 @@ public class WorldShopItemInteractable : Interactable
     {
         if (!_popupOpen) return;
         _popupOpen = false;
+        CheckoutChanged?.Invoke();
         _shopItem.SetHighlightBlocked(false);
 
         UIController.OnPauseMenuOpened -= ClosePurchaseView;
@@ -173,7 +189,7 @@ public class WorldShopItemInteractable : Interactable
 
     private void TryPurchase()
     {
-        if (_shopItem == null || !_shopItem.IsAvailable) return;
+        if (!_popupOpen || !IsInteractable) return;
 
         PlayerPickupController pickup = GetLocalPlayerPickup();
         if (pickup == null)

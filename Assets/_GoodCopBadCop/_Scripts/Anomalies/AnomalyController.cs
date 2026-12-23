@@ -747,14 +747,17 @@ public class AnomalyController : MonoBehaviour
     private List<Anomaly> FilterToUnlocked(List<Anomaly> pool)
     {
         AnomalyUnlockManager unlockManager = AnomalyUnlockManager.Instance;
-        if (unlockManager == null) return pool;
+        // The replacement face already has black sockets. Never score an invisible symptom.
+        bool replacement = GetComponentInParent<SuspectCharacter>()?.IsReplacement == true;
+        if (unlockManager == null && !replacement) return pool;
 
         var unlocked = new List<Anomaly>(pool.Count);
         foreach (Anomaly a in pool)
         {
             if (a == null) continue;
 
-            if (unlockManager.IsAnomalyUnlocked(a.GetType().Name))
+            if (!(replacement && a is BlackEyesAnomaly) &&
+                (unlockManager == null || unlockManager.IsAnomalyUnlocked(a.GetType().Name)))
                 unlocked.Add(a);
             else
                 InitializeDisabled(a);

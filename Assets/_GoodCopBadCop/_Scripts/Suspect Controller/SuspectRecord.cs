@@ -31,7 +31,7 @@ public class SuspectRecord
     /// </summary>
     public bool pendingVaccineReset;
 
-    /// <summary>When true the suspect was killed and will no longer appear in future shifts.</summary>
+    /// <summary>When true the suspect is dead and awaiting replacement.</summary>
     public bool isKilled;
 
     /// <summary>
@@ -87,13 +87,63 @@ public class SuspectRecord
     /// </summary>
     public int killedOnDay = -1;
 
-    /// <summary>
-    /// When true, this suspect has been "replaced" — they were killed, enough time has passed,
-    /// and an uncanny replacement version of them should now re-enter the shift pool.
-    /// The replacement is spawned via DoppelgangerData (InitializeAsDoppelganger) using the
-    /// replacementConfig defined on the suspect's SuspectData asset.
-    /// </summary>
+    // Identity history survives the death of each successive body.
     public bool isReplacement;
+    public int replacementGeneration;
+
+    public void Restore(SuspectSaveEntry entry)
+    {
+        // Older saves marked active replacements dead and froze their original infection.
+        bool legacyReplacement = entry.IsReplacement && entry.ReplacementGeneration == 0;
+        replacementGeneration = legacyReplacement ? 1 : entry.ReplacementGeneration;
+        isKilled = entry.IsKilled && !entry.IsReplacement;
+        hasEnteredCity = entry.HasEnteredCity;
+        populationKillPending = entry.PopulationKillPending;
+        populationDeathRecorded = entry.PopulationDeathRecorded;
+        killedOnDay = entry.KilledOnDay;
+        isReplacement = entry.IsReplacement;
+        quarantinedOnDay = entry.QuarantinedOnDay;
+        quarantinedAfterBribe = entry.QuarantinedAfterBribe;
+        infectionScore = entry.InfectionScore;
+        isLegacyMutant = entry.IsLegacyMutant;
+        hasPlayedFullMutantEncounter = entry.HasPlayedFullMutantEncounter;
+        daysShown = entry.DaysShown;
+        lastDayShown = entry.LastDayShown;
+        if (legacyReplacement)
+        {
+            infectionScore = 0;
+            isLegacyMutant = hasPlayedFullMutantEncounter = false;
+            quarantinedOnDay = -1;
+        }
+    }
+
+    public void RecordDeath(int day)
+    {
+        isKilled = true;
+        killedOnDay = day;
+        isReplacement = false;
+        isLegacyMutant = false;
+        hasEnteredCity = false;
+        populationKillPending = false;
+    }
+
+    public bool TryReplace(int arrivingDay, int delay)
+    {
+        if (!isKilled || arrivingDay < Mathf.Max(1, killedOnDay) + Mathf.Max(1, delay))
+            return false;
+
+        isKilled = false;
+        isReplacement = true;
+        replacementGeneration++;
+        infectionScore = 0;
+        pendingVaccineReset = false;
+        quarantinedOnDay = -1;
+        isLegacyMutant = false;
+        hasPlayedFullMutantEncounter = false;
+        hasEnteredCity = false;
+        populationKillPending = false;
+        return true;
+    }
 
     /// <summary>
     /// The 1-based campaign day on which this suspect was most recently quarantined.

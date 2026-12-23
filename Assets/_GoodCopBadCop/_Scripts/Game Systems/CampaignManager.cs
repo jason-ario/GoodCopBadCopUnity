@@ -329,7 +329,7 @@ public class CampaignManager : NetworkBehaviour
         if (SuspectRunRecords.Instance != null)
         {
             TryEnsurePopulationInitialized();
-            SuspectRunRecords.Instance.AdvanceDayInfection();
+            SuspectRunRecords.Instance.AdvanceDayInfection(nextDay);
             populationService?.SimulateDay(nextDay, SuspectRunRecords.Instance.Records);
             SuspectRunRecords.Instance.SaveRecords();
             if (populationService != null)

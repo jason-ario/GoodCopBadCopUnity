@@ -5,21 +5,9 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
 /// <summary>
-/// Plays a short, skippable intro story sequence — plain white text centered over a black
-/// screen — the first time the game is started in this application session. Runs while the
-/// screen fader is already fully black, before the screen unfades. The server spawns players
-/// just before this starts, so the local player's controls are locked for its duration.
-///
-/// This is purely local/client-side: each connected player reveals and advances through the
-/// lines independently — and reveals into gameplay as soon as they finish, never waiting on
-/// another player — by pressing any key, mouse button, or gamepad button. An input while a page
-/// is typing finishes the line being typed (the page keeps typing after it); once the page is
-/// fully shown, an input advances to the next page (playing <see cref="continueSound"/>).
-///
-/// Call <see cref="PlayIfNeeded"/> from <see cref="GameManager.LobbyTransitionSequence"/>.
-/// Subsequent calls (e.g. after a Restart Day scene reload) are no-ops once the cinematic has
-/// played once for this application run — <see cref="_hasPlayed"/> is static so it survives
-/// the scene reload within the same AppDomain, exactly like <c>GameManager._isRestartingDay</c>.
+/// Plays the seated Saplavi opening locally during the Day 1 lobby transition.
+/// Any deliberate input skips the shot. Keep the original story pages as a
+/// fallback for platforms that cannot render the apartment.
 /// </summary>
 public class IntroCinematicController : MonoBehaviour
 {
@@ -190,8 +178,35 @@ public class IntroCinematicController : MonoBehaviour
         if (UIController.Instance != null && UIController.Instance.IsPaused)
             UIController.Instance.ClosePauseMenu();
 
-        foreach (string line in storyLines)
-            yield return StartCoroutine(ShowLineAndWait(line));
+        Canvas panel = panelRoot.GetComponent<Canvas>();
+        int order = panel.sortingOrder;
+        panel.sortingOrder = 100;
+        if (continuePrompt) continuePrompt.alpha = 0;
+        try
+        {
+            var opening = Resources.Load<GameObject>("SaplaviIntro/Opening")
+                ?.GetComponent<GoodCopBadCop.Cutscenes.SaplaviIntro>();
+            if (opening && opening.CanPlay)
+            {
+                var shot = Instantiate(opening, panel.transform, false);
+                try
+                {
+                    yield return shot.Play(panel, AnyInputPressedThisFrame);
+                }
+                finally
+                {
+                    if (shot) Destroy(shot.gameObject);
+                }
+            }
+            else
+            {
+                yield return ShowStoryPages();
+            }
+        }
+        finally
+        {
+            panel.sortingOrder = order;
+        }
 
         // A teammate may have pressed Start Shift while this player was still reading. The intro
         // cutscene's own booth teleport ran behind this panel; re-place the player inside the booth
@@ -210,6 +225,12 @@ public class IntroCinematicController : MonoBehaviour
                 _lockedPlayer.ClosedUIPanel();
             _lockedPlayer = null;
         }
+    }
+
+    private IEnumerator ShowStoryPages()
+    {
+        foreach (string line in storyLines)
+            yield return ShowLineAndWait(line);
     }
 
     private IEnumerator ShowLineAndWait(string line)

@@ -23,6 +23,13 @@ public class PickableItemData : ScriptableObject
     }
 
     public Hand hand;
+
+    [Tooltip("Optional existing item whose arm and body sockets this model is aligned to.")]
+    [SerializeField] private PickableItemData gripSource;
+    [Tooltip("Offset in metres along the animated hand socket axes.")]
+    public Vector3 gripOffset;
+    public Vector3 gripEulerAngles;
+    public PickableItemData Grip => gripSource ? gripSource : this;
     
     [Header("Audio")]
     [SerializeField] private AudioClip pickupSound;
