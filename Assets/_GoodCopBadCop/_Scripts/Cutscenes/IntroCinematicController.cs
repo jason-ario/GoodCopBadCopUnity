@@ -1,6 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
@@ -44,33 +43,12 @@ public class IntroCinematicController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// True when any keyboard key, mouse button, or (non-synthetic) gamepad button was pressed
-    /// this frame. The rebindable Interact action is still honoured so binds to extra mouse
-    /// buttons keep working. Analog stick directions are synthetic and are ignored, so stick
-    /// drift can't skip the shot.
-    /// </summary>
-    private static bool AnyInputPressedThisFrame()
+    // Read devices directly so a mouse binding for Interact can't skip the opening.
+    private static bool SkipPressedThisFrame()
     {
-        if (GoodCopBadCop.Input.RebindableInput.GetKeyDown(GoodCopBadCop.Input.GameAction.Interact))
-            return true;
-
         if (!GoodCopBadCop.Input.TextInputFocus.IsCapturingKeyboard
             && Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
             return true;
-
-        Mouse mouse = Mouse.current;
-        if (mouse != null
-            && (mouse.leftButton.wasPressedThisFrame
-                || mouse.rightButton.wasPressedThisFrame
-                || mouse.middleButton.wasPressedThisFrame
-                || mouse.forwardButton.wasPressedThisFrame
-                || mouse.backButton.wasPressedThisFrame))
-        {
-            bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (!overUI)
-                return true;
-        }
 
         Gamepad pad = Gamepad.current;
         if (pad != null)
@@ -118,8 +96,12 @@ public class IntroCinematicController : MonoBehaviour
         GoodCopBadCop.Cutscenes.SaplaviIntro shot = null;
         try
         {
+            // Keep the black panel and input lock up across both transitions.
+            // The Timeline owns the fade through the first blink and back to black.
+            yield return new WaitForSecondsRealtime(2f);
             shot = Instantiate(opening, panel.transform, false);
-            yield return shot.Play(panel, AnyInputPressedThisFrame);
+            yield return shot.Play(panel, SkipPressedThisFrame);
+            yield return new WaitForSecondsRealtime(3f);
         }
         finally
         {

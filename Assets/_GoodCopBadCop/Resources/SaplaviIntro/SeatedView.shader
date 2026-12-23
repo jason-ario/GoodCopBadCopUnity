@@ -119,7 +119,7 @@ Shader "GoodCopBadCop/Saplavi Seated View"
                 float density = (1-smoothstep(.32,1.29,edge))*smoothstep(-.026,.03,h);
                 density *= 1-smoothstep(.24,.48,h);
                 float3 soot = lerp(float3(.018,.024,.013),float3(.15,.173,.077),billow*billow);
-                soot += float3(.21,.047,.006)*exp(-max(0,h)*24)*billow;
+                soot += float3(.72,.12,.006)*exp(-max(0,h)*24)*billow;
                 return lerp(sky,soot,density*.96);
             }
 
@@ -158,27 +158,26 @@ Shader "GoodCopBadCop/Saplavi Seated View"
                     color = lerp(color,haze*(.67+.26*turbulence(q*7+wind*8)),fog*.86);
                     if(i.color.a<.4)
                     {
-                        // Only the flat across the courtyard still smoulders.
-                        // Keep the other panes dark behind the same haze as the facade.
-                        float embers = 1-smoothstep(.036,.065,abs(q.x+.328));
-                        float flicker = turbulence(face*float2(3,1.36)-float2(t*.12,t*1.3));
-                        color = lerp(float3(.025,.037,.026),haze*.52,fog);
-                        color += float3(.52,.107,.009)*embers*smoothstep(.24,.77,flicker);
+                        float2 uv = face*float2(3,1.36);
+                        float fire = turbulence(uv-float2(t*.28,t*2.9));
+                        color = lerp(float3(.53,.026,.001),float3(1.7,.75,.053),smoothstep(.26,.76,fire));
                     }
-                    else if(i.color.a<.6) color = float3(.23,.155,.061);
+                    else if(i.color.a<.6) color = float3(.75,.31,.032);
                     else if(i.color.a<.8) color = float3(1,.013,.002)*step(.4,sin(t*4.6));
                     color += pulse()*float3(.35,.32,.11)*(.19+n.y*.81);
                 }
                 if(depth>19) color = plume(color,q-float2(-.507,.06),-.25,t);
                 if(depth>25) color = plume(color,q-float2(-.699,.132),.28,t+3);
                 if(depth>38) color = plume(color,q-float2(-.585,.076),-.32,t+8);
-                float heat = exp(-length((q-float2(-.328,.088))*float2(36,33)));
-                color += float3(.14,.034,.004)*heat*(.85+.15*sin(5*t));
+                float heat = exp(-length((q-float2(-.513,.027))*float2(28,25)))
+                           + exp(-length((q-float2(-.702,.037))*float2(27,29)))
+                           + exp(-length((q-float2(-.328,.088))*float2(26,23)));
+                color += float3(1,.175,.009)*heat*(.78+.25*sin(17*t));
                 float2 glass = q*2.32;
                 float ash = flakes(glass*16,t*1.74)+flakes(glass*7,t*1.2)+flakes(glass*31,t*2.48);
                 color = lerp(color,float3(.89,.95,.65),saturate(ash)*.91);
                 float cinders = flakes(float2(-glass.x,glass.y)*9,-t*2);
-                color += float3(.26,.09,.012)*cinders;
+                color += float3(1,.29,.016)*cinders;
                 float film = mottling(glass*float2(62,6))*.44 + mottling(glass*9)*.56;
                 return color*(1-.16*smoothstep(.56,.82,film));
             }
