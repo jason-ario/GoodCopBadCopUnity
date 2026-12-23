@@ -2353,6 +2353,7 @@ GameObject:
   - component: {fileID: 6895870711034525642}
   - component: {fileID: 4679983616122201090}
   - component: {fileID: 6099009328762269856}
+  - component: {fileID: 1215263812711169830}
   m_Layer: 0
   m_Name: Television
   m_TagString: Untagged
@@ -2388,7 +2389,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.9997891
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -2398,7 +2399,7 @@ AudioSource:
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
-  Pan2D: 0
+  Pan2D: -0.000000051225133
   rolloffMode: 0
   BypassEffects: 0
   BypassListenerEffects: 0
@@ -2481,13 +2482,13 @@ AudioLowPassFilter:
   m_GameObject: {fileID: 813653457440598718}
   m_Enabled: 1
   serializedVersion: 3
-  m_LowpassResonanceQ: 1
+  m_LowpassResonanceQ: 1.65
   lowpassLevelCustomCurve:
     serializedVersion: 2
     m_Curve:
     - serializedVersion: 3
       time: 0
-      value: 0.211005
+      value: 0.08822192
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -2505,8 +2506,8 @@ AudioHighPassFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 813653457440598718}
   m_Enabled: 1
-  m_CutoffFrequency: 215
-  m_HighpassResonanceQ: 1
+  m_CutoffFrequency: 565
+  m_HighpassResonanceQ: 1.08
 --- !u!170 &6099009328762269856
 AudioDistortionFilter:
   m_ObjectHideFlags: 0
@@ -2515,7 +2516,20 @@ AudioDistortionFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 813653457440598718}
   m_Enabled: 1
-  m_DistortionLevel: 0.055
+  m_DistortionLevel: 0.42
+--- !u!168 &1215263812711169830
+AudioEchoFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 813653457440598718}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Delay: 28
+  m_DecayRatio: 0.09
+  m_WetMix: 0.13
+  m_DryMix: 1
 --- !u!1 &826319076433761553
 GameObject:
   m_ObjectHideFlags: 0
@@ -10977,8 +10991,10 @@ MonoBehaviour:
   screen: {fileID: 6927281133785373751}
   shader: {fileID: 4800000, guid: 560c8f5d41e6d4f9da8a624d4b4ec9a6, type: 3}
   cards: {fileID: 2800000, guid: 534698e78640049fb9360187272c871d, type: 3}
+  broadcastGraphics: {fileID: 2800000, guid: b8cceca8e2766481b85a1b4928d56a05, type: 3}
   sketchReference: {fileID: 2100000, guid: 747205c47b5aa434aa03f9a9f01117e5, type: 2}
   apartment: {fileID: 766654794080988335}
+  television: {fileID: 3209843323451207242}
   lightmap: {fileID: 2800000, guid: 15eb796427a668a41bc0f37ee1163985, type: 3}
   eye: {x: 1.32, y: 1.14, z: -0.994}
   yaw: 0

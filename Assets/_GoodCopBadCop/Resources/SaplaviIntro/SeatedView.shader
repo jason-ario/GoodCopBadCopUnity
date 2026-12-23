@@ -5,6 +5,7 @@ Shader "GoodCopBadCop/Saplavi Seated View"
         _MainTex ("Albedo", 2D) = "white" {}
         _Light ("Apartment lightmap", 2D) = "white" {}
         _Cards ("Broadcast", 2D) = "black" {}
+        _BroadcastGraphics ("Bulletins and crawl", 2D) = "black" {}
         _Bake ("Baked UV or prop tint", Vector) = (1,1,0,0)
         _Surface ("Surface", Float) = 0
     }
@@ -18,7 +19,7 @@ Shader "GoodCopBadCop/Saplavi Seated View"
             #pragma fragment frag
             #pragma target 3.5
             #include "UnityCG.cginc"
-            Texture2D _MainTex, _Cards;
+            Texture2D _MainTex, _Cards, _BroadcastGraphics;
             SamplerState saplavi_point_repeat_sampler;
             SamplerState saplavi_point_clamp_sampler;
             sampler2D _Light, _SaplaviHall;
@@ -255,6 +256,74 @@ Shader "GoodCopBadCop/Saplavi Seated View"
                 return lit;
             }
 
+            // Use the animated broadcast clock so the crawl and wipes follow seeks.
+            float3 broadcastCard(float2 uv)
+            {
+                float2 shift = float2(.00053,0);
+                float2 cell = 0;
+                bool bulletin = false;
+                float accent = 0;
+                float3 strip = 0;
+                bool ticker = _Channel < .5 && uv.y < .18;
+                if (_Channel < .5)
+                {
+                    if (ticker)
+                    {
+                        // A full repeat is one word plus its leading dot.
+                        float2 crawl = float2(frac(uv.x*1.53 + _Seconds*.34), .5+(uv.y-.09)*1.91);
+                        strip = _BroadcastGraphics.SampleLevel(saplavi_point_clamp_sampler,(crawl+float2(1,0))*.5,0).rgb;
+                        strip = lerp(strip,float3(.95,.73,.42),step(.172,uv.y));
+                    }
+                    uv.y = (uv.y-.18)/.82;
+                    if (_Seconds < 3.30)
+                    {
+                        // Leave the old station date under the crawl.
+                        uv.y = .138+.862*uv.y;
+                    }
+                    else
+                    {
+                        bulletin = true;
+                        cell.y = 1;
+                        if (_Seconds < 7.18)
+                        {
+                            float radius = length((uv-float2(.5,.469))*float2(1.333,1));
+                            float sweep = frac((_Seconds-3.30)*.95);
+                            accent = (1-smoothstep(.008,.024,abs(radius-.35*sweep)))*(1-sweep);
+                        }
+                        else
+                        {
+                            cell.x = 1;
+                            accent = step(.80,uv.y)*(.13+.13*sin(_Seconds*6.28));
+                        }
+                    }
+                }
+                else if (_Seconds < 20.88 + .38*uv.x)
+                {
+                    // The recruitment seal catches the light, then wipes to the pay offer.
+                    bulletin = true;
+                    float gleam = uv.x+.28*uv.y-(_Seconds-19.06)*1.26;
+                    accent = .38*(1-smoothstep(.02,.16,abs(gleam)));
+                }
+                else cell.x = 1;
+
+                // The original sheet has two columns. The bulletin sheet also has two rows.
+                float2 card = (cell+clamp(uv,.003,.997))*float2(.5,bulletin ? .5 : 1);
+                float3 color = 0;
+                if (bulletin)
+                {
+                    color = _BroadcastGraphics.SampleLevel(saplavi_point_clamp_sampler,card,0).rgb;
+                    color.r = _BroadcastGraphics.SampleLevel(saplavi_point_clamp_sampler,card+shift,0).r;
+                    color.b = _BroadcastGraphics.SampleLevel(saplavi_point_clamp_sampler,card-shift,0).b;
+                }
+                else
+                {
+                    color = _Cards.SampleLevel(saplavi_point_clamp_sampler,card,0).rgb;
+                    color.r = _Cards.SampleLevel(saplavi_point_clamp_sampler,card+shift,0).r;
+                    color.b = _Cards.SampleLevel(saplavi_point_clamp_sampler,card-shift,0).b;
+                }
+                return ticker ? strip : color + accent*float3(1,.72,.28);
+            }
+
             float4 frag(Output i) : SV_Target
             {
                 float3 pos = i.room;
@@ -295,12 +364,7 @@ Shader "GoodCopBadCop/Saplavi Seated View"
                     float tracking = 1-smoothstep(.0,.12,abs(frac(glass.y*.5+_Seconds*.49)-.5));
                     float jitter = randomCell(float2(floor(glass.y*154),field))-.5;
                     glass.x += jitter*(.002+.035*tracking+.09*_Interference);
-                    float2 card = clamp(.5+.5*glass,.003,.997);
-                    card.x = (card.x+step(.5,_Channel))*.5;
-                    float2 shift = float2(.00053,0);
-                    color = _Cards.SampleLevel(saplavi_point_clamp_sampler,card,0).rgb;
-                    color.r = _Cards.SampleLevel(saplavi_point_clamp_sampler,card+shift,0).r;
-                    color.b = _Cards.SampleLevel(saplavi_point_clamp_sampler,card-shift,0).b;
+                    color = broadcastCard(clamp(.5+.5*glass,.003,.997));
                     float rows = glass.y*87;
                     float resolve = 1-smoothstep(.28,.51,fwidth(rows));
                     float scan = .79+.21*cos(rows*6.283185);

@@ -215,17 +215,17 @@ public class GameManager : NetworkBehaviour
     /// Does not start the game or move players to the booth — call TryStartGame for that.
     /// SERVER ONLY.
     /// </summary>
-    public void TransitionToLobby()
+    public void TransitionToLobby(bool newCampaign = false)
     {
         if (!IsServer) return;
-        TransitionToLobbyClientRpc();
+        TransitionToLobbyClientRpc(newCampaign);
     }
 
     [ClientRpc]
-    private void TransitionToLobbyClientRpc()
+    private void TransitionToLobbyClientRpc(bool newCampaign)
     {
         GoodCopBadCop.Networking.JoinLoaderOverlay.Complete();
-        StartCoroutine(LobbyTransitionSequence());
+        StartCoroutine(LobbyTransitionSequence(newCampaign));
     }
 
     /// <summary>
@@ -271,7 +271,7 @@ public class GameManager : NetworkBehaviour
     /// </summary>
     private bool _lobbyRevealReady;
 
-    private IEnumerator LobbyTransitionSequence()
+    private IEnumerator LobbyTransitionSequence(bool newCampaign)
     {
         IsLocalLobbyRevealPending = true;
 
@@ -292,7 +292,7 @@ public class GameManager : NetworkBehaviour
 
         // Spawn everyone as soon as the server's screen is black — BEFORE the server's own intro
         // cinematic. The cinematic is per-player and self-paced, so the spawn/reveal signal must
-        // never wait on the host reading it; otherwise every client's fade-out would be gated on
+        // never wait on the host watching it; otherwise every client's fade-out would be gated on
         // the host finishing. Each client's local player input is locked by
         // IntroCinematicController while its own cinematic is still showing.
         if (IsServer)
@@ -300,9 +300,12 @@ public class GameManager : NetworkBehaviour
             // Register everyone who is about to watch the cinematic BEFORE spawning, so the bus
             // (triggered by the first lobby spawn) already sees them as pending.
             _introCinematicPendingClients.Clear();
-            foreach (ulong clientId in NetworkManager.Singleton.ConnectedClientsIds)
-                _introCinematicPendingClients.Add(clientId);
-            _introCinematicWaitDeadline = Time.unscaledTime + maxIntroCinematicWait;
+            if (newCampaign)
+            {
+                foreach (ulong clientId in NetworkManager.Singleton.ConnectedClientsIds)
+                    _introCinematicPendingClients.Add(clientId);
+                _introCinematicWaitDeadline = Time.unscaledTime + maxIntroCinematicWait;
+            }
 
             SpawnAllPlayersAtLobby();
             IsTransitioningToLobby = false;
@@ -314,21 +317,20 @@ public class GameManager : NetworkBehaviour
         // Leave the opening broadcast clear of menu music.
         MainMenuController.Instance.StopMainMenuMusic();
 
-        // Plays the intro story cinematic while the screen is still black. Local/client-side
-        // only (no network sync needed) and a no-op after the first time it has played this
-        // application session — see IntroCinematicController.PlayIfNeeded.
-        if (IntroCinematicController.Instance != null)
-            yield return StartCoroutine(IntroCinematicController.Instance.PlayIfNeeded());
-
-        // Tell the server this player is done (also sent when the cinematic was a no-op) so
-        // lobby-world events like the bus can start once nobody is behind the black screen.
-        NotifyIntroCinematicFinishedServerRpc();
+        // The host owns the save slot. Guests follow its decision even if their
+        // own local slot or day differs. Each player can skip independently.
+        if (newCampaign)
+        {
+            if (IntroCinematicController.Instance != null)
+                yield return StartCoroutine(IntroCinematicController.Instance.PlayOpening());
+            NotifyIntroCinematicFinishedServerRpc();
+        }
 
         // All clients — including the server-as-host — wait for the server's spawn-complete
         // signal before calling FadeOut. This prevents the camera from switching mid-fade
         // on non-server clients whose spawn RPC arrives after their fade completes. The signal
         // is sent before the cinematic, so it has normally already arrived by the time a
-        // player finishes reading — each player reveals at their own pace.
+        // player finishes watching — each player reveals at their own pace.
         yield return new WaitUntil(() => _lobbyRevealReady);
         _lobbyRevealReady = false;
 

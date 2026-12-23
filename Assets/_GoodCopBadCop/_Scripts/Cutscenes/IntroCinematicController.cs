@@ -4,51 +4,13 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
-/// <summary>
-/// Plays the seated Saplavi opening locally during the Day 1 lobby transition.
-/// Any deliberate input skips the shot. Keep the original story pages as a
-/// fallback for platforms that cannot render the apartment.
-/// </summary>
+/// <summary>Plays the local, skippable apartment Timeline for a new campaign.</summary>
 public class IntroCinematicController : MonoBehaviour
 {
     public static IntroCinematicController Instance { get; private set; }
 
     [SerializeField] private GameObject panelRoot;
-    [SerializeField] private TMPTextReveal textReveal;
     [SerializeField] private CanvasGroup continuePrompt;
-
-    [Header("Continue Prompt Animation")]
-    [SerializeField] private float promptDelay = 0.5f;
-    [SerializeField] private float promptFadeInDuration = 0.6f;
-    [SerializeField] private float promptFadeOutDuration = 0.2f;
-
-    [Header("Continue Sound")]
-    [Tooltip("One-shot played (via SFXController, MainMix SFX group) when the player advances to the next line. Not played for the press that only completes the typewriter reveal.")]
-    [SerializeField] private AudioClip continueSound;
-    [Range(0f, 1f)]
-    [SerializeField] private float continueSoundVolume = 0.8f;
-
-    [Tooltip("Story pages shown in order, one at a time, over the black screen. Put each sentence on its own line.")]
-    [TextArea(2, 6)]
-    [SerializeField, LocalizeField]
-    private string[] storyLines =
-    {
-        "20 October 1989 - Saplavi Checkpoint, Soviet Georgia",
-        "The disaster began beyond the northern mountains.",
-        "No one knows exactly what happened.\nThe government called it an industrial accident.\nThen the radiation reached the villages, and people stopped acting like themselves.",
-        "Saplavi is one of the last towns still standing.",
-        "Its checkpoint is the only barrier between the valley and the outside world.\nThe healthy may pass.\nThe infected must be quarantined.",
-        "Anything no longer human must be eliminated.",
-        "You have been assigned to the checkpoint.",
-        "Inspect everyone.\nFollow protocol.\nProtect the town.",
-        "And remember, decisions have consequences..."
-    };
-
-    /// <summary>True once the intro cinematic has played for this application session.</summary>
-    private bool _hasPlayed;
-
-    private bool _awaitingInput;
-    private bool _advanceRequested;
 
     /// <summary>True while the intro cinematic panel is showing on this client.</summary>
     public bool IsPlaying { get; private set; }
@@ -56,7 +18,7 @@ public class IntroCinematicController : MonoBehaviour
     /// <summary>
     /// True once this cinematic has locked the local player's controls. The server spawns
     /// players before the cinematic starts (so no player has to wait for another to finish
-    /// reading), which means the local player object can appear mid-cinematic — its input must
+    /// watching), which means the local player object can appear mid-cinematic — its input must
     /// stay locked until this player finishes, or E/click presses would leak into gameplay.
     /// </summary>
     private PlayerInstance _lockedPlayer;
@@ -80,27 +42,13 @@ public class IntroCinematicController : MonoBehaviour
             _lockedPlayer = local;
             _lockedPlayer.OpenedUIPanel();
         }
-
-        if (!_awaitingInput || _advanceRequested) return;
-
-        if (!AnyInputPressedThisFrame()) return;
-
-        if (textReveal != null && textReveal.IsRevealing)
-        {
-            // Input during the typewriter finishes only the line being typed; the page keeps typing after it.
-            textReveal.CompleteCurrentLine();
-            return;
-        }
-
-        _advanceRequested = true;
-        PlayContinueSound();
     }
 
     /// <summary>
     /// True when any keyboard key, mouse button, or (non-synthetic) gamepad button was pressed
     /// this frame. The rebindable Interact action is still honoured so binds to extra mouse
     /// buttons keep working. Analog stick directions are synthetic and are ignored, so stick
-    /// drift can't skip lines.
+    /// drift can't skip the shot.
     /// </summary>
     private static bool AnyInputPressedThisFrame()
     {
@@ -137,31 +85,17 @@ public class IntroCinematicController : MonoBehaviour
         return false;
     }
 
-    private void PlayContinueSound()
+    public IEnumerator PlayOpening()
     {
-        if (continueSound != null && SFXController.Instance != null)
-            SFXController.Instance.Play(continueSound, continueSoundVolume);
-    }
+        if (IsPlaying) yield break;
 
-    /// <summary>
-    /// Plays the intro cinematic once per application session, and only on Day 1 — loading a
-    /// save from Day 2 onwards (or being on any later day when this first runs) must never show
-    /// it. Safe to call every time the lobby transition runs (e.g. Restart Day) — it is a no-op
-    /// after the first successful play. Runs entirely locally; call this on every client (it
-    /// does not need network sync).
-    /// </summary>
-    public IEnumerator PlayIfNeeded()
-    {
-        if (_hasPlayed || panelRoot == null || textReveal == null || storyLines == null || storyLines.Length == 0)
-            yield break;
-
-        if (CampaignManager.Instance != null && CampaignManager.Instance.CurrentDay > 1)
+        var opening = Resources.Load<GameObject>("SaplaviIntro/Opening")
+            ?.GetComponent<GoodCopBadCop.Cutscenes.SaplaviIntro>();
+        if (!panelRoot || !panelRoot.TryGetComponent<Canvas>(out var panel) || !opening || !opening.CanPlay)
         {
-            _hasPlayed = true;
+            Debug.LogWarning("Saplavi opening unavailable. Continuing to the lobby.", this);
             yield break;
         }
-
-        _hasPlayed = true;
 
         panelRoot.SetActive(true);
         IsPlaying = true;
@@ -178,101 +112,28 @@ public class IntroCinematicController : MonoBehaviour
         if (UIController.Instance != null && UIController.Instance.IsPaused)
             UIController.Instance.ClosePauseMenu();
 
-        Canvas panel = panelRoot.GetComponent<Canvas>();
         int order = panel.sortingOrder;
         panel.sortingOrder = 100;
         if (continuePrompt) continuePrompt.alpha = 0;
+        GoodCopBadCop.Cutscenes.SaplaviIntro shot = null;
         try
         {
-            var opening = Resources.Load<GameObject>("SaplaviIntro/Opening")
-                ?.GetComponent<GoodCopBadCop.Cutscenes.SaplaviIntro>();
-            if (opening && opening.CanPlay)
-            {
-                var shot = Instantiate(opening, panel.transform, false);
-                try
-                {
-                    yield return shot.Play(panel, AnyInputPressedThisFrame);
-                }
-                finally
-                {
-                    if (shot) Destroy(shot.gameObject);
-                }
-            }
-            else
-            {
-                yield return ShowStoryPages();
-            }
+            shot = Instantiate(opening, panel.transform, false);
+            yield return shot.Play(panel, AnyInputPressedThisFrame);
         }
         finally
         {
-            panel.sortingOrder = order;
-        }
+            if (shot) Destroy(shot.gameObject);
+            if (panel) panel.sortingOrder = order;
+            if (panelRoot) panelRoot.SetActive(false);
+            IsPlaying = false;
 
-        // A teammate may have pressed Start Shift while this player was still reading. The intro
-        // cutscene's own booth teleport ran behind this panel; re-place the player inside the booth
-        // now (still behind the black panel) so they never reveal stranded at the bus stop.
-        ShiftManager shiftManager = ShiftManager.Instance;
-        shiftManager?.PlaceLocalPlayerInBoothIfShiftAlreadyStarted();
-
-        panelRoot.SetActive(false);
-        IsPlaying = false;
-
-        if (_lockedPlayer != null)
-        {
-            // If the Day 1 intro cutscene is still playing on this client, it owns the controls
-            // and restores them itself (ShiftManager.EnablePlayerControl) when it ends.
-            if (shiftManager == null || !shiftManager.IsLocalIntroCutsceneActive)
+            // A teammate may have started the shift while we were watching.
+            var shift = ShiftManager.Instance;
+            if (shift) shift.PlaceLocalPlayerInBoothIfShiftAlreadyStarted();
+            if (_lockedPlayer && (!shift || !shift.IsLocalIntroCutsceneActive))
                 _lockedPlayer.ClosedUIPanel();
             _lockedPlayer = null;
-        }
-    }
-
-    private IEnumerator ShowStoryPages()
-    {
-        foreach (string line in storyLines)
-            yield return ShowLineAndWait(line);
-    }
-
-    private IEnumerator ShowLineAndWait(string line)
-    {
-        if (continuePrompt != null)
-            continuePrompt.alpha = 0f;
-
-        _advanceRequested = false;
-        _awaitingInput = true;
-
-        // Translate the whole page up front: the typewriter feeds TMP partial substrings, which the
-        // render-time localization can't match. Pages are looked up by their English text (UI.csv, ui.intro_cinematic.*).
-        textReveal.RevealText(Loc.Verbatim(Loc.TranslateSource(line)));
-
-        yield return new WaitUntil(() => !textReveal.IsRevealing);
-
-        // Let the line breathe before offering to advance, then fade the prompt in.
-        float t = 0f;
-        while (!_advanceRequested)
-        {
-            t += Time.unscaledDeltaTime;
-            if (continuePrompt != null)
-            {
-                float fadeIn = Mathf.Clamp01((t - promptDelay) / promptFadeInDuration);
-                continuePrompt.alpha = t < promptDelay ? 0f : fadeIn;
-            }
-            yield return null;
-        }
-
-        _awaitingInput = false;
-
-        // Brief flash-and-fade acknowledgement of the press.
-        if (continuePrompt != null)
-        {
-            float f = 0f;
-            while (f < promptFadeOutDuration)
-            {
-                f += Time.unscaledDeltaTime;
-                continuePrompt.alpha = 1f - Mathf.Clamp01(f / promptFadeOutDuration);
-                yield return null;
-            }
-            continuePrompt.alpha = 0f;
         }
     }
 }

@@ -18,9 +18,11 @@ namespace GoodCopBadCop.Cutscenes
         [SerializeField] private RawImage screen;
         [SerializeField] private Shader shader;
         [SerializeField] private Texture2D cards;
+        [SerializeField] private Texture2D broadcastGraphics;
         [SerializeField] private Material sketchReference;
 
         [SerializeField] private Transform apartment;
+        [SerializeField] private AudioSource television;
         [SerializeField] private Texture2D lightmap;
         [SerializeField] private Vector3 eye = new Vector3(1.32f, 1.14f, -.994f);
 
@@ -43,6 +45,7 @@ namespace GoodCopBadCop.Cutscenes
         private float _lastPose = -1;
         private static readonly int Hall = Shader.PropertyToID("_SaplaviHall");
         private Material _view, _sketch;
+        private int _outlinePass;
         private readonly Dictionary<Texture, Texture2D> _maps = new();
         private readonly List<(Mesh mesh, Matrix4x4 matrix, int submesh, MaterialPropertyBlock props)> _parts = new();
         private static readonly int BasePass = Shader.PropertyToID("_SaplaviBase");
@@ -65,8 +68,11 @@ namespace GoodCopBadCop.Cutscenes
             if (!CanPlay) return;
             _view = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             _view.SetTexture("_Cards", cards);
+            _view.SetTexture("_BroadcastGraphics", broadcastGraphics);
             _view.SetTexture("_Light", lightmap);
             _sketch = new Material(sketchReference) { hideFlags = HideFlags.HideAndDontSave };
+            _outlinePass = _sketch.FindPass("Outline");
+            _sketch.SetColor("_OutlineColorVertex", Color.black);
             _sketch.DisableKeyword("TCP2_SKETCH");
             _sketch.SetFloat("_UseSketch", 0);
             _sketch.SetFloat("_Cull", 0);
@@ -124,8 +130,14 @@ namespace GoodCopBadCop.Cutscenes
             foreach (var renderer in apartment.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                bool closeUp = false;
                 foreach (var part in _body)
-                    if (renderer.name == part.skin.name) mesh = part.mesh;
+                    if (renderer.name == part.skin.name)
+                    {
+                        mesh = part.mesh;
+                        closeUp = true;
+                        break;
+                    }
                 // An overlay canvas can have zero scale until its first layout pass.
                 // Only compose the authored transforms inside the apartment.
                 var matrix = Matrix4x4.identity;
@@ -136,6 +148,8 @@ namespace GoodCopBadCop.Cutscenes
                 {
                     var material = materials[i];
                     var properties = new MaterialPropertyBlock();
+                    // Keep the reference width on the hands right by the lens.
+                    if (!closeUp) properties.SetFloat("_OutlineWidth", .65f);
                     var map = PointMap(material.mainTexture);
                     properties.SetTexture("_BaseMap", map);
                     properties.SetTexture("_MainTex", map);
@@ -177,6 +191,15 @@ namespace GoodCopBadCop.Cutscenes
                 var facing = Quaternion.Euler(2 + 3 * Mathf.Sin(seconds * 4), 146 + turn * 119, -lean * 28);
                 _draw.DrawMesh(landlord, Matrix4x4.TRS(pivot, facing, Vector3.one * 1.60f), _view, 0, 3);
             }
+            // Sketch mixes the last camera's fog into both Main and Outline.
+            // The apartment supplies its own haze. Restore the camera's keywords
+            // in the same command buffer before returning to gameplay.
+            bool linear = Shader.IsKeywordEnabled("FOG_LINEAR");
+            bool exp = Shader.IsKeywordEnabled("FOG_EXP");
+            bool exp2 = Shader.IsKeywordEnabled("FOG_EXP2");
+            if (linear) _draw.DisableShaderKeyword("FOG_LINEAR");
+            if (exp) _draw.DisableShaderKeyword("FOG_EXP");
+            if (exp2) _draw.DisableShaderKeyword("FOG_EXP2");
             _draw.GetTemporaryRT(BasePass, width, height, 24, FilterMode.Point, RenderTextureFormat.DefaultHDR);
             _draw.SetRenderTarget(BasePass);
             _draw.ClearRenderTarget(true, true, Color.clear);
@@ -188,6 +211,21 @@ namespace GoodCopBadCop.Cutscenes
             _draw.ClearRenderTarget(true, true, Color.black);
             foreach (var part in _parts)
                 _draw.DrawMesh(part.mesh, part.matrix, _view, part.submesh, 0, part.props);
+            // The offscreen POV bypasses PC_Renderer's RenderObjects feature.
+            // Use its Sketch pass against the room depth before compositing bloom.
+            if (_outlinePass >= 0)
+            {
+                // The pack includes single-sided fabric seen from the back.
+                // Recede the hull so it cannot paint over the visible cloth.
+                // Scale about the eye to preserve alignment at the frame edges.
+                view = Matrix4x4.Scale(Vector3.one * 1.012f) * view;
+                _draw.SetViewProjectionMatrices(view, projection);
+                foreach (var part in _parts)
+                    _draw.DrawMesh(part.mesh, part.matrix, _sketch, part.submesh, _outlinePass, part.props);
+            }
+            if (linear) _draw.EnableShaderKeyword("FOG_LINEAR");
+            if (exp) _draw.EnableShaderKeyword("FOG_EXP");
+            if (exp2) _draw.EnableShaderKeyword("FOG_EXP2");
             _draw.ReleaseTemporaryRT(BasePass);
             _draw.ReleaseTemporaryRT(Hall);
             _draw.GetTemporaryRT(Bloom, width / 4, height / 4, 0, FilterMode.Bilinear, RenderTextureFormat.DefaultHDR);
@@ -221,6 +259,16 @@ namespace GoodCopBadCop.Cutscenes
             var recoil = new Vector3(Mathf.Sin(t * 37) + .32f * Mathf.Sin(t * 61),
                 .65f * Mathf.Sin(t * 29), .55f * Mathf.Cos(t * 34)) * shake;
             var rotation = Quaternion.Euler(new Vector3(-elevation, yaw - 90, roll) + recoil);
+            // This view has no scene camera or listener. Project the CRT speaker
+            // (same position as the light in SeatedView) onto the seated ear axis.
+            if (television)
+            {
+                var toSpeaker = new Vector3(-1.39f, 1.04f, -.994f) - eye;
+                var direction = Quaternion.Inverse(rotation) * toSpeaker.normalized;
+                television.panStereo = .86f * direction.x;
+                // Keep some reflected sound in the far ear as the head turns.
+                television.volume = Mathf.Lerp(.69f, 1f, Mathf.Clamp01(direction.z));
+            }
             var view = Matrix4x4.TRS(eye, rotation, new Vector3(1, 1, -1)).inverse;
             float fov = Mathf.Max(verticalFov, 1);
             if (aspect < 1.5f) fov = Camera.HorizontalToVerticalFieldOfView(

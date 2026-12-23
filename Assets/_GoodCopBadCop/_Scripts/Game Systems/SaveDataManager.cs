@@ -740,19 +740,21 @@ public class SaveDataManager : MonoBehaviour
     /// Marks the active slot as occupied and saves to disk.
     /// Only call this once the player has confirmed they want to start/resume — not on slot selection.
     /// </summary>
-    public void InitialiseActiveSlot()
+    /// <returns>True only when this call creates a campaign in an empty slot.</returns>
+    public bool InitialiseActiveSlot()
     {
         if (ActiveSlot == null)
         {
             Debug.LogWarning("[SaveDataManager] InitialiseActiveSlot called with no active slot.");
-            return;
+            return false;
         }
 
         // Every session starts from the day-start checkpoint on disk, discarding anything left
         // in memory from an earlier session that was quit mid-day.
         RevertToLastCheckpoint();
 
-        if (!ActiveSlot.IsOccupied)
+        bool created = !ActiveSlot.IsOccupied;
+        if (created)
         {
             ActiveSlot.IsOccupied = true;
             ActiveSlot.SlotName = $"Save {ActiveSlotIndex + 1}";
@@ -767,6 +769,7 @@ public class SaveDataManager : MonoBehaviour
         }
 
         _isTrackingPlaytime = true;
+        return created;
     }
 
     /// <summary>Deletes the slot at the given index and persists the change.</summary>

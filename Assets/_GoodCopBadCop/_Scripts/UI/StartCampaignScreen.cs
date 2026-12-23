@@ -638,7 +638,7 @@ public class StartCampaignScreen : MonoBehaviour
         MainMenuController.Instance?.LockForGameStart();
 
         // Commit the slot to disk now that the player has confirmed they want to play.
-        SaveDataManager.Instance.InitialiseActiveSlot();
+        bool newCampaign = SaveDataManager.Instance.InitialiseActiveSlot();
 
         bool resumingPastDay1 = SaveDataManager.Instance.ShouldResumeDirectlyIntoSavedDay;
 
@@ -651,7 +651,7 @@ public class StartCampaignScreen : MonoBehaviour
         }
 
         GameManager.Instance.TryStartGame();
-        GameManager.Instance.TransitionToLobby();
+        GameManager.Instance.TransitionToLobby(newCampaign);
     }
 
     private bool _isStartingResumedDay;
