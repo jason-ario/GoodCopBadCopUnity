@@ -9,6 +9,16 @@ public partial class PlayerMovementController
     private readonly NetworkVariable<Vector3> _ladderOrigin = new(writePerm: NetworkVariableWritePermission.Owner);
     public bool IsClimbing => _ladderOrigin.Value != Vector3.zero;
     public Vector3 LadderOrigin => _ladderOrigin.Value;
+    // Rise, inward run, rung spacing and extra clearance below an overhanging deck.
+    // Replicate once per mount so remote rigs also follow inclined ladders.
+    private readonly NetworkVariable<Vector4> _ladderProfile = new(writePerm: NetworkVariableWritePermission.Owner);
+    public float LadderHeight => _ladderProfile.Value.x;
+    public float LadderSpacing => _ladderProfile.Value.z;
+    public float LadderRun(float height) => _ladderProfile.Value.y * Mathf.Clamp01(height / LadderHeight);
+    public float LadderClearance(float height) => ServiceLadder.Clearance + _ladderProfile.Value.w *
+        Mathf.SmoothStep(0, 1, Mathf.InverseLerp(LadderHeight - 4, LadderHeight - 2.4f, height));
+
+    private Vector2 _deckOffset;
     private ServiceLadder _ladder;
     private float _climbHeight, _blockedTime;
     private enum LadderStep { Approach, Traverse, Climb, Leave }
@@ -32,8 +42,12 @@ public partial class PlayerMovementController
         _manualLadderLook = false;
         _ladderArms = cameraTransform.Find("Arms_Socket");
         if (_ladderArms) _socketRest = new Pose(_ladderArms.localPosition, _ladderArms.localRotation);
+        var landing = ladder.LandingGuard.GetComponent<ServiceLadder>();
+        var top = ladder.Foot.InverseTransformPoint(landing.transform.position);
+        _ladderProfile.Value = new Vector4(top.y, -top.z, landing.RungSpacing, landing.LipClearance);
+        _deckOffset = landing.DeckOffset;
         _ladderOrigin.Value = ladder.Foot.position;
-        _climbHeight = ladder.Descending ? ServiceLadder.Height : 0;
+        _climbHeight = ladder.Descending ? LadderHeight : 0;
         _ladderStep = LadderStep.Approach;
         _blockedTime = 0;
         ClearMovementInput();
@@ -99,11 +113,8 @@ public partial class PlayerMovementController
         if (dt <= 0) return;
         float input = Mathf.Clamp(Input.GetAxisRaw("Vertical") + (Gamepad.current?.leftStick.y.ReadValue() ?? 0), -1, 1);
         bool descending = _ladder.Descending;
-        const float top = ServiceLadder.Height;
-        const float outside = ServiceLadder.Clearance;
-        const float inside = -1.05f;
+        float top = LadderHeight;
         bool onDeck = _ladderStep == LadderStep.Leave || (_ladderStep == LadderStep.Approach && descending);
-        float depth = onDeck ? inside : outside;
         if (_ladderStep == LadderStep.Climb)
         {
             if (IsJumpDown)
@@ -112,12 +123,14 @@ public partial class PlayerMovementController
                 return;
             }
             if (Mathf.Abs(input) < .12f) input = 0;
-            int oldStep = Mathf.FloorToInt(_climbHeight / (2 * ServiceLadder.Spacing));
+            int oldStep = Mathf.FloorToInt(_climbHeight / (2 * LadderSpacing));
             _climbHeight = Mathf.Clamp(_climbHeight + input * dt * 1.88f, 0, top);
-            int step = Mathf.FloorToInt(_climbHeight / (2 * ServiceLadder.Spacing));
+            int step = Mathf.FloorToInt(_climbHeight / (2 * LadderSpacing));
             if (oldStep != step) _ladder.PlayStep(step);
         }
-        var target = foot.TransformPoint(0, _climbHeight + .085f, depth);
+        float depth = onDeck ? -_deckOffset.y : LadderClearance(_climbHeight);
+        var target = foot.TransformPoint(onDeck ? _deckOffset.x : 0, _climbHeight + .085f,
+            depth - LadderRun(_climbHeight));
         var before = transform.position;
         _characterController.Move(Vector3.ClampMagnitude(target - before, 3.7f * dt));
         transform.rotation = Quaternion.RotateTowards(transform.rotation,

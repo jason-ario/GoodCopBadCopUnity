@@ -422,6 +422,7 @@ public class PlayerAnimationController : NetworkBehaviour
     private Transform _camLeftUpperArmBone;
     private Transform _camLeftForeArmBone;
     private Transform _camLeftHandBone;
+    private TwoBoneIKConstraint _camRightGrip;
 
     private Coroutine rightRigOnOffCoroutine;
     private Coroutine leftRigOnOffCoroutine;
@@ -435,6 +436,8 @@ public class PlayerAnimationController : NetworkBehaviour
         _playerMovementController = GetComponent<PlayerMovementController>();
         _playerPickupController   = GetComponent<PlayerPickupController>();
         _playerHealth             = GetComponent<PlayerHealth>();
+        if (camRightArmRig != null)
+            _camRightGrip = camRightArmRig.GetComponentInChildren<TwoBoneIKConstraint>(true);
 
         // Capture the level soles before locomotion or the ladder IK rotates the shins.
         if (bodyAnimator && bodyAnimator.isHuman)
@@ -624,6 +627,18 @@ public class PlayerAnimationController : NetworkBehaviour
             _camLeftHandBone.rotation = Quaternion.Slerp(
                 _camLeftHandBone.rotation, CamLeftArmRigIKTarget.rotation, camLeftArmRig.weight);
         }
+        // The axe rides the left wrist. Follow its upper grip after the slot constraint
+        // moves this frame, including the fastest part of the downswing.
+        if (_playerPickupController != null && _playerPickupController.HeldObject is AxePickable
+            && CamRightArmRigIKTarget != null && _camRightGrip != null && camRightArmRig.weight > 0.01f)
+        {
+            var chain = _camRightGrip.data;
+            float weight = camRightArmRig.weight;
+            SolveTwoBoneIK(chain.root, chain.mid, chain.tip, CamRightArmRigIKTarget.position,
+                chain.root.position + camRightArmRig.transform.TransformDirection(
+                    Vector3.Reflect(leftElbowPoleDirection, Vector3.right)), weight);
+            chain.tip.rotation = Quaternion.Slerp(chain.tip.rotation, CamRightArmRigIKTarget.rotation, weight);
+        }
         if (_playerPickupController != null && _playerPickupController.HeldObject is Envelope envelope)
             envelope.ApplyLeftHand(this, armsAnimator);
         ApplyMonitorPose();
@@ -714,11 +729,15 @@ public class PlayerAnimationController : NetworkBehaviour
         if (!rig || !rig.isActiveAndEnabled || !rig.isHuman) return;
         Vector3 origin = _playerMovementController.LadderOrigin;
         float height = transform.position.y - origin.y;
-        float distance = Vector3.Dot(origin - transform.position, transform.forward);
-        float weight = Mathf.Clamp01(1f - Mathf.Abs(distance - ServiceLadder.Clearance) * 2.5f);
+        float top = _playerMovementController.LadderHeight;
+        float rung = _playerMovementController.LadderSpacing;
+        if (top <= 0 || rung <= 0) return;
+        Vector3 RungAt(float y) => origin + Vector3.up * y + transform.forward * _playerMovementController.LadderRun(y);
+        float distance = Vector3.Dot(RungAt(height) - transform.position, transform.forward);
+        float weight = Mathf.Clamp01(1f - Mathf.Abs(distance - _playerMovementController.LadderClearance(height)) * 2.5f);
         if (weight <= 0) return;
 
-        float deck = Mathf.InverseLerp(ServiceLadder.Height - ServiceLadder.Spacing, ServiceLadder.Height + .085f, height);
+        float deck = Mathf.InverseLerp(top - rung, top + .085f, height);
         float legWeight = weight * (1f - Mathf.SmoothStep(0, 1, deck));
         if (!firstPerson && _hipsBone && _spineBone)
         {
@@ -743,7 +762,6 @@ public class PlayerAnimationController : NetworkBehaviour
 
             // The opposite hand leads the boot slightly. Derive both from height
             // so a pause or reversal keeps the supporting foot on its rung.
-            float rung = ServiceLadder.Spacing;
             float start = (right == hand ? 0 : 1) * rung;
             float cycle = (height - start - (hand ? .055f : .175f)) / (2 * rung);
             float step = Mathf.Floor(cycle);
@@ -751,9 +769,9 @@ public class PlayerAnimationController : NetworkBehaviour
             float y = start + (step + Mathf.SmoothStep(0, 1, lift)) * 2 * rung;
             if (hand)
             {
-                y = Mathf.Min(y + 8 * rung, ServiceLadder.Height + 1.08f);
-                float rail = Mathf.InverseLerp(ServiceLadder.Height, ServiceLadder.Height + rung, y);
-                Vector3 grip = origin + Vector3.up * y + transform.right * side * Mathf.Lerp(.18f, .347f, rail);
+                y = Mathf.Min(y + Mathf.Round(2.88f / rung) * rung, top + 1.08f);
+                float rail = Mathf.InverseLerp(top, top + rung, y);
+                Vector3 grip = RungAt(y) + transform.right * side * Mathf.Lerp(.18f, .347f, rail);
                 Vector3 hint = upper.position + transform.right * side * .46f - Vector3.up * .48f;
                 GripRung(rig, upper, joint, tip, grip, hint, right, lift, rail, weight);
                 return;
@@ -761,11 +779,11 @@ public class PlayerAnimationController : NetworkBehaviour
 
             // The hips sit behind the ladder. Plant one rung higher so the trailing
             // leg can reach without straightening and sliding off its support.
-            float support = Mathf.Min(y + 2 * rung, ServiceLadder.Height);
+            float support = Mathf.Min(y + 2 * rung, top);
             float swing = Mathf.Sin(Mathf.PI * lift);
             swing *= swing;
             // The ankle sits 9 cm above the sole, the bar radius is about 2 cm.
-            Vector3 ankle = origin + Vector3.up * (support + .11f)
+            Vector3 ankle = RungAt(support) + Vector3.up * .11f
                 + transform.right * (side * .15f) - transform.forward * (.23f + .17f * swing);
             Vector3 knee = upper.position + transform.forward * .55f + transform.right * (side * .06f);
             var level = transform.rotation * (right ? _rightBootRest : _leftBootRest);

@@ -8,6 +8,11 @@ public sealed class ServiceLadder : Interactable
     public bool Descending;
     public AudioClip Step;
 
+    // The guard sits at the last rung. Both directions read the same landing settings.
+    [Min(.1f)] public float RungSpacing = Spacing;
+    [Min(0)] public float LipClearance;
+    public Vector2 DeckOffset = new(0, 1.05f);
+
     public void PlayStep(int step)
     {
         if (!Step || !SFXController.Instance) return;

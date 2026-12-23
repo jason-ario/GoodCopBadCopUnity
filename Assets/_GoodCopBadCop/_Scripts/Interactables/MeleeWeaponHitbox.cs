@@ -452,13 +452,19 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     private const float LineOfSightSkin = 0.05f;
 
     /// <summary>
-    /// <see cref="Collider.ClosestPoint"/> only supports primitive and convex mesh colliders; for
-    /// non-convex meshes fall back to the swing origin instead of warning.
+    /// Ground-level swings overlap the terrain. Sample its surface directly since
+    /// Collider.ClosestPoint only supports primitives and convex meshes.
     /// </summary>
     private static Vector3 SafeClosestPoint(Collider col, Vector3 position)
     {
-        if (col is MeshCollider mesh && !mesh.convex) return position;
-        return col.ClosestPoint(position);
+        if (col is TerrainCollider && col.TryGetComponent<Terrain>(out var terrain))
+        {
+            position.y = terrain.SampleHeight(position) + terrain.transform.position.y;
+            return position;
+        }
+        return col is BoxCollider or SphereCollider or CapsuleCollider or MeshCollider { convex: true }
+            ? col.ClosestPoint(position)
+            : position;
     }
 
     private static readonly RaycastHit[] LineOfSightBuffer = new RaycastHit[32];
