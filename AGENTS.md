@@ -44,6 +44,11 @@ For AI-assisted project coding tasks:
 - Route spoken captions through the existing dialogue and subtitle system (`DialogueManager.SpawnSubtitles` for ambient lines). Respect other conversations, localization and subtitle visibility settings.
 - Use Georgian for all new or revised in-world text, including signs, bulletin board notices, equipment labels and readouts. Do not use Russian for these props. Use fonts with the required glyphs and the fog-aware 3D text shader. Player instructions and prompts can be in English. Check readability in Play Mode.
 
+## Dialogue cutscene cameras
+
+- For new scripted dialogue tutorials and megaphone briefings, start with `Assets/_GoodCopBadCop/_Prefabs/Game Systems/Dialogue Cutscene Camera.prefab`. Register the inactive shot or its Timeline parent on `ScriptedDialogueRunner`.
+- Use Cinemachine's **6D Wobble** noise profile throughout the sequence, including speaker shots, pans and inserts. The project's medium starting point is amplitude 0.24 and frequency 0.15. For tight shots of text, start at amplitude 0.08 to compensate for the shorter camera distance. Check the framing and readability in Play Mode.
+
 ## Unity Safety
 
 - Do not edit `Library`, `Temp`, `Obj`, `Logs`, `UserSettings`, or generated Unity cache folders.

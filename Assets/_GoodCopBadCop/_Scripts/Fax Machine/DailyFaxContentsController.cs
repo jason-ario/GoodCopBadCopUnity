@@ -84,6 +84,21 @@ public class DailyFaxContentsController : MonoBehaviour
         foreach (string typeName in newUnlocks)
             sb.AppendLine($"• {FormatAnomalyName(typeName)}");
 
+        if (day == 8)
+        {
+            subheaderText.text = Loc.T("EVACUATION ORDER");
+            sb.Insert(0, Loc.T("At dusk, meet the farmer at the barn. Verify radiation levels before enforcing the evacuation order.") + "\n");
+        }
+        else if (day == 13 && GoodCopBadCop.Ambient.FarmerEvacuation.Instance is { } farmer)
+        {
+            if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Harvest)
+                sb.AppendLine(Loc.T("The farmer called. He has something for you at the barn."));
+            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Vacant)
+                sb.AppendLine(Loc.T("Evacuation confirmed. The farmer arrived safely at the resettlement centre."));
+            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Mutated)
+                sb.AppendLine(Loc.T("The farmer missed his radio check. Check on him by the barn."));
+        }
+
         if (sb.Length == 0)
             sb.AppendLine(Loc.T("NO NEW THREATS CLASSIFIED TODAY"));
 

@@ -98,7 +98,16 @@ namespace GoodCopBadCop.Ambient
 
         public bool IsRunning => isActiveAndEnabled && _timeline != null;
 
-        public void StopChores() => enabled = false;
+        public void StopChores()
+        {
+            if (_timeline != null)
+            {
+                // Put the carried bale back on its stack before releasing the hands.
+                _cycleTime = 0f;
+                UpdateBale();
+            }
+            enabled = false;
+        }
         public void StartChores() => enabled = true;
 
         void Awake()

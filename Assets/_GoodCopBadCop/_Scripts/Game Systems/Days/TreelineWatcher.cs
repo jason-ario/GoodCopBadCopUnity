@@ -32,6 +32,7 @@ namespace GoodCopBadCop.Broadcast
         private Quaternion _gripRest;
         private Vector3[] _links;
         private Quaternion _jawRest;
+        private Vector3 _jawAnchor;
         private SkinnedMeshRenderer _skin;
         private Mesh _expressionMesh;
         private int _socketShape, _grinShape;
@@ -150,6 +151,7 @@ namespace GoodCopBadCop.Broadcast
             {
                 _perch = Face.localPosition;
                 _jawRest = jaw.localRotation;
+                _jawAnchor = jaw.localPosition;
                 BindExpressions();
                 _rest = new Quaternion[neckBones.Length];
                 _links = new Vector3[neckBones.Length];
@@ -309,17 +311,23 @@ namespace GoodCopBadCop.Broadcast
             var rotation = Quaternion.Slerp(look, attack, strike);
             rotation = Quaternion.Slerp(rotation, heading * Quaternion.Euler(-12, 0, 17), lift);
             rotation = Quaternion.Slerp(rotation, heading * Quaternion.Euler(-76, 8, 0), Ease(dive * 2.6f));
-            // Hold the gape briefly. Fade the tremor before contact so the bite stays on target.
-            float opening = Ease(stare / (TowerVisit.Stare - .38f));
-            float tension = Ease((opening - .9f) * 10) * (1 - Ease(strike * 2));
+            // Keep stretching through the shudder. Settle before the committed bite.
+            float flare = Ease(stare / (TowerVisit.Stare - .38f));
+            float tension = Ease((flare - .9f) * 10) * (1 - Ease(strike * 2));
+            float stretch = Ease((stare - 1.55f) / (TowerVisit.Stare + TowerVisit.Reach * .5f - 1.55f));
+            float opening = 43 * flare + 27 * stretch;
             rotation *= Quaternion.Euler(2.4f * tension * Mathf.Sin(stare * 39),
                 3.1f * tension * Mathf.Sin(stare * 48), 2 * tension * Mathf.Sin(stare * 32));
             Face.SetPositionAndRotation(position, rotation);
 
             jaw.localRotation = _jawRest;
-            jaw.Rotate(Face.right, Mathf.Lerp(Mathf.Lerp(-22, 40, opening), -21, Ease(bite / .16f)), Space.World);
-            _skin.SetBlendShapeWeight(_socketShape, 100 * opening * (1 - dive));
-            _skin.SetBlendShapeWeight(_grinShape, 76 + 24 * Ease(stare / .85f));
+            float close = Ease(bite / .16f);
+            // Drop the hinge as the teeth rotate back so the gap keeps growing head-on.
+            jaw.localPosition = _jawAnchor;
+            jaw.position -= Face.up * (1.42f * stretch * (1 - close));
+            jaw.Rotate(Face.right, Mathf.Lerp(-22 + opening, -21, close), Space.World);
+            _skin.SetBlendShapeWeight(_socketShape, 100 * flare * (1 - dive));
+            _skin.SetBlendShapeWeight(_grinShape, 76 + 24 * Ease(stare / .85f) + 18 * stretch * (1 - close));
 
             // Extend along an arc from the treeline. Leave the skull joint rigid to clear the chin.
             var top = transform.InverseTransformPoint(neckBones[0].position);
@@ -397,8 +405,31 @@ namespace GoodCopBadCop.Broadcast
                     emission.rateOverDistance = 0;
                     bool drops = system.name == "Drops";
                     emission.rateOverTime = drops ? 88 : 5;
+                    if (system.name == "Cloud")
+                    {
+                        // Leave a hanging mist along the flight path, clear of the initial bite.
+                        main.startDelay = .16f;
+                        main.loop = false;
+                        main.duration = TowerVisit.Lift - .6f;
+                        main.gravityModifier = .42f;
+                        main.startSpeed = new ParticleSystem.MinMaxCurve(.6f, 2.6f);
+                        main.startLifetime = new ParticleSystem.MinMaxCurve(.48f, .94f);
+                        main.startSize3D = false;
+                        main.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.6f);
+                        main.startColor = new Color(.62f, 1, 1, .32f);
+                        emission.rateOverTime = 6;
+                        emission.rateOverDistance = 7;
+                        var size = system.sizeOverLifetime;
+                        size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, .35f, 1, 1));
+                        var fade = new Gradient();
+                        fade.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                            new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .12f), new GradientAlphaKey(0, 1) });
+                        var color = system.colorOverLifetime;
+                        color.color = fade;
+                    }
                     if (drops)
                     {
+                        emission.rateOverDistance = 14;
                         // The trail prefab scales the two axes independently as drops accelerate.
                         var speedSize = system.sizeBySpeed;
                         speedSize.enabled = false;

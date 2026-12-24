@@ -44,8 +44,6 @@ public class TutorialOverlay : MonoBehaviour
              "Falls back to a child named 'Radiation Tutorial' under the screens container.")]
     [SerializeField] private GameObject radiationTutorialScreen;
 
-    [SerializeField] private GameObject huntingBoardTutorialScreen;
-
     [Header("Settings")]
     [Tooltip("Seconds the player must hold R / Gamepad North to close the overlay.")]
     [SerializeField] private float holdDuration = 1f;
@@ -117,8 +115,6 @@ public class TutorialOverlay : MonoBehaviour
     }
 
     // ── Public API ──────────────────────────────────────────────────────
-
-    public void ShowHuntingBoardTutorial() => ShowScreen(huntingBoardTutorialScreen);
 
     /// <summary>Shows the movement tutorial overlay, sliding down from the top of the screen.</summary>
     public void ShowMovementTutorial(Action onComplete = null) => ShowScreen(movementTutorialScreen, onComplete);

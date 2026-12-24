@@ -682,7 +682,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         Action onComplete = null, bool deferExit = false, bool lockOutsidePlayers = false,
         ulong initialParticipantClientId = ulong.MaxValue, bool joinByInteractionOnly = false,
         bool allowParticipantExit = false, bool hideNonParticipantUI = true,
-        float participantRadius = -1f, bool useWorldDialogueCamera = false, Action onAbandoned = null)
+        float participantRadius = -1f, bool useWorldDialogueCamera = false, Action onAbandoned = null,
+        Action<int> onChoiceAnswered = null)
     {
         if (!IsServer) return;
 
@@ -698,7 +699,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         {
             _primary.PlayDialogue(speaker, dialogue, onComplete, deferExit, lockOutsidePlayers,
                 initialParticipantClientId, joinByInteractionOnly, allowParticipantExit,
-                hideNonParticipantUI, participantRadius, useWorldDialogueCamera, onAbandoned);
+                hideNonParticipantUI, participantRadius, useWorldDialogueCamera, onAbandoned, onChoiceAnswered);
             return;
         }
 
@@ -720,7 +721,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
                 hideNonParticipantUI,
                 participantRadius,
                 useWorldDialogueCamera,
-                onAbandoned)
+                onAbandoned,
+                onChoiceAnswered)
         });
     }
 
@@ -1062,6 +1064,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
     /// locally on each client via <see cref="Telephone.Instance"/> — no live reference is sent
     /// over the network.
     /// </param>
+    /// <param name="lockOutsidePlayers">Also lock remote players in the yard during camera-led briefings.</param>
     public void PlayMegaphoneDialogue(
         ScriptedDialogue dialogue,
         Action onComplete = null,
@@ -1070,7 +1073,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         Color? speakerColorOverride = null,
         bool useAlternateVoice = false,
         bool useTelephoneAudioSource = false,
-        Action<int> onChoice = null)
+        Action<int> onChoice = null,
+        bool lockOutsidePlayers = false)
     {
         if (!IsServer) return;
 
@@ -1087,7 +1091,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         if (!IsPrimary)
         {
             _primary.PlayMegaphoneDialogue(dialogue, onComplete, unlocked, speakerNameOverride,
-                speakerColorOverride, useAlternateVoice, useTelephoneAudioSource, onChoice);
+                speakerColorOverride, useAlternateVoice, useTelephoneAudioSource, onChoice, lockOutsidePlayers);
             return;
         }
 
@@ -1104,7 +1108,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
             IsMegaphone = true,
             Unlocked = unlocked,
             ChainSlot = chainSlot,
-            Run = slot => slot.RunMegaphoneDialogue(dialogue, onComplete, unlocked, speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource, onChoice)
+            Run = slot => slot.RunMegaphoneDialogue(dialogue, onComplete, unlocked, speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource, onChoice, lockOutsidePlayers)
         });
     }
 
@@ -1266,7 +1270,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         Action onComplete, bool deferExit = false, bool lockOutsidePlayers = false,
         ulong initialParticipantClientId = ulong.MaxValue, bool joinByInteractionOnly = false,
         bool allowParticipantExit = false, bool hideNonParticipantUI = true,
-        float participantRadius = -1f, bool useWorldDialogueCamera = false, Action onAbandoned = null)
+        float participantRadius = -1f, bool useWorldDialogueCamera = false, Action onAbandoned = null,
+        Action<int> onChoiceAnswered = null)
     {
         // The request may have waited in the dispatch queue — the speaker can be gone by now.
         NetworkObject speakerNetObj = speaker != null ? speaker.GetComponent<NetworkObject>() : null;
@@ -1341,7 +1346,11 @@ public class ScriptedDialogueRunner : NetworkBehaviour
             yield return StartCoroutine(SayAndWait(speaker, node.npcLine, node.playLaughSfx, node.unskippable));
 
             if (node.type == ScriptedDialogueNodeType.Choice && !_abandoned)
+            {
                 yield return StartCoroutine(PlayChoiceNode(speaker, node, speakerNetId));
+                if (!_abandoned && node.choices is { Length: >= 2 })
+                    onChoiceAnswered?.Invoke(_resolvedChoiceIndex);
+            }
         }
 
         // Every participant backed out of an abandonable sequence: tear it down (they already
@@ -2063,7 +2072,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         Color speakerColor,
         bool useAlternateVoice,
         bool useTelephoneAudioSource,
-        Action<int> onChoice)
+        Action<int> onChoice,
+        bool lockOutsidePlayers)
     {
         _abandoned = false;
         _drainUnattended = false;
@@ -2085,7 +2095,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         if (!unlocked)
         {
             _megaphoneSequenceActive = true;
-            EnterScriptedModeClientRpc(0UL, lockOutsidePlayers: onChoice != null);
+            EnterScriptedModeClientRpc(0UL, lockOutsidePlayers: lockOutsidePlayers || onChoice != null);
         }
         else
             // Still mark the player as "in cutscene" for mutant-immunity purposes even though

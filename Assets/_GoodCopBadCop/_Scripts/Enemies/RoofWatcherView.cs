@@ -60,8 +60,11 @@ namespace GoodCopBadCop.Enemies
         private RoofStage _last;
         private int _step;
 
-        public RoofWatcherView(Bounds pane, int side)
+        private readonly bool _ownsSounds, _lowEave;
+
+        public RoofWatcherView(Bounds pane, int side, Material sketch = null, AudioClip grip = null, bool lowEave = false)
         {
+            _lowEave = lowEave;
             _side = side;
             _lip = new Vector3(pane.center.x + side * pane.extents.x * .49f, pane.max.y, pane.max.z + .34f);
             Face = _lip + new Vector3(-side * .09f, -.91f, -.04f);
@@ -74,10 +77,10 @@ namespace GoodCopBadCop.Enemies
             var collider = Head.GetComponent<SphereCollider>();
             collider.enabled = false;
             Object.Destroy(collider);
-            _skin = Surface(new Color(.42f,.43f,.39f), .085f);
-            _black = Surface(new Color(.016f,.009f,.012f), 0);
-            _ivory = Surface(new Color(.78f,.7f,.51f), .25f);
-            _eyes = Surface(new Color(1,.89f,.65f), 3);
+            _skin = Surface(new Color(.42f,.43f,.39f), .085f, sketch);
+            _black = Surface(new Color(.016f,.009f,.012f), 0, sketch);
+            _ivory = Surface(new Color(.78f,.7f,.51f), .25f, sketch);
+            _eyes = Surface(new Color(1,.89f,.65f), 3, sketch);
             _neck = Part(_root, _skin, 0,0,0, .14f,1,.14f);
             Part(Head, _skin, 0,.045f,0, .33f,.39f,.30f);
             // Wet strands hang past the inverted forehead.
@@ -106,6 +109,11 @@ namespace GoodCopBadCop.Enemies
                 _hands[(s+1)/2] = hand;
                 var arm = Part(hand, _skin, s*.065f,.235f,0,.081f,.52f,.078f);
                 arm.localRotation = Quaternion.Euler(0, 0, -s*16);
+                if (_lowEave)
+                {
+                    arm.localPosition = new Vector3(s*.055f,.08f,-.21f);
+                    arm.localRotation = Quaternion.Euler(-71,0,-s*14);
+                }
                 Part(hand,_skin,0,0,0,.14f,.23f,.09f);
                 for (int f = -2; f <= 1; f++)
                 {
@@ -115,12 +123,19 @@ namespace GoodCopBadCop.Enemies
                     Part(hand,_black,f*.05f,-length*1.1f,-.036f,.022f,.078f,.025f);
                 }
             }
-            _scrape = Sound(false);
-            _shriek = Sound(true);
+            _ownsSounds = !grip;
+            _scrape = grip ? grip : Sound(false);
+            _shriek = grip ? null : Sound(true);
         }
 
-        private static Material Surface(Color color, float glow)
+        private static Material Surface(Color color, float glow, Material sketch)
         {
+            if (sketch)
+            {
+                var ink = new Material(sketch);
+                ink.SetColor("_BaseColor", color * (1 + glow));
+                return ink;
+            }
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             mat.SetColor("_BaseColor", color);
             mat.SetFloat("_Smoothness", .28f);
@@ -174,7 +189,8 @@ namespace GoodCopBadCop.Enemies
             float flight = stage == RoofStage.Leap ? Mathf.Clamp01(t/RoofVisit.FlightTime) : 0;
             float escape = escaping ? Mathf.Clamp01(t/RoofVisit.EscapeTime) : 0;
             if (stage == RoofStage.Flee) threat = 1 - escape;
-            Vector3 hidden = _lip + Vector3.up*.65f;
+            // A freestanding roof has no wall behind it. Fold back under the eave.
+            Vector3 hidden = _lip + (_lowEave ? new Vector3(0,.16f,-.45f) : Vector3.up*.65f);
             Vector3 head = Vector3.Lerp(hidden, Face, drop);
             head.x += .018f*Mathf.Sin(t*2)*drop + threat*.012f*Mathf.Sin(63*t);
             head.y += threat*.08f;
@@ -198,7 +214,8 @@ namespace GoodCopBadCop.Enemies
             for (int i=0;i<2;i++)
             {
                 float grip = crawling ? Mathf.SmoothStep(0,1,(t-.75f-.34f*i)*3) : 1;
-                _hands[i].position = _lip + new Vector3((i*2-1)*.32f,.74f*(1-grip+escape)-.07f*grip, .08f);
+                var lift = _lowEave ? new Vector3(0,.12f,-.5f) : Vector3.up*.74f;
+                _hands[i].position = _lip + new Vector3((i*2-1)*.32f,-.07f*grip,.08f) + lift*(1-grip+escape);
             }
             if (escaping && t > .18f && _step < 7 && t > .18f + (_step-5)*.12f)
             {
@@ -250,6 +267,7 @@ namespace GoodCopBadCop.Enemies
             Object.Destroy(_black);
             Object.Destroy(_eyes);
             Object.Destroy(_ivory);
+            if (!_ownsSounds) return;
             Object.Destroy(_scrape);
             Object.Destroy(_shriek);
         }

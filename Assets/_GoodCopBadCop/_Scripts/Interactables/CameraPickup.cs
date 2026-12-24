@@ -93,6 +93,8 @@ public class CameraPickup : PickableObject
     // ── Runtime state ─────────────────────────────────────────────────────────
 
     private bool _inCameraMode;
+    public bool IsCaptureCamera(Camera camera) =>
+        camera != null && (camera == _viewfinderCamera || camera == _renderCamera);
     private float _cameraModeEnterTime;
     private bool _isAnimatingPhoto;
     private Coroutine _flashCoroutine;

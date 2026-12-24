@@ -82,7 +82,7 @@ public class AnomalyController : MonoBehaviour
     /// character's visual transformation is the only signal needed. Score 0 also delegates to
     /// <see cref="InitializeClean"/>.
     /// </summary>
-    public void InitializeByInfectionScore(int infectionScore, bool spendExactBudget = false)
+    public void InitializeByInfectionScore(int infectionScore, bool spendExactBudget = false, bool fieldVisit = false)
     {
         if (infectionScore <= 0)
         {
@@ -98,7 +98,7 @@ public class AnomalyController : MonoBehaviour
         }
 
         int mutationScore = Mathf.Clamp(Mathf.RoundToInt(infectionScore / 10f), 0, 10);
-        InitializeByMutationScore(mutationScore, spendExactBudget);
+        InitializeByMutationScore(mutationScore, spendExactBudget, fieldVisit);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public class AnomalyController : MonoBehaviour
     /// anomaly is swapped for an unchosen 2-point one so the visible total matches the budget.
     /// Used for guaranteed kill-verdict suspects, whose disposition-chart band (8) must not slip to 7.
     /// </summary>
-    public void InitializeByMutationScore(int mutationScore, bool spendExactBudget = false)
+    public void InitializeByMutationScore(int mutationScore, bool spendExactBudget = false, bool fieldVisit = false)
     {
         if (mutationScore <= 0)
         {
@@ -140,6 +140,18 @@ public class AnomalyController : MonoBehaviour
         AddCategoryToPool(FilterToUnlocked(_supernaturalAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Supernatural, pool);
         AddCategoryToPool(FilterToUnlocked(_internalAnomalies.Cast<Anomaly>().ToList()), AnomalyCategory.Internal, pool);
 
+        if (fieldVisit)
+        {
+            // No documents, X-ray machine or station-wide effects at an outdoor visit.
+            for (int i = pool.Count - 1; i >= 0; --i)
+            {
+                var a = pool[i].anomaly;
+                if (a is PhysicalAnomaly or TwitchingAnomaly or HighTemperatureAnomaly or HighRadiationAnomaly
+                    or FearfulAnomaly or ParanoidAnomaly or DistractedAnomaly) continue;
+                InitializeDisabled(a);
+                pool.RemoveAt(i);
+            }
+        }
         if (pool.Count == 0)
         {
             Debug.LogWarning("[AnomalyController] No unlocked anomalies available — suspect spawns clean.");
@@ -147,6 +159,29 @@ public class AnomalyController : MonoBehaviour
         }
 
         ShuffleList(pool);
+        if (fieldVisit)
+        {
+            // One behavior can play at a time. Spend odd points on a single shuffled
+            // mannerism after the higher-cost physical symptoms have been considered.
+            int behavior = pool.FindIndex(e => e.anomaly is AnimatedBehaviorAnomaly);
+            if (behavior >= 0)
+            {
+                var chosen = pool[behavior];
+                pool.RemoveAt(behavior);
+                for (int i = pool.Count - 1; i >= 0; --i)
+                {
+                    if (pool[i].anomaly is not AnimatedBehaviorAnomaly) continue;
+                    InitializeDisabled(pool[i].anomaly);
+                    pool.RemoveAt(i);
+                }
+                pool.Add(chosen);
+            }
+
+            // Reserve the first affordable pick for something visible without equipment.
+            int visible = pool.FindIndex(e => (e.anomaly is PhysicalAnomaly or TwitchingAnomaly) &&
+                GetAnomalyPointCost(e.category) <= mutationScore);
+            if (visible > 0) (pool[0], pool[visible]) = (pool[visible], pool[0]);
+        }
 
         // ── Spend the mutation-score points budget across the shuffled combined pool ──────
         // Plan the selection first, then apply it, so the optional exact-spend fix-up can

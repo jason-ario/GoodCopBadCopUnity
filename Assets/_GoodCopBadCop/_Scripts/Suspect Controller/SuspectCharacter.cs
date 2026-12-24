@@ -1766,6 +1766,21 @@ public class SuspectCharacter : Interactable
                   $"removeIdle: {data.removeIdleMicroMovements}).");
     }
 
+    // Outdoor residents share the inspection budget and replication without consuming a booth visit.
+    public void SetFieldInfection(int score, int seed)
+    {
+        if (!IsServer) return;
+        InfectionScore = score;
+        var previous = UnityEngine.Random.state;
+        try
+        {
+            UnityEngine.Random.InitState(seed);
+            anomalyController.InitializeByInfectionScore(score, fieldVisit: true);
+        }
+        finally { UnityEngine.Random.state = previous; }
+        SyncAnomalySnapshot();
+    }
+
     // A service is not an inspection. Don't consume a resident's visit, roll
     // responses or activate drunk behaviour just because they're in the pews.
     public void InitializeForChurchService()

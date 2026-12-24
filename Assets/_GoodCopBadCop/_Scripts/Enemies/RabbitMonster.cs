@@ -33,6 +33,7 @@ namespace GoodCopBadCop.Enemies
         private SkinnedMeshRenderer skin;
         private PlayerHealth target;
         private Vector3 origin, landing, home;
+        public float TerritoryRadius { get; set; } = 35f;
         private double searchAt, leapAt, attackAt;
         private int solids;
         private bool struck, leftNext;
@@ -124,9 +125,10 @@ namespace GoodCopBadCop.Enemies
         private bool Visible(PlayerHealth player)
         {
             if (!player || !player.IsSpawned || player.IsDead || !player.isActiveAndEnabled) return false;
+            if (player.TryGetComponent<PlayerInstance>(out var owner) && owner.IsProtectedFromHarm) return false;
             Vector3 p = player.transform.position;
             return (p - transform.position).sqrMagnitude <= sight * sight &&
-                (p - home).sqrMagnitude < 35 * 35 &&
+                (p - home).sqrMagnitude < TerritoryRadius * TerritoryRadius &&
                 !Physics.Linecast(transform.position + Vector3.up * 2.6f, p + Vector3.up,
                     solids, QueryTriggerInteraction.Ignore);
         }

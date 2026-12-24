@@ -27,6 +27,7 @@ namespace GoodCopBadCop.CockroachSwarm
         public float DeathTime;
         /// <summary>&lt; 0 waiting to emerge, 0..1 growing in, &gt;= 1 fully out.</summary>
         public float Emerge;
+        public uint ObjectiveBit; // Zero for ordinary ambient swarms.
         public byte Burnt;
         public byte Settled;
         public byte Remove;
@@ -74,6 +75,7 @@ namespace GoodCopBadCop.CockroachSwarm
 
     public struct RoachSimParams
     {
+        public float3 Nest;
         public float DeltaTime;
         public float Time;
         public float MoveSpeed;
@@ -160,6 +162,8 @@ namespace GoodCopBadCop.CockroachSwarm
             {
                 float4 tg = Targets[t];
                 if (tg.w < 0.5f) continue;
+                // A quest swarm stays near its nest, even when everyone leaves the farm.
+                if (s.ObjectiveBit != 0 && math.distancesq(tg.xz, P.Nest.xz) > 18f * 18f) continue;
                 anyTarget = true;
                 float3 d = tg.xyz - s.Position;
                 float dsq = d.x * d.x + d.z * d.z;
@@ -170,21 +174,28 @@ namespace GoodCopBadCop.CockroachSwarm
                 }
             }
 
-            if (anyTarget && bestSq > P.DespawnDistanceSq)
+            if (s.ObjectiveBit == 0 && anyTarget && bestSq > P.DespawnDistanceSq)
             {
                 s.Remove = 1;
                 Next[i] = s;
                 return;
             }
 
+            bool returning = s.ObjectiveBit != 0 && !anyTarget;
+            if (returning)
+            {
+                target = P.Nest;
+                bestSq = math.distancesq(s.Position.xz, target.xz);
+            }
             float speed;
             float3 desired;
-            if (anyTarget && bestSq < P.AggroRangeSq)
+            if (returning || (anyTarget && bestSq < P.AggroRangeSq))
             {
                 float dist = math.sqrt(bestSq);
                 // Far away: fan out laterally so the swarm reads as a wide carpet. Close: surround.
                 // Close slot: uniform over a disc (sqrt) so density stays even however many roaches arrive.
-                float closeRing = P.SurroundRadius * math.sqrt(0.02f + 0.98f * math.frac(s.Seed * 7.31f));
+                float radius = s.ObjectiveBit != 0 && !returning ? P.BiteRadius * .86f : P.SurroundRadius;
+                float closeRing = radius * math.sqrt(0.02f + 0.98f * math.frac(s.Seed * 7.31f));
                 float ring = dist > 4f
                     ? math.max(closeRing, math.min(dist * 0.3f, P.ChaseSpread))
                     : closeRing;
@@ -340,6 +351,7 @@ namespace GoodCopBadCop.CockroachSwarm
         /// <summary>[0] = kill count, written as float bits; position of first kill in [1..3].</summary>
         public NativeArray<float> Result;
         public float RoachLength;
+        public bool RemoteClient;
 
         public void Execute()
         {
@@ -347,6 +359,7 @@ namespace GoodCopBadCop.CockroachSwarm
             for (int i = 0; i < Roaches.Length; i++)
             {
                 RoachState r = Roaches[i];
+                if (RemoteClient && r.ObjectiveBit != 0) continue;
                 if (!r.IsAlive || r.Emerge < 0.3f || r.Settled == 0) continue;
 
                 float3 center = r.Position + r.Up * (RoachLength * r.SizeMul * 0.1f);

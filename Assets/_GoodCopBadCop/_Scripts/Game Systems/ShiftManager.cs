@@ -596,7 +596,7 @@ public partial class ShiftManager : NetworkBehaviour
             SuspectsComplete = _suspectsComplete,
             // Rearm the clock so a mid-briefing save can replay the announcement on load.
             ClockInArmed = (_timecardMachine != null && _timecardMachine.IsClockInArmed) ||
-                           CampaignManager.Instance?.ActiveDay is Day_07 { BriefingInProgress: true },
+                           CampaignManager.Instance?.ActiveDay is MegaphoneBriefingDay { BriefingInProgress: true },
             ClockOutEnabled = _clockOutEnabledThisCycle,
             ClockedOut = TimecardMachine.HasClockedOutThisCycle,
             SuspectsProcessed = suspectsProcessed,
@@ -789,6 +789,19 @@ public partial class ShiftManager : NetworkBehaviour
             _clockOutEnabledThisCycle = false;
             foreach (var task in daySeven.PostShiftTasks)
                 if (task is BakeryCounter bakery) bakery.TriggerDailyTask();
+        }
+        // Dusk saves from before the evacuation order have no pending task ID.
+        if (CurrentPhase == DayPhase.PostShift && !state.ClockedOut &&
+            CampaignManager.Instance?.ActiveDay is Day_08 dayEight &&
+            SaveDataManager.Instance?.ActiveSlot?.FarmerDecision == GoodCopBadCop.Ambient.FarmerDecision.Undecided &&
+            Array.IndexOf(state.PendingDailyTaskIds ?? Array.Empty<string>(), GoodCopBadCop.Ambient.FarmerEvacuation.TaskId) < 0)
+        {
+            foreach (var task in dayEight.PostShiftTasks)
+                if (task is GoodCopBadCop.Ambient.FarmerEvacuation farmer)
+                {
+                    _clockOutEnabledThisCycle = false;
+                    farmer.TriggerDailyTask();
+                }
         }
         RestorePendingDailyTaskFallbacks(state);
         RestoreOutstandingFollowTrailFallback(state);
@@ -1117,7 +1130,7 @@ public partial class ShiftManager : NetworkBehaviour
     {
         if (!IsServer) return;
         if (shiftStarted.Value) return;
-        if (CampaignManager.Instance?.ActiveDay is Day_07 { BriefingInProgress: true }) return;
+        if (CampaignManager.Instance?.ActiveDay is MegaphoneBriefingDay { BriefingInProgress: true }) return;
 
         shiftStarted.Value = true;
         StartShiftClientRpc();

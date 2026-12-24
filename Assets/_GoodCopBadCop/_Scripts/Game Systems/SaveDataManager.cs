@@ -1021,6 +1021,8 @@ public class SaveSlot
     public bool HasSeenGiorgiPhantom;
 
     public GoodCopBadCop.Bakery.BakeryCase Bakery;
+    public GoodCopBadCop.Ambient.FarmerDecision FarmerDecision;
+    public GoodCopBadCop.Ambient.FarmSurvey FarmSurvey;
 
     // Dead Air. Negative flag keeps transmitters enabled in older slots.
     public bool RadioStationInvestigated;

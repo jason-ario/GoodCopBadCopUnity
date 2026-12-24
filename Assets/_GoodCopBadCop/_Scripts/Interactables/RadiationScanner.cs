@@ -1,3 +1,4 @@
+using GoodCopBadCop.Ambient;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -106,16 +107,38 @@ public class RadiationScanner : PickableObject
         float aimedAtSuspectSeconds = 0f;
         bool reportedReaction = false;
 
+        FarmSite lastSite = FarmSite.None;
+        float aimedAtSiteSeconds = 0f;
         while (isUsing)
         {
-            if (IsWielderInRadiationDanger())
+            var farm = FarmerEvacuation.Instance;
+            var ray = Camera.main.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+            bool hasHit = Physics.Raycast(ray, out var hit, maxDistance);
+            var suspect = hasHit ? hit.collider.GetComponentInParent<SuspectCharacter>() : null;
+            FarmSite site = FarmSite.None;
+            float reading = 0f;
+            if (farm && hasHit && !suspect) farm.TryRead(hit.point, out site, out reading);
+            if (lastSite != site) aimedAtSiteSeconds = 0;
+            lastSite = site;
+
+            if (site != FarmSite.None)
+            {
+                aimedAtSuspectSeconds = 0;
+                currentReading = Mathf.MoveTowards(currentReading, reading + Random.Range(-readingJitter, readingJitter),
+                    rampUpSpeed * rereadInterval * 2f);
+                aimedAtSiteSeconds += rereadInterval;
+                if (aimedAtSiteSeconds >= 1f && farm.NeedsSample(site) && !internalBattery.IsBatteryEmpty())
+                {
+                    farm.SampleRpc(NetworkObject, hit.point);
+                    aimedAtSiteSeconds = 0;
+                }
+            }
+            else if (IsWielderInRadiationDanger())
             {
                 UpdateChaosReading();
             }
             else
             {
-                SuspectCharacter suspect = GetTargetSuspect();
-
                 if (suspect != null)
                 {
                     float targetReading = suspect.radiationAmount + Random.Range(-readingJitter, readingJitter);
@@ -177,17 +200,5 @@ public class RadiationScanner : PickableObject
             jitteredTarget,
             chaosRampSpeed * Time.deltaTime
         );
-    }
-
-    private SuspectCharacter GetTargetSuspect()
-    {
-        Ray ray = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-
-        if (Physics.Raycast(ray, out RaycastHit hit, maxDistance))
-        {
-            return hit.collider.GetComponentInParent<SuspectCharacter>();
-        }
-
-        return null;
     }
 }

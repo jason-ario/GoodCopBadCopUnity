@@ -61,6 +61,9 @@ namespace GoodCopBadCop.CockroachSwarm
         public int RoachCount => _sim?.Count ?? 0;
         public CockroachSwarmConfig Config => _config;
 
+        public event Action<uint> ObjectiveKills;
+        public void SetObjectiveSwarm(Vector3 nest, uint survivors) => _sim?.SetObjectiveSwarm(nest, survivors);
+
         // Lifecycle
 
         private void Awake()
@@ -151,7 +154,10 @@ namespace GoodCopBadCop.CockroachSwarm
         {
             if (_sim == null) return;
 
+            uint before = _sim.Survivors;
+            _sim.RemoteClient = IsSpawned && !IsServer;
             int killed = _sim.Complete(out Vector3 killPos);
+            if (before != _sim.Survivors) ObjectiveKills?.Invoke(_sim.Survivors);
             if (killed > 0) PlayCrunch(killPos);
 
             int count = _sim.Count;
@@ -285,6 +291,7 @@ namespace GoodCopBadCop.CockroachSwarm
 
             NativeArray<RoachState> roaches = _sim.Roaches;
             int biting = 0;
+            bool objectiveBite = false;
             nearListener = 0;
             nearestToListener = listenerPos;
             float nearestSq = float.MaxValue;
@@ -302,7 +309,11 @@ namespace GoodCopBadCop.CockroachSwarm
                 if (hasLocal)
                 {
                     float dx = p.x - feet.x, dz = p.z - feet.z;
-                    if (dx * dx + dz * dz < biteSq && Mathf.Abs(p.y - feet.y) < 1.5f) biting++;
+                    if (dx * dx + dz * dz < biteSq && Mathf.Abs(p.y - feet.y) < 1.5f)
+                    {
+                        biting++;
+                        objectiveBite |= r.ObjectiveBit != 0;
+                    }
                 }
 
                 float lsq = (p - listenerPos).sqrMagnitude;
@@ -319,7 +330,7 @@ namespace GoodCopBadCop.CockroachSwarm
             _biteTimer += Time.deltaTime;
             if (_biteTimer >= _config.biteInterval)
             {
-                if (biting >= _config.minRoachesToBite)
+                if (!local.IsProtectedFromHarm && (objectiveBite || biting >= _config.minRoachesToBite))
                 {
                     float dps = Mathf.Min(biting * _config.damagePerRoachPerSecond, _config.maxBiteDamagePerSecond);
                     local.PlayerHealth.TakeDamage(dps * _biteTimer, EffectKeys.HazardDamage, feet + Vector3.up * 0.3f);

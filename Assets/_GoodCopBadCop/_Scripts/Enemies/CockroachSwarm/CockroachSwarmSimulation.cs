@@ -28,6 +28,33 @@ namespace GoodCopBadCop.CockroachSwarm
         private bool _scheduled;
         private int _instanceCount;
         private int _queryLayerMask;
+        private Vector3 _nest;
+        public uint Survivors { get; private set; }
+        public bool RemoteClient { get; set; }
+
+        // Stable bits survive swap-back removals. Only deaths in this group advance the shared task.
+        public void SetObjectiveSwarm(Vector3 center, uint mask)
+        {
+            if (mask == Survivors) return;
+            Complete();
+            _nest = center;
+            for (int i = 0; i < _current.Length; i++)
+            {
+                var r = _current[i];
+                if (!r.IsAlive || r.ObjectiveBit == 0 || (r.ObjectiveBit & mask) != 0) continue;
+                r.DeathTime = 0;
+                r.Velocity = float3.zero;
+                _current[i] = r;
+            }
+            uint add = mask & ~Survivors;
+            for (uint bit = 1; add != 0 && bit != 0; bit <<= 1)
+            {
+                if ((add & bit) == 0) continue;
+                Spawn(center, 1, 1.6f, unchecked(bit * 2654435761u), bit);
+                add &= ~bit;
+            }
+            Survivors = mask;
+        }
 
         public const int MaxTargets = 16;
 
@@ -53,11 +80,11 @@ namespace GoodCopBadCop.CockroachSwarm
         public int InstanceCount => _instanceCount;
 
         /// <summary>Adds a deterministic batch of roaches around <paramref name="center"/>. Call only when no job is running.</summary>
-        public int Spawn(Vector3 center, int count, float radius, uint seed)
+        public int Spawn(Vector3 center, int count, float radius, uint seed, uint objectiveBit = 0)
         {
             Complete();
             int room = Mathf.Max(0, _config.maxRoaches - _current.Length);
-            count = Mathf.Min(count, room);
+            if (objectiveBit == 0) count = Mathf.Min(count, room);
             if (count <= 0) return 0;
 
             var rng = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
@@ -76,6 +103,7 @@ namespace GoodCopBadCop.CockroachSwarm
                     SizeMul = 1f + rng.NextFloat(-_config.sizeVariance, _config.sizeVariance) * 0.5f,
                     OrbitAngle = rng.NextFloat(0f, 2f * math.PI),
                     Seed = rng.NextFloat(),
+                    ObjectiveBit = objectiveBit,
                     DeathTime = -1f,
                     // Negative emerge = waiting; converted from seconds of stagger to emerge units.
                     Emerge = -rng.NextFloat(0f, _config.emergeStagger) * emergeRate,
@@ -89,6 +117,7 @@ namespace GoodCopBadCop.CockroachSwarm
         {
             Complete();
             _current.Clear();
+            Survivors = 0;
             _instanceCount = 0;
         }
 
@@ -187,11 +216,16 @@ namespace GoodCopBadCop.CockroachSwarm
                     Shapes = _pendingKills.AsArray(),
                     Result = _killResult,
                     RoachLength = _config.roachLength,
+                    RemoteClient = RemoteClient,
                 }.Run();
                 killed = (int)_killResult[0];
                 firstKillPosition = new Vector3(_killResult[1], _killResult[2], _killResult[3]);
             }
             _pendingKills.Clear();
+
+            if (killed > 0 && Survivors != 0)
+                for (int i = 0; i < _current.Length; i++)
+                    if (!_current[i].IsAlive) Survivors &= ~_current[i].ObjectiveBit;
 
             // Swap-back removal. Instance data already rendered this frame is unaffected.
             for (int i = _current.Length - 1; i >= 0; i--)
@@ -214,6 +248,7 @@ namespace GoodCopBadCop.CockroachSwarm
             CockroachSwarmConfig c = _config;
             return new RoachSimParams
             {
+                Nest = _nest,
                 DeltaTime = Mathf.Min(dt, 0.1f),
                 Time = time,
                 MoveSpeed = c.moveSpeed,

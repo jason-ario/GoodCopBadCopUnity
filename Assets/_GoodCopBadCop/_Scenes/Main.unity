@@ -70173,6 +70173,7 @@ GameObject:
   m_Component:
   - component: {fileID: 581194447}
   - component: {fileID: 581194448}
+  - component: {fileID: 581194449}
   m_Layer: 0
   m_Name: Megaphone Camera
   m_TagString: Untagged
@@ -70238,6 +70239,23 @@ MonoBehaviour:
       BarrelClipping: 0.25
       Anamorphism: 0
   BlendHint: 0
+--- !u!114 &581194449
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 581194446}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68bb026fafb42b14791938953eaace77, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineBasicMultiChannelPerlin
+  NoiseProfile: {fileID: 11400000, guid: e9ce97b7a206dc64d90931ea044e0c72, type: 2}
+  PivotOffset: {x: 0, y: 0, z: 0}
+  AmplitudeGain: 0.24
+  FrequencyGain: 0.15
+  m_NoiseOffsets: {x: 0, y: 0, z: 0}
 --- !u!1 &582173042
 GameObject:
   m_ObjectHideFlags: 0
@@ -118734,6 +118752,21 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: 27f11511ca4f94ef5b0897be5e6fedcc, type: 3}
+--- !u!1 &902783255 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3340999203695359483, guid: 27f11511ca4f94ef5b0897be5e6fedcc, type: 3}
+  m_PrefabInstance: {fileID: 902783254}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &902783256 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1189411224838959112, guid: 27f11511ca4f94ef5b0897be5e6fedcc, type: 3}
+  m_PrefabInstance: {fileID: 902783254}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &902783257 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5913185451570442064, guid: 27f11511ca4f94ef5b0897be5e6fedcc, type: 3}
+  m_PrefabInstance: {fileID: 902783254}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &903459031
 GameObject:
   m_ObjectHideFlags: 0
@@ -139217,6 +139250,30 @@ PrefabInstance:
       propertyPath: finalScaleReference
       value: 1.229331
       objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].day
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].options.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].options.Array.data[0].playerLine
+      value: How long have you lived here?
+      objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].options.Array.data[1].playerLine
+      value: Need a hand with the hay?
+      objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].options.Array.data[0].npcResponse
+      value: All my life. My grandfather built the barn. I only had to replace the roof.
+      objectReference: {fileID: 0}
+    - target: {fileID: 1557807106375447594, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      propertyPath: daySets.Array.data[0].options.Array.data[1].npcResponse
+      value: If I let you do it today, the cows will expect you tomorrow.
+      objectReference: {fileID: 0}
     - target: {fileID: 2234863115479580833, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.1178985
@@ -139292,7 +139349,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6641616969982038923, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1036348167}
   m_SourcePrefab: {fileID: 100100000, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
 --- !u!95 &1036348164 stripped
 Animator:
@@ -139304,6 +139364,28 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2234863115479580833, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
   m_PrefabInstance: {fileID: 1036348163}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1036348166 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6641616969982038923, guid: 9e088c167513ef3498e1a552495d948f, type: 3}
+  m_PrefabInstance: {fileID: 1036348163}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1036348167
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1036348166}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a2e229c4c2ef4890893c9c397394897, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GoodCopBadCop.Ambient.FarmerEvacuation
+  ShowTopMostFoldoutHeaderGroup: 1
+  chores: {fileID: 1455166856}
+  barnLane: {fileID: 754221518}
+  order: {fileID: 11400000, guid: 7df32b79bedd14107ba90153216e47cc, type: 2}
+  irrigation: {fileID: 2110585562}
 --- !u!1 &1036389074
 GameObject:
   m_ObjectHideFlags: 0
@@ -359915,6 +359997,12 @@ MonoBehaviour:
     cam: {fileID: 1650881482}
   - key: InspectionReturns
     cam: {fileID: 402163306}
+  - key: HuntingBoard
+    cam: {fileID: 902783257}
+  - key: HuntNotice
+    cam: {fileID: 902783256}
+  - key: HuntPayment
+    cam: {fileID: 902783255}
   _megaphoneSpeakerName: Megaphone
   _megaphoneSpeakerColor: {r: 1, g: 0.65, b: 0, a: 1}
   _barkLineHoldSeconds: 2
@@ -370225,6 +370313,11 @@ Transform:
   - {fileID: 1638302226}
   - {fileID: 25072553}
   - {fileID: 1929381184}
+  - {fileID: 1929381187}
+  - {fileID: 1929381190}
+  - {fileID: 1929381193}
+  - {fileID: 1929381196}
+  - {fileID: 1929381199}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1753311881
@@ -393907,6 +394000,338 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Day_08
   DayNumber: 8
+  IntroCutscene: {fileID: 0}
+  SuspectSet: {fileID: 0}
+  SuspectsToProcess: 5
+  ExcludedSuspects: []
+  GuaranteedSuspects: []
+  PreShiftTasks: []
+  MidShiftTasks: []
+  PostShiftTasks:
+  - {fileID: 1036348167}
+  HasMailDelivery: 0
+  LockDoorDuringShift: 0
+  HasSupplyBoxDelivery: 0
+  SupplyBoxItemPrefabs: []
+  CanFollowTrailEvent: 0
+  ForceEarlyFullMutants: 0
+  ForcedFullMutantCount: 1
+  ForcedFullMutantMinScore: 45
+  GuaranteedKillVerdictSuspects: 0
+  HasMutantBreach: 0
+  PossibleBreaches: []
+  DefaultGuardsToDeactivate: []
+  GuardPurchasePointsToActivate: []
+  _briefing: {fileID: 11400000, guid: 84b23814f41df45acbae666ee3ef8d8a, type: 2}
+--- !u!1 &1929381186
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1929381187}
+  - component: {fileID: 1929381188}
+  m_Layer: 0
+  m_Name: Day 9
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &1929381187
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381186}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753311880}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1929381188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381186}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 908df1c19b7423a4cbdba39c084023f4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Day_09
+  DayNumber: 9
+  IntroCutscene: {fileID: 0}
+  SuspectSet: {fileID: 0}
+  SuspectsToProcess: 5
+  ExcludedSuspects: []
+  GuaranteedSuspects: []
+  PreShiftTasks: []
+  MidShiftTasks: []
+  PostShiftTasks: []
+  HasMailDelivery: 0
+  LockDoorDuringShift: 0
+  HasSupplyBoxDelivery: 0
+  SupplyBoxItemPrefabs: []
+  CanFollowTrailEvent: 0
+  ForceEarlyFullMutants: 0
+  ForcedFullMutantCount: 1
+  ForcedFullMutantMinScore: 45
+  GuaranteedKillVerdictSuspects: 0
+  HasMutantBreach: 0
+  PossibleBreaches: []
+  DefaultGuardsToDeactivate: []
+  GuardPurchasePointsToActivate: []
+--- !u!1 &1929381189
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1929381190}
+  - component: {fileID: 1929381191}
+  m_Layer: 0
+  m_Name: Day 10
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &1929381190
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381189}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753311880}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1929381191
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381189}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dea0ce1c3b8d1e440b3094c7087f8681, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Day_10
+  DayNumber: 10
+  IntroCutscene: {fileID: 0}
+  SuspectSet: {fileID: 0}
+  SuspectsToProcess: 5
+  ExcludedSuspects: []
+  GuaranteedSuspects: []
+  PreShiftTasks: []
+  MidShiftTasks: []
+  PostShiftTasks: []
+  HasMailDelivery: 0
+  LockDoorDuringShift: 0
+  HasSupplyBoxDelivery: 0
+  SupplyBoxItemPrefabs: []
+  CanFollowTrailEvent: 0
+  ForceEarlyFullMutants: 0
+  ForcedFullMutantCount: 1
+  ForcedFullMutantMinScore: 45
+  GuaranteedKillVerdictSuspects: 0
+  HasMutantBreach: 0
+  PossibleBreaches: []
+  DefaultGuardsToDeactivate: []
+  GuardPurchasePointsToActivate: []
+--- !u!1 &1929381192
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1929381193}
+  - component: {fileID: 1929381194}
+  m_Layer: 0
+  m_Name: Day 11
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &1929381193
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381192}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753311880}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1929381194
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381192}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22f15fd4b328bc94fa8ecf244b840ec9, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Day_11
+  DayNumber: 11
+  IntroCutscene: {fileID: 0}
+  SuspectSet: {fileID: 0}
+  SuspectsToProcess: 5
+  ExcludedSuspects: []
+  GuaranteedSuspects: []
+  PreShiftTasks: []
+  MidShiftTasks: []
+  PostShiftTasks: []
+  HasMailDelivery: 0
+  LockDoorDuringShift: 0
+  HasSupplyBoxDelivery: 0
+  SupplyBoxItemPrefabs: []
+  CanFollowTrailEvent: 0
+  ForceEarlyFullMutants: 0
+  ForcedFullMutantCount: 1
+  ForcedFullMutantMinScore: 45
+  GuaranteedKillVerdictSuspects: 0
+  HasMutantBreach: 0
+  PossibleBreaches: []
+  DefaultGuardsToDeactivate: []
+  GuardPurchasePointsToActivate: []
+--- !u!1 &1929381195
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1929381196}
+  - component: {fileID: 1929381197}
+  m_Layer: 0
+  m_Name: Day 12
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &1929381196
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381195}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753311880}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1929381197
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381195}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb2bc17ba5aad7043bd890a7f054097f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Day_12
+  DayNumber: 12
+  IntroCutscene: {fileID: 0}
+  SuspectSet: {fileID: 0}
+  SuspectsToProcess: 5
+  ExcludedSuspects: []
+  GuaranteedSuspects: []
+  PreShiftTasks: []
+  MidShiftTasks: []
+  PostShiftTasks: []
+  HasMailDelivery: 0
+  LockDoorDuringShift: 0
+  HasSupplyBoxDelivery: 0
+  SupplyBoxItemPrefabs: []
+  CanFollowTrailEvent: 0
+  ForceEarlyFullMutants: 0
+  ForcedFullMutantCount: 1
+  ForcedFullMutantMinScore: 45
+  GuaranteedKillVerdictSuspects: 0
+  HasMutantBreach: 0
+  PossibleBreaches: []
+  DefaultGuardsToDeactivate: []
+  GuardPurchasePointsToActivate: []
+--- !u!1 &1929381198
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1929381199}
+  - component: {fileID: 1929381200}
+  m_Layer: 0
+  m_Name: Day 13
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &1929381199
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381198}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753311880}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1929381200
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1929381198}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c71852bf971d8b0458589132807e7a34, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Day_13
+  DayNumber: 13
   IntroCutscene: {fileID: 0}
   SuspectSet: {fileID: 0}
   SuspectsToProcess: 5
@@ -465631,7 +466056,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1905784102897149661, guid: 7cc42bad9bc4c794eba79e00813b968f, type: 3}
       propertyPath: allItems.Array.size
-      value: 62
+      value: 63
       objectReference: {fileID: 0}
     - target: {fileID: 1905784102897149661, guid: 7cc42bad9bc4c794eba79e00813b968f, type: 3}
       propertyPath: 'allItems.Array.data[11]'
@@ -465837,6 +466262,10 @@ PrefabInstance:
       propertyPath: 'allItems.Array.data[61]'
       value: 
       objectReference: {fileID: 11400000, guid: 7834ddd3145294e9888608c311fd922d, type: 2}
+    - target: {fileID: 1905784102897149661, guid: 7cc42bad9bc4c794eba79e00813b968f, type: 3}
+      propertyPath: 'allItems.Array.data[62]'
+      value:
+      objectReference: {fileID: 11400000, guid: 8594bbaf0281940809326551bd40748b, type: 2}
     - target: {fileID: 5958687131904841445, guid: 7cc42bad9bc4c794eba79e00813b968f, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -470333,6 +470762,83 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9e2169d2096e2bb4da2411e60ce7cc97, type: 3}
+--- !u!1001 &2110585561
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 8283006274488898567, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_Name
+      value: Farm irrigation
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 264
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3.57
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -178
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9164908238745909272, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6382390503057629789, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+    - targetCorrespondingSourceObject: {fileID: 6292937561146785673, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+    - targetCorrespondingSourceObject: {fileID: 4428944277133349125, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+--- !u!114 &2110585562 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3038319842748002466, guid: db60261829f3e40a6bb1fcc0342898e5, type: 3}
+  m_PrefabInstance: {fileID: 2110585561}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dfb787ea490548538b05142f6e1b6c9, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GoodCopBadCop.Ambient.FarmIrrigation
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -470550,3 +471056,4 @@ SceneRoots:
   - {fileID: 902783254}
   - {fileID: 672833101}
   - {fileID: 106097645}
+  - {fileID: 2110585561}
