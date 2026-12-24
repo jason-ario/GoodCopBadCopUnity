@@ -51,15 +51,51 @@ namespace GoodCopBadCop.Enemies
         private readonly NetworkVariable<double> hurt = new(-100);
         private static readonly int Hurt = Animator.StringToHash("Hurt");
 
-        // Damage staggers this hazard. It has no death/despawn state.
+        [SerializeField, Min(1)] private float health = 150f;
+        private float hp;
+        private readonly NetworkVariable<double> killedAt = new(-1);
+        private Vector3 deathPivot;
+        private Quaternion deathRotation;
+
+        // Earlier encounters retain their original stagger-only behaviour.
         public override void TakeDamage(float amount)
         {
-            if (!IsSpawned || !IsServer || !(amount > 0)) return;
+            if (!IsSpawned || !IsServer || hp <= 0 || !(amount > 0)) return;
             double now = NetworkManager.ServerTime.Time;
-            if (now - hurt.Value < .25) return;
+            if (CampaignManager.Instance?.CurrentDay >= Hunting.HuntOrder.FirstDay)
+                hp -= amount;
+            if (hp > 0 && now - hurt.Value < .25) return;
             pending = false;
             swimming.Value = false;
             hurt.Value = now;
+            if (hp > 0) return;
+
+            target = null;
+            deathPivot = transform.position + Vector3.up * MouthHeight;
+            deathRotation = transform.rotation;
+            killedAt.Value = now;
+            ReportKill();
+        }
+
+        private void OnKilled(double previous, double current)
+        {
+            foreach (var hitbox in GetComponentsInChildren<SphereCollider>())
+                hitbox.enabled = current < 0;
+        }
+
+        private void Sink()
+        {
+            float age = (float)(NetworkManager.ServerTime.Time - killedAt.Value);
+            // Let the final hurt pose settle before rolling around the jaw, not the
+            // rig origin six metres below it. NetworkTransform carries the fall.
+            animator.speed = 1f - Mathf.SmoothStep(0, 1, age / .7f);
+            if (!IsServer) return;
+            float roll = Mathf.SmoothStep(0, 1, (age - .15f) / 1.6f);
+            float fall = Mathf.Max(0, age - .35f);
+            var rotation = deathRotation * Quaternion.Euler(18 * roll, 0, 83 * roll);
+            var pivot = deathPivot - Vector3.up * (1.1f * fall * fall);
+            transform.SetPositionAndRotation(pivot - rotation * Vector3.up * MouthHeight, rotation);
+            if (age >= 3f) NetworkObject.Despawn();
         }
 
         private void AnimateHurt(double previous, double start)
@@ -71,7 +107,11 @@ namespace GoodCopBadCop.Enemies
 
         public override void OnNetworkSpawn()
         {
+            hp = health;
             animator = GetComponent<Animator>();
+            animator.speed = 1;
+            killedAt.OnValueChanged += OnKilled;
+            if (killedAt.Value >= 0) OnKilled(-1, killedAt.Value);
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             solids = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Body", "Arms", "Water");
@@ -100,6 +140,7 @@ namespace GoodCopBadCop.Enemies
 
         public override void OnNetworkDespawn()
         {
+            killedAt.OnValueChanged -= OnKilled;
             strike.OnValueChanged -= AnimateStrike;
             hurt.OnValueChanged -= AnimateHurt;
             target = null;
@@ -323,6 +364,11 @@ namespace GoodCopBadCop.Enemies
         private void Update()
         {
             if (!IsSpawned) return;
+            if (killedAt.Value >= 0)
+            {
+                Sink();
+                return;
+            }
             if (!water || !water.isActiveAndEnabled)
             {
                 pending = false;

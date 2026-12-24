@@ -143,12 +143,12 @@ public sealed partial class BakeryCounter
                 {
                     new ScriptedDialogueChoice
                     {
-                        playerChoiceText = Loc.N("Report the weapons. Arrest Babushka."),
+                        playerChoiceText = Loc.N("She's selling weapons. Send in the patrol."),
                         npcResponse = Loc.N("Patrol confirms the arrest. The bakery is sealed. Your reward is approved.")
                     },
                     new ScriptedDialogueChoice
                     {
-                        playerChoiceText = Loc.N("Keep quiet. She's only selling bread."),
+                        playerChoiceText = Loc.N("She's clean. Just an ordinary baker."),
                         npcResponse = Loc.N("Understood. I'll call off the patrol. Your name goes on the report, officer.")
                     }
                 }

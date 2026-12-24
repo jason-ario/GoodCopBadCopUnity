@@ -1,8 +1,17 @@
 public class Day_08 : DayBase
 {
-    public override void DayActivated() => base.DayActivated();
-    public override void ShiftEnded() => base.ShiftEnded();
-    public override void NightPhaseStarted() => base.NightPhaseStarted();
-    public override void DayCompleted() => base.DayCompleted();
-    public override void DayDeactivated() => base.DayDeactivated();
+    public override void DayActivated()
+    {
+        base.DayActivated();
+        TimecardMachine.OnClockInAllClients -= IntroduceBoard;
+        TimecardMachine.OnClockInAllClients += IntroduceBoard;
+    }
+
+    private static void IntroduceBoard()
+    {
+        TimecardMachine.OnClockInAllClients -= IntroduceBoard;
+        TutorialOverlay.Instance?.ShowHuntingBoardTutorial();
+    }
+
+    private void OnDisable() => TimecardMachine.OnClockInAllClients -= IntroduceBoard;
 }

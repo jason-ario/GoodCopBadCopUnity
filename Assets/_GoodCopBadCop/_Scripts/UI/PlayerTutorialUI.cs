@@ -112,6 +112,8 @@ public class PlayerTutorialUI : MonoBehaviour
         yield return new WaitForSeconds(delay);
 
         _introPromptCoroutine = null;
+        // A day jump or resume can finish while the initial spawn prompt is delayed.
+        if (CampaignManager.Instance?.CurrentDay != 1) yield break;
         ShowBoothMessage();
     }
 
@@ -126,7 +128,7 @@ public class PlayerTutorialUI : MonoBehaviour
 
     private void ShowMovementTutorial()
     {
-        if (TutorialOverlay.Instance != null)
+        if (CampaignManager.Instance?.CurrentDay == 1 && TutorialOverlay.Instance != null)
             TutorialOverlay.Instance.ShowMovementTutorial();
     }
 

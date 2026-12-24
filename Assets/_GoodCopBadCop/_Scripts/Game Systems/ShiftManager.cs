@@ -622,6 +622,7 @@ public partial class ShiftManager : NetworkBehaviour
             Trash = TakeOutTrashTask.Instance != null ? TakeOutTrashTask.Instance.CaptureSaveState() : new TrashTaskSaveState(),
             Blood = CleanBloodTask.Instance != null ? CleanBloodTask.Instance.CaptureSaveState() : new BloodTaskSaveState(),
             Inspection = InspectionBench.Instance?.Capture(),
+            Hunts = GoodCopBadCop.Hunting.HuntingBoard.Instance?.Capture(),
             Mail = SortMailTask.Instance != null ? SortMailTask.Instance.CaptureSaveState() : new MailTaskSaveState(),
             FenceRepair = FenceRepairTask.Instance != null ? FenceRepairTask.Instance.CaptureSaveState() : new FenceTaskSaveState(),
             FollowTrail = FollowTrailThreat.Instance != null ? FollowTrailThreat.Instance.CaptureSaveState() : new FollowTrailTaskSaveState(),
@@ -774,6 +775,7 @@ public partial class ShiftManager : NetworkBehaviour
         CleanBloodTask.Instance?.RestoreSaveState(state.Blood);
         SortMailTask.Instance?.RestoreSaveState(state.Mail);
         InspectionBench.Instance?.Restore(state.Inspection);
+        GoodCopBadCop.Hunting.HuntingBoard.Instance?.Restore(state.Hunts);
         FenceRepairTask.Instance?.RestoreSaveState(state.FenceRepair);
         CleanBoothMessTask.Instance?.RestoreSaveState(state.BoothMess);
         duskDay1?.RestoreDuskStateAfterTasks();

@@ -28,6 +28,7 @@ public class WorkdaySaveState
     public int SuspectIndex;
     public bool RoofWatcherRolled;
     public int Cash;
+    public GoodCopBadCop.Hunting.HuntProgress[] Hunts;
     public PickableObjectSaveData[] Pickables = Array.Empty<PickableObjectSaveData>();
     public string[] PlayerInventoryItemIds = Array.Empty<string>();
     public AmmoReserveSaveData[] AmmoReserves = Array.Empty<AmmoReserveSaveData>();

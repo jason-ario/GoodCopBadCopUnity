@@ -109,6 +109,7 @@ namespace GoodCopBadCop.Enemies
             if (hp > 0 && motion.Value == Move.Hurt) return;
             if (Ground(transform.position, out var floor)) transform.position = floor;
             Begin(hp <= 0 ? Move.Dead : Move.Hurt);
+            if (hp <= 0) ReportKill();
         }
 
         private bool Ground(Vector3 point, out Vector3 floor)

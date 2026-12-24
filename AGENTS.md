@@ -38,7 +38,7 @@ For AI-assisted project coding tasks:
 
 - Check comparable gameplay features before adding new UI or interaction code. For close-up panels, follow the fridge and tool locker pattern with `DiegeticViewController`, a saved Cinemachine view camera, and the shared Back button, input, HUD and control handling.
 - Route spoken captions through the existing dialogue and subtitle system (`DialogueManager.SpawnSubtitles` for ambient lines). Respect other conversations, localization and subtitle visibility settings.
-- Use Georgian or Russian for in-world radio station signs, equipment labels and readouts. Use fonts with the required glyphs and the fog-aware 3D text shader. Player instructions and prompts can be in English. Check readability in Play Mode.
+- Use Georgian for all new or revised in-world text, including signs, bulletin board notices, equipment labels and readouts. Do not use Russian for these props. Use fonts with the required glyphs and the fog-aware 3D text shader. Player instructions and prompts can be in English. Check readability in Play Mode.
 
 ## Unity Safety
 
