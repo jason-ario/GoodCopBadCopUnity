@@ -65,6 +65,8 @@ public static class CheatConsoleActions
 
         cheats.Add(("Skip to Day 6 — Radio Station Mission (HQ Call)", () =>
             DebugConsole.Instance.EnsureGameStartedThen(DebugConsole.Instance.SkipToDay6RadioStation)));
+        cheats.Add(("Skip to Day 8 — Farmer Evacuation (At the Barn)", () =>
+            DebugConsole.Instance.EnsureGameStartedThen(DebugConsole.Instance.SkipToDay8Farmer)));
 
         cheats.Add(("Skip to End of Demo (Thanks For Playing)", () =>
             DebugConsole.Instance.EnsureGameStartedThen(() => DebugConsole.Instance.SkipToEndOfDemo())));

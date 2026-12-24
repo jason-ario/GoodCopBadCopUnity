@@ -3093,6 +3093,35 @@ public class SuspectCharacter : Interactable
         ApplyProximityLookBlend(1f);
     }
 
+    internal ScriptedDialogue ReplacementIntro => IsReplacement && suspectData ? suspectData.replacementIntroDialogue : null;
+    internal bool ReplacementIntroStarted { get; set; }
+
+    // Driven by the existing scripted expression broadcast. Release with the session
+    // even if it was interrupted before another dialogue node reset the expression.
+    private bool _tiltRequested;
+    private float _tiltTime;
+    internal void SetDialogueTilt(bool active) => _tiltRequested = active;
+
+    private void LateUpdate()
+    {
+        if (!_tiltRequested && _tiltTime <= 0f) return;
+        if (_isDead || !animator || !animator.isActiveAndEnabled || !animator.isHuman)
+        {
+            _tiltRequested = false;
+            _tiltTime = 0f;
+            return;
+        }
+        if (!IsActiveScriptedSpeaker) _tiltRequested = false;
+        _tiltTime = Mathf.MoveTowards(_tiltTime, _tiltRequested ? 1f : 0f,
+            Time.deltaTime * (_tiltRequested ? .82f : 3.6f));
+        float t = Mathf.SmoothStep(0f, 1f, _tiltTime);
+        var head = animator.GetBoneTransform(HumanBodyBones.Head);
+        var neck = animator.GetBoneTransform(HumanBodyBones.Neck);
+        if (neck) neck.rotation = Quaternion.AngleAxis(5f * t, transform.forward) * neck.rotation;
+        if (head) head.rotation = Quaternion.AngleAxis(11f * t, transform.forward)
+            * Quaternion.AngleAxis(4f * t, transform.right) * head.rotation;
+    }
+
     private void Update()
     {
         bool proximityLookActive = _proximityLookEnabled && !_suspectUpdateDisabled && !_isDead && !_deathVisualsApplied;

@@ -62,7 +62,19 @@ namespace GoodCopBadCop.CockroachSwarm
         public CockroachSwarmConfig Config => _config;
 
         public event Action<uint> ObjectiveKills;
-        public void SetObjectiveSwarm(Vector3 nest, uint survivors) => _sim?.SetObjectiveSwarm(nest, survivors);
+        public void SetObjectiveSwarm(Vector3 nest, uint survivors)
+        {
+            if (_sim == null || _sim.Survivors == survivors) return;
+            uint lost = _sim.Survivors & ~survivors;
+            if (lost != 0 && IsSpawned && !IsServer)
+            {
+                // Remote crop kills arrive through the shared mask, not local hit prediction.
+                _sim.Complete();
+                foreach (var r in _sim.Roaches)
+                    if (r.IsAlive && (r.ObjectiveBit & lost) != 0) { PlayCrunch(r.Position); break; }
+            }
+            _sim.SetObjectiveSwarm(nest, survivors);
+        }
 
         // Lifecycle
 
@@ -223,7 +235,7 @@ namespace GoodCopBadCop.CockroachSwarm
             bool impact = Physics.Raycast(origin, direction, out RaycastHit hit, range, m._groundMask, QueryTriggerInteraction.Ignore);
             if (impact) end = hit.point;
             m.Kill(new RoachKillShape(origin, end, m._config.bulletRayRadius, RoachKillKind.Bullet));
-            if (impact) m.Kill(new RoachKillShape(end, end, m._config.bulletImpactRadius, RoachKillKind.Bullet));
+            if (impact) m.Kill(new RoachKillShape(end, end, m._config.bulletImpactRadius, RoachKillKind.Impact));
         }
 
         /// <summary>Bullet segment whose end point is already resolved (e.g. shotgun pellet end points).</summary>
@@ -232,7 +244,7 @@ namespace GoodCopBadCop.CockroachSwarm
             CockroachSwarmManager m = Instance;
             if (m == null || m.RoachCount == 0) return;
             m.Kill(new RoachKillShape(origin, end, m._config.bulletRayRadius, RoachKillKind.Bullet));
-            m.Kill(new RoachKillShape(end, end, m._config.bulletImpactRadius * 0.8f, RoachKillKind.Bullet));
+            m.Kill(new RoachKillShape(end, end, m._config.bulletImpactRadius * 0.8f, RoachKillKind.Impact));
         }
 
         /// <summary>Melee swing: vertical capsule from the swing point down to the ground.</summary>
@@ -362,7 +374,7 @@ namespace GoodCopBadCop.CockroachSwarm
                         Vector3 fwd = delta.sqrMagnitude > 1e-6f ? delta.normalized : local.transform.forward;
                         Vector3 right = Vector3.Cross(Vector3.up, fwd);
                         Vector3 foot = feet + right * (0.14f * _footSide) + fwd * 0.2f;
-                        Kill(new RoachKillShape(foot + Vector3.up * 0.25f, foot + Vector3.down * 0.25f, _config.stompRadius, RoachKillKind.Stomp));
+                        Kill(new RoachKillShape(foot + Vector3.up * 0.25f, foot + Vector3.down * 0.25f, _config.stompRadius, RoachKillKind.Stride));
                     }
                 }
             }

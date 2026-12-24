@@ -52,7 +52,7 @@ namespace GoodCopBadCop.CockroachSwarm
         public float maxGaitHz = 16f;
 
         [Header("Death")]
-        [Tooltip("Seconds a dead roach lies on its back before sinking away.")]
+        [Tooltip("Seconds the flattened shell and splatter remain on the ground.")]
         public float corpseDuration = 6f;
 
         [Header("Ground")]

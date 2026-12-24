@@ -100,7 +100,8 @@ namespace GoodCopBadCop.CockroachSwarm
                     Up = new float3(0f, 1f, 0f),
                     Phase = rng.NextFloat(0f, 6.283f),
                     SpeedMul = 1f + rng.NextFloat(-_config.speedVariance, _config.speedVariance),
-                    SizeMul = 1f + rng.NextFloat(-_config.sizeVariance, _config.sizeVariance) * 0.5f,
+                    // Mission roaches must be individually readable from a standing player's view.
+                    SizeMul = (objectiveBit == 0 ? 1f : 2.5f) * (1f + rng.NextFloat(-_config.sizeVariance, _config.sizeVariance) * .5f),
                     OrbitAngle = rng.NextFloat(0f, 2f * math.PI),
                     Seed = rng.NextFloat(),
                     ObjectiveBit = objectiveBit,

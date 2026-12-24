@@ -89,13 +89,14 @@ public class DailyFaxContentsController : MonoBehaviour
             subheaderText.text = Loc.T("EVACUATION ORDER");
             sb.Insert(0, Loc.T("At dusk, meet the farmer at the barn. Verify radiation levels before enforcing the evacuation order.") + "\n");
         }
-        else if (day == 13 && GoodCopBadCop.Ambient.FarmerEvacuation.Instance is { } farmer)
+        else if (day is 13 or 15 && GoodCopBadCop.Ambient.FarmerEvacuation.Instance is { } farmer)
         {
             if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Harvest)
                 sb.AppendLine(Loc.T("The farmer called. He has something for you at the barn."));
-            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Vacant)
+            else if (day == 13 && farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Vacant)
                 sb.AppendLine(Loc.T("Evacuation confirmed. The farmer arrived safely at the resettlement centre."));
-            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Mutated)
+            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Mutated &&
+                     (day == 13 || farmer.HasRepairedWater))
                 sb.AppendLine(Loc.T("The farmer missed his radio check. Check on him by the barn."));
         }
 

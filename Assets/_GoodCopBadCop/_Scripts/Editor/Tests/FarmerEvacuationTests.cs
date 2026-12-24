@@ -40,7 +40,7 @@ public class FarmerEvacuationTests
         Assert.True(survey.Record(FarmSite.Trough));
         Assert.AreEqual(FarmerDecision.Undecided, survey.Decide(1));
         Assert.True(survey.Record(FarmSite.House));
-        Assert.AreEqual(32, survey.BugsLeft);
+        Assert.AreEqual(12, survey.BugsLeft);
         Assert.AreEqual(FarmerDecision.Undecided, survey.Decide(0));
         survey.Roaches = 0;
         Assert.AreEqual(FarmerDecision.Stay, survey.Decide(1));
@@ -73,7 +73,7 @@ public class FarmerEvacuationTests
     }
 
     [Test]
-    public void OnlyAnExposedFarmerProgressesBetweenVisits()
+    public void RepairShiftsTheSameNightlyExposureRolls()
     {
         var state = new FarmSurvey { ExposureSeed = 123 };
         var restored = JsonUtility.FromJson<FarmSurvey>(JsonUtility.ToJson(state));
@@ -84,11 +84,27 @@ public class FarmerEvacuationTests
             int score = state.InfectionOn(day, FarmerDecision.Stay, 0, range);
             Assert.That(score - prior, Is.InRange(8,18));
             Assert.AreEqual(score, restored.InfectionOn(day, FarmerDecision.Stay, 0, range));
-            Assert.Zero(state.InfectionOn(day, FarmerDecision.Saved, 0, range));
+            Assert.AreEqual(score, restored.InfectionOn(day + 2, FarmerDecision.Saved, 0, range));
             Assert.Zero(state.InfectionOn(day, FarmerDecision.Evacuate, 0, range));
             prior = score;
         }
         Assert.AreEqual(AnomalyController.FULLY_MUTATED_THRESHOLD, state.InfectionOn(13, FarmerDecision.Stay, 0, range));
+    }
+
+    [Test]
+    public void RepairDelaysSymptomsAndAllowsOneLastHarvest()
+    {
+        var survey = new FarmSurvey { ExposureSeed = 51 };
+        var range = new Vector2Int(8, 18);
+        var route = FarmerDecision.Saved;
+        Assert.Zero(survey.InfectionOn(10, route, 0, range));
+        Assert.Greater(survey.InfectionOn(11, route, 0, range), 0);
+        Assert.AreEqual(FarmStatus.Harvest, FarmerEvacuation.StatusFor(13, route, true));
+        Assert.AreEqual(FarmStatus.Chores, FarmerEvacuation.StatusFor(14, route, false));
+        Assert.Less(survey.InfectionOn(14, route, 0, range), AnomalyController.FULLY_MUTATED_THRESHOLD);
+        Assert.AreEqual(AnomalyController.FULLY_MUTATED_THRESHOLD, survey.InfectionOn(15, route, 0, range));
+        Assert.AreEqual(FarmStatus.Mutated, FarmerEvacuation.StatusFor(15, route, false));
+        Assert.AreEqual(FarmStatus.Vacant, FarmerEvacuation.StatusFor(15, FarmerDecision.Evacuate, true));
     }
 
     [Test]
@@ -116,9 +132,42 @@ public class FarmerEvacuationTests
                 r.Settled = 1;
                 roaches[i] = r;
             }
-            sim.QueueKill(new RoachKillShape(Vector3.up, Vector3.down, 2, RoachKillKind.Stomp));
-            Assert.AreEqual(3, sim.Complete(out _));
+            void Hit(RoachKillKind kind, int expected, float x = 0)
+            {
+                Vector3 offset = Vector3.right * x;
+                sim.QueueKill(new RoachKillShape(offset + Vector3.up, offset + Vector3.down, .8f, kind));
+                Assert.AreEqual(expected, sim.Complete(out _));
+            }
+            Hit(RoachKillKind.Stride, 0);
+            Hit(RoachKillKind.Impact, 0);
+            Hit(RoachKillKind.Stomp, 0, .65f);
+            sim.RemoteClient = true;
+            Hit(RoachKillKind.Bullet, 0);
+            sim.RemoteClient = false;
+            Hit(RoachKillKind.Bullet, 1);
+            Hit(RoachKillKind.Impact, 0);
+            Hit(RoachKillKind.Melee, 1);
+            Hit(RoachKillKind.Stomp, 1);
+            Hit(RoachKillKind.Stomp, 0);
             Assert.AreEqual(0u, sim.Survivors);
+            sim.Schedule(.1f, 15);
+            sim.Complete(out _);
+            int flattened = 0;
+            for (int i = 0; i < sim.Count; i++)
+            {
+                if (sim.Roaches[i].ObjectiveBit == 0) continue;
+                Assert.False(sim.Roaches[i].IsAlive);
+                Assert.AreEqual(1f, sim.Instances[i].UpDeath.w);
+                Assert.Greater(sim.Instances[i].UpDeath.y, 0);
+                flattened++;
+            }
+            Assert.AreEqual(3, flattened);
+            for (int i = 0; i < 65; i++)
+            {
+                sim.Schedule(.1f, 15 + .1f * i);
+                sim.Complete(out _);
+            }
+            Assert.AreEqual(5, sim.Count);
         }
         finally { Object.DestroyImmediate(config); }
     }

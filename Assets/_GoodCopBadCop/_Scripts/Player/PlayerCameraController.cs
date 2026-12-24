@@ -82,8 +82,32 @@ public class PlayerCameraController : MonoBehaviour
     /// <summary>Current state set by <see cref="SetCameraShakeEnabled"/>.</summary>
     public bool CameraShakeEnabled => _cameraShakeEnabled;
 
+    private PlayerPickupController _pickup;
+    private bool _shotgunEquipped;
+    private bool _closeItemActive;
+
+    private void OnEnable()
+    {
+        if (!TryGetComponent(out _pickup)) return;
+        _pickup.OnHeldObjectChanged += OnHeldItemChanged;
+        OnHeldItemChanged(_pickup.HeldObject);
+    }
+
+    // The supporting sleeve and stock cross the normal near plane during recoil.
+    // Use the same lens as close interactions, including inventory swaps.
+    private void OnHeldItemChanged(PickableObject item)
+    {
+        bool equipped = item is Shotgun;
+        if (equipped == _shotgunEquipped) return;
+        _shotgunEquipped = equipped;
+        UpdateNearPlane();
+    }
+
     private void OnDisable()
     {
+        if (_pickup) _pickup.OnHeldObjectChanged -= OnHeldItemChanged;
+        _shotgunEquipped = _closeItemActive = false;
+        if (camera && _nearClipPlaneCached) SetLensNearClipPlane(_defaultNearClipPlane);
         StopSway();
         StopCameraKick();
         _runningFovTween?.Kill();
@@ -385,6 +409,13 @@ public class PlayerCameraController : MonoBehaviour
     /// </summary>
     public void SetNearClipPlaneTightened(bool tightened)
     {
+        _closeItemActive = tightened;
+        UpdateNearPlane();
+    }
+
+    private void UpdateNearPlane()
+    {
+        bool tightened = _shotgunEquipped || _closeItemActive;
         if (camera == null)
             return;
 

@@ -655,6 +655,16 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         UpdatePlayerCollisionIgnores();
         UpdateMutantCollisionIgnores();
 
+        if (MutantEnemy.TryGetLift(this, out _, out var hold))
+        {
+            ClearMovementInput();
+            _verticalVelocity = 0;
+            _fall = default;
+            _characterController.Move(Vector3.ClampMagnitude(hold - transform.position, 7f * Time.deltaTime));
+            if (canControl && CanLook) Rotate();
+            return;
+        }
+
         if (canControl == false)
         {
             // Pausing (or any other canControl=false state) only disables player input —

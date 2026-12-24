@@ -490,11 +490,9 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
     public override void OnBodyStartUse()
     {
-        //playerPickupController.GetComponent<RagdollController>().ActivateRagdollWithForce(-playerPickupController.transform.forward * 100);
-        shootVFX.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        shootVFX.Play();
-        StartCoroutine(LightOnOff());
-
+        // The owner's hidden body copy also receives the use RPC. Its viewmodel already fired.
+        if (gameObject.activeInHierarchy)
+            ShootFX();
     }
 
     // ── Combat ─────────────────────────────────────────────────────────────────
@@ -635,7 +633,10 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
                 enemy.TakeDamage(_mutantPelletDamage * pellets, damagePoint);
 
-                if (validPoints.Count > 0)
+                if (validPoints.Count == 0 || !enemy) continue;
+                if (enemy.DiedPermanently)
+                    enemy.ApplyFatalShotgunImpact(ppc.transform.position, damagePoint, validPoints.Count);
+                else
                     enemy.PlayLimbReactions(validPoints.ToArray(), rayDirection, _mutantPelletDamage);
             }
         }

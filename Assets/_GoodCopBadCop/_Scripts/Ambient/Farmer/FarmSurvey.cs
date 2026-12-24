@@ -18,15 +18,24 @@ namespace GoodCopBadCop.Ambient
         public int ExposureSeed;
         public int BugsLeft => Unity.Mathematics.math.countbits(Roaches);
         public bool Complete => Samples == 7 && Roaches == 0;
+        // Saved retains its serialized value for older slots. The repair buys two nights.
+        public static int MutationDay(FarmerDecision decision) => decision switch
+        {
+            FarmerDecision.Stay => 13,
+            FarmerDecision.Saved => 15,
+            _ => 0
+        };
+
         // This story NPC isn't in the booth roster. Replay the same nightly rolls
         // from the saved exposure seed, including when the campaign resumes mid-week.
         public int InfectionOn(int day, FarmerDecision decision, int initial, UnityEngine.Vector2Int growth)
         {
-            if (decision != FarmerDecision.Stay || day <= 8) return 0;
-            if (day >= 13) return AnomalyController.FULLY_MUTATED_THRESHOLD;
+            int mutationDay = MutationDay(decision);
+            if (mutationDay == 0 || day <= mutationDay - 5) return 0;
+            if (day >= mutationDay) return AnomalyController.FULLY_MUTATED_THRESHOLD;
             var rng = new Random(ExposureSeed);
             int score = initial;
-            for (int night = 8; night < day; night++) score += rng.Next(growth.x, growth.y + 1);
+            for (int night = mutationDay - 5; night < day; night++) score += rng.Next(growth.x, growth.y + 1);
             return Math.Min(score, AnomalyController.FULLY_MUTATED_THRESHOLD - 1);
         }
 
@@ -37,7 +46,7 @@ namespace GoodCopBadCop.Ambient
         public bool Record(FarmSite site)
         {
             if (!Interviewed || site > FarmSite.Garden || Sampled(site)) return false;
-            if (site == FarmSite.Garden) Roaches = uint.MaxValue;
+            if (site == FarmSite.Garden) Roaches = (1u << 12) - 1;
             Samples |= (byte)(1 << (int)site);
             return true;
         }

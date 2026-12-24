@@ -28,7 +28,7 @@ For AI-assisted project coding tasks:
 
 ## Art direction
 
-- Do not use AI-generated artwork for this project. Prefer existing project assets, hand-authored art, modeled geometry, and procedural materials.
+- Do not use AI-generated artwork for this project. Use only existing artwork for texture and decal sources. Procedural work, modeled geometry, gameplay code and shaders are fine.
 
 ## Animation quality baseline
 
@@ -42,7 +42,7 @@ For AI-assisted project coding tasks:
 
 - Check comparable gameplay features before adding new UI or interaction code. For close-up panels, follow the fridge and tool locker pattern with `DiegeticViewController`, a saved Cinemachine view camera, and the shared Back button, input, HUD and control handling.
 - Route spoken captions through the existing dialogue and subtitle system (`DialogueManager.SpawnSubtitles` for ambient lines). Respect other conversations, localization and subtitle visibility settings.
-- Use Georgian for all new or revised in-world text, including signs, bulletin board notices, equipment labels and readouts. Do not use Russian for these props. Use fonts with the required glyphs and the fog-aware 3D text shader. Player instructions and prompts can be in English. Check readability in Play Mode.
+- Use English by default for all new or revised game text, including dialogue, signs, bulletin board notices, equipment labels, readouts and prompts, unless another language is explicitly requested. Preserve localization support. Use fonts with the required glyphs and the fog-aware 3D text shader for world text. Check readability in Play Mode.
 
 ## Dialogue cutscene cameras
 

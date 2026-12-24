@@ -34,7 +34,8 @@ namespace GoodCopBadCop.Enemies
         Pounce = 27,
         AirborneLunge = 28,
         RunningHook = 29,
-        TripleSwipe = 30
+        TripleSwipe = 30,
+        LiftSlash = 31
     }
 
     // Times are relative to the start of the 30 fps attack clips, not the chase loop.
@@ -45,6 +46,18 @@ namespace GoodCopBadCop.Enemies
         public bool Deals => Style == FullMutantStyle.Deal;
         public readonly FullMutantStyle Style;
         public bool Enabled => Style != FullMutantStyle.Standard;
+        public bool Lifts => Style == FullMutantStyle.LiftSlash;
+        public const float LiftCatch = 28f / 30f, LiftStrike = 51f / 30f, LiftRelease = 57f / 30f;
+        public static bool LiftActive(float age) => age >= LiftCatch && age < LiftRelease;
+        public static float LiftHeight(float age) => 1.15f * Mathf.SmoothStep(0,1,Mathf.InverseLerp(LiftCatch,LiftCatch + .34f,age));
+        // Reserve the last quarter second for the two-hand plant at any distance.
+        public static float LiftRunTime(float metres) => Mathf.Clamp(metres / 8f, .26f, .8f);
+        public bool CanLift(Vector3 delta, Vector3 forward)
+        {
+            float depth = Vector3.Dot(delta, forward);
+            return Lifts && Mathf.Abs(delta.y) < .85f && depth > 0 && depth <= Reach &&
+                   Mathf.Abs(Vector3.Dot(delta,Vector3.Cross(Vector3.up,forward))) <= HalfWidth;
+        }
         public bool Rushes => Style == FullMutantStyle.Embrace;
         public const float DrawDuration = 31f / 30f;
         public bool Chops => Style == FullMutantStyle.AxeChop;
@@ -78,7 +91,7 @@ namespace GoodCopBadCop.Enemies
             Vector3.MoveTowards(from, target, 4.6f * Mathf.Max(0f, seconds));
 
         public bool Snips => Style == FullMutantStyle.SalonSnip;
-        public bool BrakesForStrike => Hooks || Style == FullMutantStyle.DoubleSwipe || Jabs || Grabs ||
+        public bool BrakesForStrike => Lifts || Hooks || Style == FullMutantStyle.DoubleSwipe || Jabs || Grabs ||
                                         Spins || Chops || Arcs || Headbutts || Deals || ChecksShoulder ||
                                         Style == FullMutantStyle.Crush;
         public bool Sweeps => TripleSwipe || Hooks || Slashes || Snips || Overhead || DoubleSwipe || Jabs || Grabs || Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
@@ -108,6 +121,7 @@ namespace GoodCopBadCop.Enemies
             // Lock, contact and recovery end in frames, then trigger range and hit dimensions in metres.
             (int aim, int hit, int end, float range, float width, float reach) = style switch
             {
+                FullMutantStyle.LiftSlash => (4, 28, 70, 7.7f, .8f, 1.92f),
                 FullMutantStyle.BeePursuit => (8, 19, 108, 5.4f, 0.45f, 0f),
                 FullMutantStyle.SalonSnip => (10, 23, 64, 3.3f, 0.16f, 0f),
                 FullMutantStyle.OverheadSwing => (5, 13, 48, 3.45f, 0.26f, 0f),
@@ -430,6 +444,7 @@ namespace GoodCopBadCop.Enemies
                 float along = Mathf.Sqrt(Mathf.Max(0f, targetDistance * targetDistance - PassOffset * PassOffset));
                 return Mathf.Min(along + 0.48f, Range + 0.48f);
             }
+            if (Lifts) return Mathf.Clamp(targetDistance - 1.3f, 0f, Range - 1.3f);
             if (Snips) return Mathf.Clamp(targetDistance - 1.32f, 0f, 1.98f);
             if (Overhead) return Mathf.Clamp(targetDistance - 2f, 0f, 1.45f);
             if (Slashes) return Mathf.Clamp(targetDistance - 1.33f, 0f, 1.77f) + 1.9f;

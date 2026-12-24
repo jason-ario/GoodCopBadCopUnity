@@ -112,12 +112,14 @@ public class SuspectEncounterManager : MonoBehaviour
         if (!HasUnplayedForcedIntro(suspect)) return false;
 
         // Mark immediately so a re-entrant call cannot double-trigger.
-        MarkEncountered(suspect.Data);
+        bool replacementVisit = suspect.ReplacementIntro != null && suspect.ReplacementIntro.isForced;
+        if (replacementVisit) suspect.ReplacementIntroStarted = true;
+        else MarkEncountered(suspect.Data);
 
         // No talk prompt / interaction during the settle beat — the intro starts on its own.
         suspect.SetForcedIntroStateServer(SuspectCharacter.ForcedIntroState.Pending);
 
-        StartCoroutine(PlayForcedIntroDialogue(suspect));
+        StartCoroutine(PlayForcedIntroDialogue(suspect, replacementVisit));
         return true;
     }
 
@@ -127,10 +129,11 @@ public class SuspectEncounterManager : MonoBehaviour
     /// </summary>
     public static bool HasUnplayedForcedIntro(SuspectCharacter suspect) =>
         suspect != null && suspect.Data != null &&
-        suspect.Data.introDialogue != null && suspect.Data.introDialogue.isForced &&
-        !HasEncountered(suspect.Data);
+        (suspect.ReplacementIntro != null && suspect.ReplacementIntro.isForced
+            ? !suspect.ReplacementIntroStarted
+            : suspect.Data.introDialogue != null && suspect.Data.introDialogue.isForced && !HasEncountered(suspect.Data));
 
-    private IEnumerator PlayForcedIntroDialogue(SuspectCharacter suspect)
+    private IEnumerator PlayForcedIntroDialogue(SuspectCharacter suspect, bool replacementVisit)
     {
         if (suspect == null) yield break;
 
@@ -169,7 +172,7 @@ public class SuspectEncounterManager : MonoBehaviour
             Debug.LogWarning("[SuspectEncounterManager] ScriptedDialogueRunner not found — skipping intro dialogue.");
             suspect.SetForcedIntroStateServer(SuspectCharacter.ForcedIntroState.None);
             if (givesPaperwork) suspect.GivePaperwork();
-            OnFirstEncounterDialogueComplete?.Invoke(data);
+            if (!replacementVisit) OnFirstEncounterDialogueComplete?.Invoke(data);
             yield break;
         }
 
@@ -178,13 +181,13 @@ public class SuspectEncounterManager : MonoBehaviour
         suspect.SetForcedIntroStateServer(SuspectCharacter.ForcedIntroState.None);
 
         bool done = false;
-        ScriptedDialogueRunner.Instance.PlayDialogue(suspect, data.introDialogue, () => done = true);
+        ScriptedDialogueRunner.Instance.PlayDialogue(suspect, replacementVisit ? suspect.ReplacementIntro : data.introDialogue, () => done = true);
         yield return new WaitUntil(() => done);
 
         if (suspect == null)
         {
             Debug.LogWarning($"[SuspectEncounterManager] PlayForcedIntroDialogue: '{data.name}' was destroyed before GivePaperwork could be called.");
-            OnFirstEncounterDialogueComplete?.Invoke(data);
+            if (!replacementVisit) OnFirstEncounterDialogueComplete?.Invoke(data);
             yield break;
         }
 
@@ -194,8 +197,8 @@ public class SuspectEncounterManager : MonoBehaviour
         if (givesPaperwork)
             suspect.GivePaperwork();
 
-        OnFirstEncounterDialogueComplete?.Invoke(data);
-        Debug.Log($"[SuspectEncounterManager] Forced first-encounter intro complete for '{data.name}'.");
+        if (!replacementVisit) OnFirstEncounterDialogueComplete?.Invoke(data);
+        Debug.Log($"[SuspectEncounterManager] Forced intro complete for '{data.name}'.");
     }
 
     // -------------------------------------------------------------------------

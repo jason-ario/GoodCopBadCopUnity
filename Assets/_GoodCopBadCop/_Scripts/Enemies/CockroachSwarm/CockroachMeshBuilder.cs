@@ -7,7 +7,7 @@ namespace GoodCopBadCop.CockroachSwarm
     /// Builds a low-poly cockroach, 1 unit long, +Z forward, +Y up, feet at y = 0.
     /// Vertex encoding read by CockroachInstanced.shader:
     ///   UV0 = (part, weight along limb 0..1, side -1/+1, limb index)
-    ///         part: 0 body, 1 leg tripod A, 2 leg tripod B, 3 antenna
+    ///         part: 0 body, 1 leg tripod A, 2 leg tripod B, 3 antenna, 4 ground splatter
     ///   UV1 = (pivot xyz in object space, 0) - hip / antenna root
     ///   Color = shading multiplier
     /// </summary>
@@ -57,6 +57,16 @@ namespace GoodCopBadCop.CockroachSwarm
                 }, 0.008f, 3, s, 7, head, true, root);
             }
 
+            // Part 4 collapses to a point while alive. The same draw places the stain
+            // on the contact plane, so mass kills never allocate individual decal objects.
+            int stain = Verts.Count;
+            for (int i = 0; i < 4; i++)
+            {
+                var pos = new Vector3((i & 1) == 0 ? -.85f : .85f, 0, i < 2 ? -.85f : .85f);
+                AddVert(pos, Vector3.up, Color.white, 4, 0, 0, 0, Vector3.zero);
+            }
+            Tris.AddRange(new[] { stain, stain + 2, stain + 1, stain + 1, stain + 2, stain + 3 });
+
             Mesh mesh = new Mesh { name = "Cockroach (Procedural)" };
             mesh.SetVertices(Verts);
             mesh.SetNormals(Normals);
@@ -64,7 +74,7 @@ namespace GoodCopBadCop.CockroachSwarm
             mesh.SetUVs(0, Uv0);
             mesh.SetUVs(1, Uv1);
             mesh.SetTriangles(Tris, 0);
-            mesh.bounds = new Bounds(new Vector3(0f, 0.1f, 0.2f), new Vector3(1.4f, 0.5f, 2.2f));
+            mesh.bounds = new Bounds(new Vector3(0f, 0.1f, 0.2f), new Vector3(2.5f, 0.5f, 2.9f));
             mesh.UploadMeshData(true);
             return mesh;
         }

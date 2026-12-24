@@ -16,7 +16,7 @@ public enum DeathBehaviour { Destroy, PlayAnimation }
 /// Requires: NetworkObject, NavMeshAgent, Animator (optional).
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
-public class MutantEnemy : NetworkBehaviour
+public partial class MutantEnemy : NetworkBehaviour
 {
     private static readonly List<MutantEnemy> s_activeInstances = new List<MutantEnemy>();
 
@@ -1043,6 +1043,7 @@ public class MutantEnemy : NetworkBehaviour
             return;
         }
 
+        if (!_isFullMutant && data.liftSlash) _signature = new FullMutantAttack(FullMutantStyle.LiftSlash);
         if (IsServer && _signature.CommandsBees) _swarm.Value = new SwarmState { Phase = BeePhase.Orbit };
         _health = data.maxHealth * (_isFullMutant ? _fullMutantHealthMultiplier : 1f);
         _maxHealth = _health;
@@ -1309,6 +1310,7 @@ public class MutantEnemy : NetworkBehaviour
                         _agent.stoppingDistance = 0.53f;
                         _agent.speed = 1.9f;
                     }
+                    if (_signature.Lifts) _agent.stoppingDistance = 1.3f;
                     if (_signature.Grabs)
                     {
                         _agent.stoppingDistance = 1.7f;
@@ -1845,7 +1847,13 @@ public class MutantEnemy : NetworkBehaviour
         if (IsInsideYard() || !_agent.hasPath || _agent.pathPending)
             return null;
 
-        Vector3[] corners = _agent.path.corners;
+        return FenceOnRoute(_agent.path.corners, maxDistance);
+    }
+
+    // During a breach the mesh can go straight through a solid fence. Escape routes
+    // must check the panels even from inside the yard, where pursuit ignores them.
+    private PerimiterFence FenceOnRoute(Vector3[] corners, float maxDistance)
+    {
         Vector3 from = transform.position;
         float travelled = 0f;
 
@@ -2339,7 +2347,11 @@ public class MutantEnemy : NetworkBehaviour
         if (!IsServer || !_isActive.Value || !_agent.isActiveAndEnabled) return;
 
         // Always sync locomotion state so clients see movement during flee even though _isDead is true.
-        _networkSpeed.Value = _agent.velocity.magnitude;
+        // A committed charge uses agent.Move while path following is stopped.
+        float agentSpeed = _agent.velocity.magnitude;
+        if (_signature.Lifts && InSignatureAttack && _headingLocked && !_contactResolved && _rushLength > 0)
+            agentSpeed = _rushLength / FullMutantAttack.LiftRunTime(_rushLength);
+        _networkSpeed.Value = agentSpeed;
         _networkGrounded.Value = _agent.isOnNavMesh;
 
         if (_isDead) return;
@@ -2374,7 +2386,6 @@ public class MutantEnemy : NetworkBehaviour
         // reliably reflects reality on the server, so footstep timing is computed here and
         // broadcast to clients via RPC rather than relying on each client's own (unmoved)
         // NavMeshAgent velocity, matching the pattern used for chase/hurt sounds.
-        float agentSpeed = _agent.velocity.magnitude;
         bool isMoving = agentSpeed > _footstepMovementThreshold;
         if (isMoving)
         {
@@ -3109,6 +3120,7 @@ public class MutantEnemy : NetworkBehaviour
             if (animator.runtimeAnimatorController != selected)
                 animator.runtimeAnimatorController = selected;
         }
+        if (current.Style == FullMutantStyle.LiftSlash) return;
         if (current.Start < 0d || !animator.isActiveAndEnabled) return;
 
         float elapsed = Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - current.Start));
@@ -3238,8 +3250,24 @@ public class MutantEnemy : NetworkBehaviour
             _headingLocked = true;
             _rushHeading = transform.forward;
             _rushLength = _signature.RushDistance(offset.magnitude);
+            if (_signature.Lifts)
+            {
+                float skip = .8f - FullMutantAttack.LiftRunTime(_rushLength);
+                if (skip > .001f)
+                {
+                    var cue = _attackCue.Value;
+                    cue.Start -= skip;
+                    _attackCue.Value = cue;
+                    elapsed += skip;
+                }
+            }
         }
 
+        if (_signature.Lifts)
+        {
+            TickLiftSlash(elapsed);
+            return;
+        }
         if (_signature.Pounces)
         {
             TickPounce(elapsed);
@@ -3597,7 +3625,7 @@ public class MutantEnemy : NetworkBehaviour
                 var cue = _attackCue.Value;
                 var player = _biteTarget.GetComponent<PlayerInstance>();
                 if (!health.IsSpawned || health.IsDead || player == null || player.IsProtectedFromHarm ||
-                    (cue.CaughtPlayerPlusOne == 0 && TryGetBite(health, out _, out _)))
+                    (cue.CaughtPlayerPlusOne == 0 && (TryGetBite(health, out _, out _) || TryGetLift(health, out _, out _))))
                 {
                     MissBite();
                     return;
@@ -3675,6 +3703,8 @@ public class MutantEnemy : NetworkBehaviour
     private void EndSignatureAttack()
     {
         if (!IsServer || !InSignatureAttack) return;
+        _liftVictim = null;
+        _slashLanded = false;
         if (_signature.CommandsBees && !_isDead) _swarm.Value = new SwarmState { Phase = BeePhase.Orbit };
         // Keep the drawn state across target changes and for late joiners.
         _attackCue.Value = new AttackCue { Start = -1d, Style = _signature.Chops ? _signature.Style : default };
@@ -3694,12 +3724,14 @@ public class MutantEnemy : NetworkBehaviour
                 (_currentTarget.position - transform.position).normalized) < 0.6f))
             return;
 
-        _attackCooldownTimer = Time.time + data.attackCooldown;
-
         if (_currentTarget == null)
             return;
 
         PlayerHealth targetHealth = _currentTarget.GetComponent<PlayerHealth>();
+        if (_signature.Lifts && targetHealth == null &&
+            (_currentTarget.position - transform.position).sqrMagnitude > data.attackRange * data.attackRange)
+            return;
+        _attackCooldownTimer = Time.time + data.attackCooldown;
         if (targetHealth != null)
         {
             if (targetHealth.IsDead)
@@ -3730,7 +3762,7 @@ public class MutantEnemy : NetworkBehaviour
             }
         }
 
-        if (_signature.Enabled)
+        if (_signature.Enabled && (!_signature.Lifts || targetHealth != null))
         {
             BeginSignatureAttack();
             return;
@@ -4001,6 +4033,28 @@ public class MutantEnemy : NetworkBehaviour
             ApplyKnockback(knockbackDirection.Value);
 
             PlayLimbReactions(new[] { hitPoint }, knockbackDirection.Value, amount);
+        }
+    }
+
+    // TakeDamage has already activated the ragdoll and cleared its velocities.
+    // Only the host simulates the hit. RagdollPoseSync carries it to observers.
+    internal void ApplyFatalShotgunImpact(Vector3 shooter, Vector3 contact, int pellets)
+    {
+        if (!IsServer || !DiedPermanently || !ragdollController || !ragdollController.IsRagdollActive)
+            return;
+
+        // Use the server's shooter position so the client cannot supply a launch force.
+        Vector3 away = Vector3.ProjectOnPlane(transform.position - shooter, Vector3.up);
+        float distance = away.magnitude;
+        if (distance < .01f || pellets <= 0) return;
+        float strength = Mathf.Sqrt(Mathf.Clamp01(pellets / 8f)) * Mathf.Lerp(1f, .35f, Mathf.InverseLerp(2f, 11f, distance));
+        Vector3 kick = (away / distance * 5.8f + Vector3.up * 1.65f) * strength;
+        foreach (var bone in ragdollController.RagdollRigidbodies)
+        {
+            if (!bone || bone.isKinematic) continue;
+            // Drive the whole body together, with the struck limb leading the fall.
+            float proximity = Mathf.Clamp01(1f - Vector3.Distance(bone.worldCenterOfMass, contact));
+            bone.AddForce(kick * (.72f + .68f * proximity), ForceMode.VelocityChange);
         }
     }
 
@@ -4898,7 +4952,8 @@ public class MutantEnemy : NetworkBehaviour
         if (_hasFleeDestination && !NeedsNewFleeDestination(threat))
             return;
 
-        if (TryPickFleeDestination(awayDir, threat, out Vector3 destination))
+        if (TryPickFleeDestination(awayDir, threat, out Vector3 destination) ||
+            (_signature.Lifts && TryPickFleeDestination(awayDir, threat, out destination, 12f)))
         {
             _fleeDestination = destination;
             _hasFleeDestination = true;
@@ -4914,7 +4969,14 @@ public class MutantEnemy : NetworkBehaviour
         if (NavMesh.SamplePosition(fallback, out NavMeshHit hit, 15f, NavMesh.AllAreas))
         {
             if (!TryFleeBreakoutThroughDoor(hit.position, false))
-                _agent.SetDestination(hit.position);
+            {
+                if (!_signature.Lifts) _agent.SetDestination(hit.position);
+                else if (_agent.CalculatePath(hit.position, _fleeCandidatePath) &&
+                         !FenceOnRoute(_fleeCandidatePath.corners, float.PositiveInfinity))
+                    _agent.SetPath(_fleeCandidatePath);
+                else if (!TryFleeBreakoutThroughDoor(transform.position, true))
+                    _agent.ResetPath();
+            }
         }
         else
         {
@@ -4950,7 +5012,7 @@ public class MutantEnemy : NetworkBehaviour
     /// complete path whose first leg doesn't run back toward a nearby player. The path is left in
     /// <see cref="_fleeCandidatePath"/> so it can be applied without waiting on async pathing.
     /// </summary>
-    private bool TryPickFleeDestination(Vector3 awayDir, Transform threat, out Vector3 destination)
+    private bool TryPickFleeDestination(Vector3 awayDir, Transform threat, out Vector3 destination, float distance = FleeDestinationDistance)
     {
         destination = default;
         _fleeCandidatePath ??= new NavMeshPath();
@@ -4960,7 +5022,7 @@ public class MutantEnemy : NetworkBehaviour
         foreach (float angle in FleeCandidateAngles)
         {
             Vector3 dir = Quaternion.AngleAxis(angle, Vector3.up) * awayDir;
-            Vector3 candidate = transform.position + dir * FleeDestinationDistance;
+            Vector3 candidate = transform.position + dir * distance;
 
             if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 8f, filter))
                 continue;
@@ -4976,7 +5038,7 @@ public class MutantEnemy : NetworkBehaviour
                 continue;
 
             Vector3[] corners = _fleeCandidatePath.corners;
-            if (corners.Length < 2)
+            if (corners.Length < 2 || (_signature.Lifts && FenceOnRoute(corners, float.PositiveInfinity)))
                 continue;
 
             if (threatClose)

@@ -12,6 +12,30 @@ namespace GoodCopBadCop.Editor.Tests
         private static readonly FullMutantAttack Embrace = new FullMutantAttack(FullMutantStyle.Embrace);
 
         [Test]
+        public void LiftSlash_CanBeDodgedAndHoldsThroughStrike()
+        {
+            var move = new FullMutantAttack(FullMutantStyle.LiftSlash);
+            Assert.True(move.BrakesForStrike);
+            Assert.False(move.CanLift(Vector3.forward * move.Range, Vector3.forward));
+            Assert.Zero(move.RushDistance(.9f));
+            Assert.AreEqual(6.4f, move.RushDistance(8f), .001f);
+            Assert.AreEqual(.26f, FullMutantAttack.LiftRunTime(0));
+            Assert.AreEqual(move.ContactTime - move.LockTime, FullMutantAttack.LiftRunTime(6.4f), .001f);
+            Assert.True(move.CanLift(Vector3.forward * (move.Range - move.RushDistance(move.Range)), Vector3.forward));
+            Assert.False(move.CanLift(Vector3.back, Vector3.forward));
+            Assert.False(move.CanLift(new Vector3(1,0,1), Vector3.forward));
+            Assert.False(move.CanLift(new Vector3(0,1,1), Vector3.forward));
+            Assert.False(move.CanLift(Vector3.forward * 2.5f, Vector3.forward));
+            Assert.AreEqual(move.ContactTime, FullMutantAttack.LiftCatch);
+            Assert.False(FullMutantAttack.LiftActive(move.LockTime));
+            Assert.Zero(FullMutantAttack.LiftHeight(move.ContactTime));
+            Assert.True(FullMutantAttack.LiftActive(FullMutantAttack.LiftStrike));
+            Assert.Greater(FullMutantAttack.LiftHeight(FullMutantAttack.LiftStrike), 1f);
+            Assert.False(FullMutantAttack.LiftActive(FullMutantAttack.LiftRelease));
+            Assert.Greater(move.Duration, FullMutantAttack.LiftRelease);
+        }
+
+        [Test]
         public void UnconfiguredSuspect_UsesExistingAttack()
         {
             Assert.IsFalse(default(FullMutantAttack).Enabled);

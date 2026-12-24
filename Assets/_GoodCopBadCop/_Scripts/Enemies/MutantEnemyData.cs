@@ -30,6 +30,9 @@ public class MutantEnemyData : ScriptableObject
     [Tooltip("Maximum range (world units) within which the enemy can attack a player.")]
     public float attackRange = 2f;
 
+    [Tooltip("Use the Alexei one-handed lift and slash against players during pursuit.")]
+    public bool liftSlash;
+
     [Header("Detection")]
     [Tooltip("Radius used to locate the nearest player when picking a chase target.")]
     public float detectionRadius = 30f;

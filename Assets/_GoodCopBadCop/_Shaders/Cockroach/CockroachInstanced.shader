@@ -5,6 +5,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
 {
     Properties
     {
+        [NoScaleOffset] _Splatter ("Ground splatter", 2D) = "black" {}
         _BaseColor ("Base Color", Color) = (0.28, 0.14, 0.07, 1)
         _TintVariation ("Tint Variation", Range(0, 1)) = 0.35
         _BurntColor ("Burnt Color", Color) = (0.03, 0.025, 0.02, 1)
@@ -38,6 +39,9 @@ Shader "GoodCopBadCop/CockroachInstanced"
             float _AntennaSwing;
             float _DeathCurl;
         CBUFFER_END
+
+        TEXTURE2D(_Splatter);
+        SAMPLER(sampler_Splatter);
 
         struct RoachInstance
         {
@@ -124,12 +128,35 @@ Shader "GoodCopBadCop/CockroachInstanced"
             }
         }
 
+        float3 StainUV(RoachAttributes v)
+        {
+            return float3(v.positionOS.xz / 1.7 + .5, v.uv0.x);
+        }
+
+        void ClipStain(float3 uv)
+        {
+            if (uv.z > 3.5)
+                clip(SAMPLE_TEXTURE2D(_Splatter, sampler_Splatter, uv.xy).a - .28);
+        }
+
         void RoachToWorld(RoachAttributes v, out float3 positionWS, out float3 normalWS, out RoachInstance inst)
         {
             inst = _RoachInstances[v.instanceID];
             float3 p = v.positionOS.xyz;
             float3 n = v.normalOS;
-            AnimateRoach(p, n, v.uv0, v.uv1.xyz, inst);
+            float squash = smoothstep(0.0, 1.0, inst.upDeath.w);
+            if (v.uv0.x > 3.5)
+            {
+                p.xz *= float2(0.8, 1.13) * squash;
+                p = RotateY(p, inst.misc.z * 6.283185);
+                p.y = 0.006 * squash;
+            }
+            else
+            {
+                AnimateRoach(p, n, v.uv0, v.uv1.xyz, inst);
+                p.y = lerp(p.y, max(0.0, p.y) * 0.14 + 0.012, squash);
+                p.xz *= 1.0 + 0.22 * squash;
+            }
 
             float3 up = normalize(inst.upDeath.xyz);
             float3 fwd = inst.forwardPhase.xyz;
@@ -176,6 +203,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
                 float3 normalWS   : TEXCOORD1;
                 half4 color       : TEXCOORD2;
                 half fogFactor    : TEXCOORD3;
+                float3 stainUV     : TEXCOORD4;
             };
 
             Varyings Vert(RoachAttributes v)
@@ -185,6 +213,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
                 RoachInstance inst;
                 RoachToWorld(v, posWS, nrmWS, inst);
 
+                o.stainUV = StainUV(v);
                 o.positionWS = posWS;
                 o.normalWS = nrmWS;
                 o.positionCS = TransformWorldToHClip(posWS);
@@ -192,6 +221,10 @@ Shader "GoodCopBadCop/CockroachInstanced"
                 half tint = (half)(1.0 + (inst.misc.y - 0.5) * _TintVariation);
                 half3 albedo = _BaseColor.rgb * (half3)v.color.rgb * tint;
                 albedo = lerp(albedo, _BurntColor.rgb, (half)saturate(inst.misc.x));
+                if (v.uv0.x > 3.5)
+                    albedo = half3(.15, .003, .002);
+                else
+                    albedo *= 1.0 - .48 * inst.upDeath.w;
                 o.color = half4(albedo, 1);
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 return o;
@@ -199,6 +232,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                ClipStain(i.stainUV);
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;
                 inputData.positionCS = i.positionCS;
@@ -250,6 +284,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
                 float3 posWS, nrmWS;
                 RoachInstance inst;
                 RoachToWorld(v, posWS, nrmWS, inst);
+                if (v.uv0.x > 3.5) return float4(0, 0, 0, 1);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDir = normalize(_LightPosition - posWS);
             #else
@@ -277,15 +312,16 @@ Shader "GoodCopBadCop/CockroachInstanced"
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
 
-            float4 DepthVert(RoachAttributes v) : SV_POSITION
+            float4 DepthVert(RoachAttributes v, out float3 stainUV : TEXCOORD0) : SV_POSITION
             {
+                stainUV = StainUV(v);
                 float3 posWS, nrmWS;
                 RoachInstance inst;
                 RoachToWorld(v, posWS, nrmWS, inst);
                 return TransformWorldToHClip(posWS);
             }
 
-            half DepthFrag() : SV_Target { return 0; }
+            half DepthFrag(float3 stainUV : TEXCOORD0) : SV_Target { ClipStain(stainUV); return 0; }
             ENDHLSL
         }
 
@@ -303,6 +339,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
 
             struct DNVaryings
             {
+                float3 stainUV : TEXCOORD1;
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
             };
@@ -310,6 +347,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
             DNVaryings DNVert(RoachAttributes v)
             {
                 DNVaryings o;
+                o.stainUV = StainUV(v);
                 float3 posWS, nrmWS;
                 RoachInstance inst;
                 RoachToWorld(v, posWS, nrmWS, inst);
@@ -320,6 +358,7 @@ Shader "GoodCopBadCop/CockroachInstanced"
 
             half4 DNFrag(DNVaryings i) : SV_Target
             {
+                ClipStain(i.stainUV);
                 return half4(NormalizeNormalPerPixel(i.normalWS), 0.0);
             }
             ENDHLSL

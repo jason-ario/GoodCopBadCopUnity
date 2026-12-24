@@ -3264,6 +3264,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         if (!NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(speakerNetId, out var netObj))
             return;
 
+        if (netObj.TryGetComponent<SuspectCharacter>(out var speaker))
+            speaker.SetDialogueTilt(expression == "HeadTilt");
         var expressions = netObj.GetComponentInChildren<DialogueExpressionMaterial>(true);
         if (expressions != null)
             expressions.SetExpression(expression);

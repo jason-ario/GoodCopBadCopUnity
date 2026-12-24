@@ -27,6 +27,7 @@ namespace GoodCopBadCop.Ambient
         public bool SurveyActive => IsSpawned && Status == FarmStatus.AwaitingOrder && _survey.Value.Interviewed;
 
         readonly NetworkVariable<FarmStatus> _status = new();
+        public bool HasRepairedWater => _survey.Value.Restored;
         public FarmStatus Status => _status.Value;
         SuspectCharacter _farmer;
         ScriptedObjectiveThreat _objective;
@@ -47,7 +48,8 @@ namespace GoodCopBadCop.Ambient
             }
             if (decision == FarmerDecision.Evacuate) return FarmStatus.Vacant;
             if (day == 13 && decision == FarmerDecision.Saved) return FarmStatus.Harvest;
-            return day >= 13 && decision == FarmerDecision.Stay ? FarmStatus.Mutated : FarmStatus.Chores;
+            int mutationDay = FarmSurvey.MutationDay(decision);
+            return mutationDay > 0 && day >= mutationDay ? FarmStatus.Mutated : FarmStatus.Chores;
         }
 
         public override void OnNetworkSpawn()
@@ -164,7 +166,7 @@ namespace GoodCopBadCop.Ambient
                 _objective = new ScriptedObjectiveThreat(Loc.N("Deliver the evacuation order"), Loc.N("Talk to the farmer by the barn"));
             else if (state.Roaches != 0)
                 _objective = new ScriptedObjectiveThreat(Loc.N("Kill the crop roaches") + " (" + state.BugsLeft + ")",
-                    Loc.N("Jump on them or use a weapon"));
+                    Loc.N("Shoot, hit or land on each roach"));
             else if (state.Complete)
                 _objective = new ScriptedObjectiveThreat(Loc.N("Return to the farmer"), Loc.N("Decide whether to enforce the order"));
             else
@@ -182,8 +184,7 @@ namespace GoodCopBadCop.Ambient
         {
             SyncInfestation();
             irrigation.Show(_survey.Value, false);
-            if (SurveyActive) irrigation.WatchWell(_survey.Value);
-            else irrigation.StopVisit();
+            if (!SurveyActive) irrigation.StopVisit();
             RefreshObjective();
 
             _farmer.Speaking.SetMutantVoice(next == FarmStatus.Mutated);
@@ -332,7 +333,7 @@ namespace GoodCopBadCop.Ambient
         void Resolve(FarmerDecision answer)
         {
             EndHazards();
-            if (answer == FarmerDecision.Stay)
+            if (FarmSurvey.MutationDay(answer) > 0)
             {
                 var exposed = _survey.Value;
                 exposed.ExposureSeed = UnityEngine.Random.Range(1, int.MaxValue);

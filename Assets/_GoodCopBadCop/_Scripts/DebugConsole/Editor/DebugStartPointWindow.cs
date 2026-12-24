@@ -41,6 +41,7 @@ public class DebugStartPointWindow : EditorWindow
         (DebugStartPoint.Day5DuskInBooth, 5, "Dusk In Booth (Lamp Day Procession)"),
         (DebugStartPoint.Day5LampDayProcession, 5, "Lamp Day Procession (At The Bridge)"),
         (DebugStartPoint.Day6RadioStationMission, Day_06.RepairDay, "Radio Station Mission (HQ Call)"),
+        (DebugStartPoint.Day8FarmerEvacuation, 8, "Farmer Evacuation (At the Barn)"),
         (DebugStartPoint.EndOfDemo, int.MaxValue, "End of Demo (Thanks For Playing)"),
     };
 

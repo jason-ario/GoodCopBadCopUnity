@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using GoodCopBadCop.Ambient;
 using GoodCopBadCop.Effects;
 using Unity.Netcode;
 using UnityEngine;
@@ -449,6 +450,10 @@ public class DebugConsole : MonoBehaviour
             case DebugStartPoint.Day6RadioStationMission:
                 UseOfflineTransportForQuickPlay();
                 EnsureGameStartedThen(SkipToDay6RadioStation);
+                break;
+            case DebugStartPoint.Day8FarmerEvacuation:
+                UseOfflineTransportForQuickPlay();
+                EnsureGameStartedThen(SkipToDay8Farmer);
                 break;
             case DebugStartPoint.EndOfDemo:
                 EnsureGameStartedThen(SkipToEndOfDemo);
@@ -1444,31 +1449,66 @@ public class DebugConsole : MonoBehaviour
             return;
         }
 
-        // Booth setup resets the lineup and pending tasks before raising OnDayStart.
-        shift.OnDayStart -= StartRadioMissionAtDusk;
-        shift.OnDayStart += StartRadioMissionAtDusk;
-        SkipToDay(Day_06.RepairDay);
+        SkipToDuskMission(Day_06.RepairDay);
     }
 
-    private void StartRadioMissionAtDusk()
+    public void SkipToDay8Farmer()
     {
         var shift = ShiftManager.Instance;
-        shift.OnDayStart -= StartRadioMissionAtDusk;
-        if (CampaignManager.Instance.ActiveDay is not Day_06) return;
-        StartCoroutine(EnterRadioMission(shift));
+        if (!shift || !shift.IsServer || !CampaignManager.Instance) return;
+        if (SaveDataManager.Instance?.ActiveSlot is { FarmerDecision: not FarmerDecision.Undecided })
+        {
+            Debug.LogWarning("[DebugConsole] The farmer's evacuation order is already resolved on this save.");
+            return;
+        }
+        SkipToDuskMission(8);
     }
 
-    private IEnumerator EnterRadioMission(ShiftManager shift)
+    private void SkipToDuskMission(int day)
     {
-        // Finish day-start callbacks before firing Day_06's normal last-suspect event.
-        // Like a dusk resume, skip opening the booth window and scheduling a lineup.
+        // Booth setup resets the lineup and pending tasks before raising OnDayStart.
+        var shift = ShiftManager.Instance;
+        shift.OnDayStart -= StartMissionAtDusk;
+        shift.OnDayStart += StartMissionAtDusk;
+        SkipToDay(day);
+    }
+
+    private void StartMissionAtDusk()
+    {
+        var shift = ShiftManager.Instance;
+        shift.OnDayStart -= StartMissionAtDusk;
+        var day = CampaignManager.Instance.ActiveDay;
+        if (day is Day_06 or Day_08) StartCoroutine(EnterDuskMission(shift, day));
+    }
+
+    private IEnumerator EnterDuskMission(ShiftManager shift, DayBase day)
+    {
+        // Finish day-start callbacks before firing the normal last-suspect event.
         yield return null;
-        if (!shift || !shift.IsServer || CampaignManager.Instance.ActiveDay is not Day_06) yield break;
+        if (!shift || !shift.IsServer || CampaignManager.Instance.ActiveDay != day) yield break;
         _startShiftGate?.ForceIntroComplete();
         FindFirstObjectByType<ToolsLocker>()?.DebugForceUnlock();
         ShiftManager.NextSuspectReadyForBell = false;
         shift.OnDoorUnlock?.Invoke();
+        if (day is Day_08) FindFirstObjectByType<TimecardMachine>()?.Reset();
         shift.MarkSuspectsComplete();
+
+        if (day is not Day_08) yield break;
+        var farmer = FarmerEvacuation.Instance;
+        var player = PlayerInstance.Instance;
+        if (!farmer || farmer.Status != FarmStatus.AwaitingOrder || !player)
+        {
+            Debug.LogWarning("[DebugConsole] Farmer evacuation did not start at dusk.");
+            yield break;
+        }
+
+        // Use the farmer's actual barn position so moving the encounter moves this start too.
+        var spawn = new GameObject("Farm debug start").transform;
+        spawn.SetPositionAndRotation(farmer.transform.position + farmer.transform.forward * 3f + Vector3.up * .16f,
+            Quaternion.LookRotation(-farmer.transform.forward));
+        player.SetPosition(spawn);
+        player.SetIsOutside(true);
+        Destroy(spawn.gameObject);
     }
 
     /// <summary>

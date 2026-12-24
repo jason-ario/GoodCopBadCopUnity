@@ -91,6 +91,9 @@ public class SuspectData : ScriptableObject
              "Encounter state is persisted via PlayerPrefs so this plays exactly once across all sessions.")]
     public ScriptedDialogue introDialogue;
 
+    [Tooltip("Optional forced intro on a replacement visit. Does not consume the original resident's first encounter.")]
+    public ScriptedDialogue replacementIntroDialogue;
+
     [System.Serializable]
     public struct QuestionResponseSet
     {

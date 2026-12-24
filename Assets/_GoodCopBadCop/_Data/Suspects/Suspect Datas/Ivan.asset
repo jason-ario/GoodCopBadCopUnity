@@ -30,8 +30,11 @@ MonoBehaviour:
   alterEgoName: 
   basePersonalityDescriptors: []
   normalBehaviorNotes: 
-  fullMutantStyle: 12
   fullMutantDialogue: {fileID: 11400000, guid: a373b02a3a222ca48a00fb27022fddd9, type: 2}
+  fullMutantStyle: 12
+  delayedAttackController: {fileID: 0}
+  forwardAttackController: {fileID: 0}
+  drawAttackController: {fileID: 0}
   replacementIDPhoto: {fileID: 0}
   IDPhoto: {fileID: 2800000, guid: c0072b0f37423214fad965cf6682ff95, type: 3}
   CharacterPrefab: {fileID: 7584919870796122196, guid: 3ab329df9f896a74294f492fa0087291, type: 3}
@@ -70,6 +73,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 4197a7d4ca637e2438dcf8f8a541f36d, type: 3}
   - {fileID: 8300000, guid: 4d62fc2b3727d214cb448d8cd491e4dd, type: 3}
   introDialogue: {fileID: 11400000, guid: 242a7c6ff56032042bda268337763211, type: 2}
+  replacementIntroDialogue: {fileID: 11400000, guid: cabdbe7c85d154aa188b46bdda2b6623, type: 2}
   questionResponses:
   - question: Where are you coming from?
     answer: The factory, east side! Long shift. Counted every bolt twice, just for fun.
@@ -83,10 +87,10 @@ MonoBehaviour:
     cameraTrigger: 
   boothVoice:
     temperament: 4
-    temperature: "You're very close. Hello."
-    repeat: "We could do this all day."
-    distress: "My cheeks are starting to hurt."
-    recovery: "There. Much better."
+    temperature: You're very close. Hello.
+    repeat: We could do this all day.
+    distress: My cheeks are starting to hurt.
+    recovery: There. Much better.
   idleBarks:
   - You have a very nice neck, Officer. Excellent posture. Be proud.
   - Do you keep a list of faces here? I keep my own. Just a hobby!

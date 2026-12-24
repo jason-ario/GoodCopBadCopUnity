@@ -865,8 +865,49 @@ public class PlayerAnimationController : NetworkBehaviour
         }
     }
 
+    private void StruggleInGrip(float t)
+    {
+        float w = Mathf.Clamp01((t - FullMutantAttack.LiftCatch) * 10f) *
+                  Mathf.Clamp01((FullMutantAttack.LiftRelease - t) * 9f);
+        float hit = Mathf.Max(0f, 1 - Mathf.Abs(t - FullMutantAttack.LiftStrike) * 6f);
+        if (_spineBone) _spineBone.rotation = Quaternion.AngleAxis(w * (13 * Mathf.Sin(14*t) - 24 * hit),transform.right) *
+            Quaternion.AngleAxis(w * 12 * Mathf.Sin(9*t),transform.forward) * _spineBone.rotation;
+        if (_headBone) _headBone.rotation = Quaternion.AngleAxis(w * (22 * Mathf.Sin(17*t) + 24 * hit),Vector3.up) * _headBone.rotation;
+        if (bodyAnimator && bodyAnimator.isHuman)
+        {
+            Kick(HumanBodyBones.LeftUpperLeg,HumanBodyBones.LeftLowerLeg,0);
+            Kick(HumanBodyBones.RightUpperLeg,HumanBodyBones.RightLowerLeg,3.6f);
+            Flail(bodyAnimator);
+        }
+        if (IsOwner && armsAnimator && armsAnimator.isHuman) Flail(armsAnimator);
+
+        void Kick(HumanBodyBones thigh, HumanBodyBones knee, float offset)
+        {
+            var upper = bodyAnimator.GetBoneTransform(thigh);
+            var lower = bodyAnimator.GetBoneTransform(knee);
+            float push = .5f + .5f * Mathf.Sin(21*t + offset);
+            upper.rotation = Quaternion.AngleAxis(-w*(12+50*push),transform.right)*upper.rotation;
+            lower.rotation = Quaternion.AngleAxis(w*(15+58*push),transform.right)*lower.rotation;
+        }
+        void Flail(Animator rig)
+        {
+            var upper = rig.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var mid = rig.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            var tip = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+            if (!upper || !mid || !tip) return;
+            SolveTwoBoneIK(upper,mid,tip,upper.position + transform.forward*.42f +
+                Vector3.up*(.22f+.22f*Mathf.Sin(t*16)) - transform.right*(.23f+.18f*Mathf.Cos(t*10)),
+                upper.position-transform.right-Vector3.up*.35f,w);
+        }
+    }
+
     private void ApplyMutantReaction()
     {
+        if (MutantEnemy.TryGetLift(this, out float liftAge, out _))
+        {
+            StruggleInGrip(liftAge);
+            return;
+        }
         if (!MutantEnemy.TryGetBite(this, out float elapsed, out var toward))
         {
             if (MutantEnemy.TryGetSting(this, out float age))
@@ -1730,7 +1771,7 @@ public class PlayerAnimationController : NetworkBehaviour
         return upperArm.position + frame.transform.rotation * leftElbowPoleDirection.normalized;
     }
 
-    private static void SolveTwoBoneIK(
+    internal static void SolveTwoBoneIK(
         Transform root, Transform mid, Transform tip,
         Vector3 targetPos, Vector3 hintPos, float weight)
     {

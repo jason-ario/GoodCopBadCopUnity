@@ -101,7 +101,7 @@ public partial class PlayerMovementController
     private void TickLadder()
     {
         if (!_ladder || !_ladder.Foot || (transform.position - LadderOrigin).sqrMagnitude > 40 * 40 ||
-            MutantEnemy.TryGetBite(this, out _, out _))
+            MutantEnemy.TryGetLift(this, out _, out _) || MutantEnemy.TryGetBite(this, out _, out _))
         {
             LeaveLadder();
             return;

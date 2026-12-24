@@ -54,9 +54,11 @@ namespace GoodCopBadCop.CockroachSwarm
         Melee = 1,
         Stomp = 2,
         Fire = 3,
+        Stride = 4,
+        Impact = 5,
     }
 
-    /// <summary>A capsule (segment + radius) that kills every live roach it touches. Sent over the network.</summary>
+    /// <summary>A weapon or foot contact capsule (segment + radius). Sent over the network.</summary>
     public struct RoachKillShape : INetworkSerializeByMemcpy
     {
         public Vector3 A;
@@ -194,8 +196,15 @@ namespace GoodCopBadCop.CockroachSwarm
                 float dist = math.sqrt(bestSq);
                 // Far away: fan out laterally so the swarm reads as a wide carpet. Close: surround.
                 // Close slot: uniform over a disc (sqrt) so density stays even however many roaches arrive.
-                float radius = s.ObjectiveBit != 0 && !returning ? P.BiteRadius * .86f : P.SurroundRadius;
+                float radius = P.SurroundRadius;
                 float closeRing = radius * math.sqrt(0.02f + 0.98f * math.frac(s.Seed * 7.31f));
+                if (s.ObjectiveBit != 0 && !returning)
+                {
+                    // Stagger each rush. Pull back beyond the bite radius between contacts.
+                    float cycle = math.frac(P.Time * .43f + s.Seed * 13.1f);
+                    float rush = math.smoothstep(.1f, .34f, cycle) * (1f - math.smoothstep(.54f, .90f, cycle));
+                    closeRing = math.lerp(1.55f + .65f * s.Seed, P.BiteRadius * .48f, rush);
+                }
                 float ring = dist > 4f
                     ? math.max(closeRing, math.min(dist * 0.3f, P.ChaseSpread))
                     : closeRing;
@@ -316,7 +325,7 @@ namespace GoodCopBadCop.CockroachSwarm
             if (s.IsAlive)
                 s.Up = math.normalizesafe(math.lerp(s.Up, n, math.saturate(P.DeltaTime * 14f)), n);
             else
-                s.Up = -n; // flipped onto its back
+                s.Up = n; // keep the crushed shell and stain flush with the surface
 
             Roaches[i] = s;
 
@@ -327,7 +336,7 @@ namespace GoodCopBadCop.CockroachSwarm
             float death = 0f, decay = 0f;
             if (!s.IsAlive)
             {
-                death = math.saturate(s.DeathTime * 10f);
+                death = math.saturate(s.DeathTime * 18f);
                 decay = math.saturate(s.DeathTime / 2.5f);
                 float sink = math.saturate((P.CorpseDuration - s.DeathTime) / 0.6f);
                 scale *= sink;
@@ -356,42 +365,54 @@ namespace GoodCopBadCop.CockroachSwarm
         public void Execute()
         {
             int killed = 0;
-            for (int i = 0; i < Roaches.Length; i++)
+            for (int k = 0; k < Shapes.Length; k++)
             {
-                RoachState r = Roaches[i];
-                if (RemoteClient && r.ObjectiveBit != 0) continue;
-                if (!r.IsAlive || r.Emerge < 0.3f || r.Settled == 0) continue;
-
-                float3 center = r.Position + r.Up * (RoachLength * r.SizeMul * 0.1f);
-                float bodyRadius = RoachLength * r.SizeMul * 0.4f;
-
-                for (int k = 0; k < Shapes.Length; k++)
+                RoachKillShape sh = Shapes[k];
+                var kind = (RoachKillKind)sh.Kind;
+                float3 a = sh.A, ab = (float3)sh.B - a;
+                float len2 = math.lengthsq(ab);
+                int nearest = -1;
+                float best = float.MaxValue;
+                for (int i = 0; i < Roaches.Length; i++)
                 {
-                    RoachKillShape sh = Shapes[k];
-                    float3 a = sh.A, b = sh.B;
-                    float3 ab = b - a;
-                    float len2 = math.lengthsq(ab);
+                    RoachState r = Roaches[i];
+                    if (!r.IsAlive || r.Emerge < .3f || r.Settled == 0) continue;
+                    bool crop = r.ObjectiveBit != 0;
+                    // Only a direct contact counts on the farm. A bullet also reports an
+                    // impact splash and walking reports strides, both for ambient swarms.
+                    if (crop && (RemoteClient || kind == RoachKillKind.Impact || kind == RoachKillKind.Stride)) continue;
+
+                    float size = RoachLength * r.SizeMul;
+                    float3 center = r.Position + r.Up * (size * .1f);
                     float t = len2 > 1e-8f ? math.saturate(math.dot(center - a, ab) / len2) : 0f;
-                    float3 closest = a + ab * t;
-                    float rr = sh.Radius + bodyRadius;
-                    if (math.lengthsq(center - closest) <= rr * rr)
+                    float distanceSq = math.lengthsq(center - (a + ab * t));
+                    float radius = crop && kind == RoachKillKind.Stomp ? math.min(sh.Radius, .26f) : sh.Radius;
+                    if (distanceSq > math.square(radius + size * .4f)) continue;
+                    if (!crop || kind == RoachKillKind.Fire)
                     {
-                        r.DeathTime = 0f;
-                        r.Velocity = float3.zero;
-                        r.Burnt = (byte)(sh.Kind == (byte)RoachKillKind.Fire ? 1 : 0);
-                        Roaches[i] = r;
-                        if (killed == 0)
-                        {
-                            Result[1] = center.x;
-                            Result[2] = center.y;
-                            Result[3] = center.z;
-                        }
-                        killed++;
-                        break;
+                        Crush(i, kind, ref killed);
+                        continue;
                     }
+                    // One target per pellet, swing or landing, even in a dense cluster.
+                    float score = kind == RoachKillKind.Bullet ? t : distanceSq;
+                    if (score < best) { best = score; nearest = i; }
                 }
+                if (nearest >= 0) Crush(nearest, kind, ref killed);
             }
             Result[0] = killed;
+        }
+
+        private void Crush(int index, RoachKillKind kind, ref int killed)
+        {
+            var r = Roaches[index];
+            r.DeathTime = 0f;
+            r.Velocity = float3.zero;
+            r.Burnt = (byte)(kind == RoachKillKind.Fire ? 1 : 0);
+            Roaches[index] = r;
+            if (killed++ != 0) return;
+            Result[1] = r.Position.x;
+            Result[2] = r.Position.y;
+            Result[3] = r.Position.z;
         }
     }
 }
