@@ -26,6 +26,10 @@ For AI-assisted project coding tasks:
 - Before implementing a mechanic, find a comparable working feature and inspect its scripts, prefabs, and scene wiring. Reuse or extend the existing system whenever it covers the requested behavior. Do not build a parallel controller, interaction mode, input path, or UI for it. If a new system is necessary, explain the specific gap first.
 - Keep physical tasks in first person. Use the existing pickup, carry, placement, throw, and deposit systems for world objects. Reserve `DiegeticViewController` for interactions that actually need a dedicated close-up, such as the fridge and tool locker.
 
+## Art direction
+
+- Do not use AI-generated artwork for this project. Prefer existing project assets, hand-authored art, modeled geometry, and procedural materials.
+
 ## Animation quality baseline
 
 - Use the polished Rabbit Monster as the minimum quality reference for all new and revised animations. See `Assets/_GoodCopBadCop/_Scripts/Enemies/RabbitPose.cs` and `Assets/_GoodCopBadCop/_Prefabs/Monsters/Rabbit Monster.prefab`. Adapt the timing and personality to the subject.
