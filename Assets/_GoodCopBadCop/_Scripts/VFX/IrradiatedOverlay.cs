@@ -7,7 +7,7 @@ using UnityEngine;
 /// <c>GlitchController</c> (the mutant glitch volume), which follows <see cref="LocalTargetIntensity"/>.
 /// Intensity is the stronger of two signals, smoothed so it builds and fades instead of popping:
 ///   - Exposure: current gain rate (<see cref="PlayerRadiation.RadiationRate"/>) — the primary "being irradiated"
-///     signal. Reference rates: passive ~0.15/s, hotspots 0.1-0.5/s, off-trail ~2.5/s, irradiated water 5/s.
+///     signal. The rate falls to zero outside sources of radiation.
 ///   - Accrued: radiation level above <see cref="accruedStartThreshold"/> (sickness), so the effect lingers
 ///     while the bar is high even after leaving the source.
 /// </summary>

@@ -21,8 +21,7 @@ public class RadiationScanner : PickableObject
     [SerializeField] private float readingJitter = 4f;
 
     [Header("Radiation Zone Chaos")]
-    [Tooltip("The wielder's radiation gain rate (units/sec) must be at or above this while " +
-             "outside any RadiationSafeZone for the scanner to go haywire.")]
+    [Tooltip("Radiation gain rate at which the scanner goes haywire.")]
     [SerializeField] private float chaosRadiationRateThreshold = 0.3f;
     [Tooltip("Random target readings while in chaos mode are rolled between these bounds.")]
     [SerializeField] private float chaosMinReading = 90f;
@@ -36,7 +35,6 @@ public class RadiationScanner : PickableObject
 
     InternalBattery internalBattery;
     private PlayerRadiation wielderRadiation;
-    private RadiationSafeZone[] safeZonesInScene;
 
     private float currentReading;
     private float chaosTargetReading;
@@ -59,7 +57,6 @@ public class RadiationScanner : PickableObject
         playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", true);
 
         wielderRadiation = playerPickupController.GetComponent<PlayerRadiation>();
-        safeZonesInScene = FindObjectsByType<RadiationSafeZone>(FindObjectsSortMode.None);
 
         if (readingCoroutine != null)
             StopCoroutine(readingCoroutine);
@@ -157,34 +154,12 @@ public class RadiationScanner : PickableObject
         readingCoroutine = null;
     }
 
-    /// <summary>
-    /// Returns true if the wielding player is currently gaining radiation fast enough to be
-    /// considered "in a radiation filled environment" (hotspot/off-trail bonus on top of
-    /// passive gain) AND is not standing inside a <see cref="RadiationSafeZone"/>.
-    /// </summary>
-    private bool IsWielderInRadiationDanger()
-    {
-        if (wielderRadiation == null)
-            return false;
-
-        if (wielderRadiation.RadiationRate < chaosRadiationRateThreshold)
-            return false;
-
-        if (safeZonesInScene != null)
-        {
-            foreach (RadiationSafeZone zone in safeZonesInScene)
-            {
-                if (zone != null && zone.Contains(wielderRadiation))
-                    return false;
-            }
-        }
-
-        return true;
-    }
+    private bool IsWielderInRadiationDanger() =>
+        wielderRadiation && wielderRadiation.RadiationRate >= chaosRadiationRateThreshold;
 
     /// <summary>
     /// Drives the needle with rapidly-rerolled, jittery random readings to simulate the
-    /// scanner going haywire while the wielder is exposed outside a safe zone.
+    /// scanner going haywire while the wielder is exposed to radiation.
     /// </summary>
     private void UpdateChaosReading()
     {

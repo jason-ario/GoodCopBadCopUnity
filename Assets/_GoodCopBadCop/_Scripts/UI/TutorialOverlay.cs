@@ -187,7 +187,7 @@ public class TutorialOverlay : MonoBehaviour
     public void ShowFollowTrailTutorial(Action onComplete = null) => ShowScreen(followTrailTutorialScreen, onComplete);
 
     /// <summary>
-    /// Shows the "Radiation Alert" tutorial overlay — explains that straying off the trail
+    /// Shows the "Radiation Alert" tutorial overlay — explains that exposure in a hotspot
     /// raises radiation, high radiation causes damage, and radiation pills bring it back down.
     /// Chained directly after <see cref="ShowFollowTrailTutorial"/> closes (Day 2).
     /// </summary>

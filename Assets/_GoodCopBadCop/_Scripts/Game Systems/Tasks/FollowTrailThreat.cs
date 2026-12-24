@@ -96,12 +96,6 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
              "the destination, so the end of the trail is marked only by the normal red splatters.")]
     [SerializeField] private bool _clearTrailAroundEndSplatters = true;
 
-    [Header("Off-Trail Radiation")]
-    [Tooltip("When assigned, the active location's Trail is dynamically registered as a safe " +
-             "corridor on this OffTrailRadiation zone for the duration of the event, then removed " +
-             "the following day (on the next OnDayStart/Cleanup). Leave null to skip this integration.")]
-    [SerializeField] private OffTrailRadiation _offTrailRadiation;
-
     // ── Networked state ──────────────────────────────────────────────────────
 
     private readonly NetworkVariable<float> _networkThreatLevel = new(
@@ -233,13 +227,6 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
 
     /// <summary>The location that was last passed to SpawnEvent — used at destination discovery time.</summary>
     private FollowTrailLocation _currentLocation;
-
-    /// <summary>
-    /// The trail currently registered as a safe corridor on <see cref="_offTrailRadiation"/>, if any.
-    /// Tracked separately from <see cref="_currentLocation"/> so <see cref="Cleanup"/> can remove the
-    /// exact trail it added, even after <see cref="_currentLocation"/> has been overwritten.
-    /// </summary>
-    private TrailController _registeredSafeTrail;
 
     private Coroutine _proximityCoroutine;
 
@@ -476,8 +463,6 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
             // Fires locally on every client (this NetworkVariable callback runs on ALL peers),
             // so the tutorial overlay pops up for everyone the very first time the "Follow the
             // trail" task ever becomes active — never again on subsequent days/triggers.
-            // Closing it immediately chains the "Radiation Alert" overlay (going off-trail
-            // raises radiation, which damages you; take radiation pills to bring it down).
             if (!_hasShownFollowTrailTutorial)
             {
                 _hasShownFollowTrailTutorial = true;
@@ -856,14 +841,6 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
             _trailParticlePositions.Clear();
             foreach (Vector3 position in spawnPositions)
                 _trailParticlePositions.Add(position);
-
-            // Mark this trail as a temporary safe corridor so players following it don't take
-            // off-trail radiation. Removed the following day (or on the next re-trigger) via Cleanup().
-            if (_offTrailRadiation != null)
-            {
-                _offTrailRadiation.AddSafeTrail(location.Trail);
-                _registeredSafeTrail = location.Trail;
-            }
         }
 
         // Begin server-side proximity check so the task auto-completes when a player reaches the end.
@@ -1236,13 +1213,6 @@ public class FollowTrailThreat : NetworkBehaviour, ISystemicThreat, IDailyTask
 
         // Always clear the encounter listener — it may have been subscribed by SpawnEvent.
         MutantEnemy.OnAnyMutantSpottedPlayer -= OnPackMutantEncountered;
-
-        // Un-register yesterday's trail as a safe corridor now that its event window has ended.
-        if (_offTrailRadiation != null && _registeredSafeTrail != null)
-        {
-            _offTrailRadiation.RemoveSafeTrail(_registeredSafeTrail);
-            _registeredSafeTrail = null;
-        }
 
         // Reset discovery state so the next SpawnEvent can be discovered normally.
         if (IsServer)

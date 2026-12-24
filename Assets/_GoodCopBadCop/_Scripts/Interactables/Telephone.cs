@@ -409,6 +409,8 @@ public class Telephone : Interactable
         }
     }
 
+    public bool HasPendingScriptedCall => _hasQueuedScriptedCall || (_isRinging.Value && _isScriptedCall);
+
     private bool CanStartScriptedRingServer()
     {
         return !BlockAllCalls && !_isGrabbed.Value && !(_isRinging.Value && _isScriptedCall);

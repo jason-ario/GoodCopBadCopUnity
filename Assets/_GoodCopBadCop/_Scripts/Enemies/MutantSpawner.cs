@@ -5,7 +5,8 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Server-authoritative spawner that periodically creates bursts of MutantEnemy instances
+/// Server-authoritative spawner. With dailySpawnPoints assigned, fills each point once per
+/// campaign day up to maxSpawnsPerDay, then waits for the next day. Otherwise creates bursts
 /// at random positions within a configurable box volume in the woods.
 /// The box is centred on this GameObject's position.
 /// Spawn intervals are randomised between <see cref="spawnIntervalMin"/> and <see cref="spawnIntervalMax"/>.
@@ -29,12 +30,20 @@ public class MutantSpawner : NetworkBehaviour
     // ── Configuration ──────────────────────────────────────────────────────────
 
     [Header("Enemy Setup")]
-    [Tooltip("Networked prefabs to choose from at random. Each must contain a MutantEnemy component and be registered in NetworkManager's prefab list.")]
+    [Tooltip("Networked prefabs to choose from at random. Each must have a NetworkObject and be registered in NetworkManager's prefab list.")]
     [SerializeField] private GameObject[] mutantPrefabs;
 
     [Header("Aggro Target")]
     [Tooltip("Optional target (e.g. the booth) that aggroed mutants will head toward on spawn. Each mutant's aggroChance (from its MutantEnemyData) determines whether it actually aggros.")]
     [SerializeField] private Transform aggroTarget;
+
+    [Header("Daily Population")]
+    [Tooltip("Optional ordered spawn points for a fixed daily group. Spawn once per point at its exact pose, " +
+             "replacing the previous group when the day changes. Leave empty for normal NavMesh bursts.")]
+    [SerializeField] private Transform[] dailySpawnPoints;
+
+    [Tooltip("Number of daily points to populate, starting at the first. 0 uses all points.")]
+    [SerializeField, Min(0)] private int maxSpawnsPerDay = 5;
 
     [Header("Spawn Area")]
     [Tooltip("Half-extents of the axis-aligned box (in local space) within which enemies can spawn. The box is centred on this GameObject's position.")]
@@ -77,11 +86,6 @@ public class MutantSpawner : NetworkBehaviour
     [Header("Cap")]
     [Tooltip("Maximum number of active enemies this spawner will maintain. Individual burst spawns are skipped once at or above this cap.")]
     [SerializeField] private int maxActiveEnemies = 10;
-
-    [Tooltip("Maximum number of ambient enemies this spawner may spawn per campaign day. Once reached, " +
-             "ambient spawning stops until the next day. Scripted packs (SpawnPackAt) and the debug " +
-             "aggro cheat are not counted. 0 = unlimited.")]
-    [SerializeField, Min(0)] private int maxSpawnsPerDay = 5;
 
     [Tooltip("When enabled, this spawner ignores the shared map-wide daily cap (MaxAmbientSpawnsPerDay) " +
              "and its spawns do not consume that budget. Use for scripted/location spawners that must " +
@@ -155,6 +159,13 @@ public class MutantSpawner : NetworkBehaviour
 
     private readonly List<NetworkObject> _activeEnemies = new List<NetworkObject>();
     private bool _isRunning;
+    private int _populationDay = int.MinValue;
+    private int _pointsSpawned;
+    private bool UsesDailyPoints => dailySpawnPoints != null && dailySpawnPoints.Length > 0;
+    private int DailyPointCount => maxSpawnsPerDay > 0
+        ? Mathf.Min(maxSpawnsPerDay, dailySpawnPoints.Length)
+        : dailySpawnPoints.Length;
+
     // Burst-only mode cooldown state (server-only).
     private bool _isOnBurstCooldown;
     private Coroutine _burstCooldownCoroutine;
@@ -197,6 +208,8 @@ public class MutantSpawner : NetworkBehaviour
             return;
         }
 
+        _populationDay = CurrentCampaignDay;
+        _pointsSpawned = 0;
         CampaignManager.OnDayChanged += OnDayChanged;
 
         if (burstOnFuseOutage)
@@ -256,6 +269,13 @@ public class MutantSpawner : NetworkBehaviour
     private void OnDayChanged(int newDay)
     {
         RefreshDailySpawnBudget(newDay);
+        if (UsesDailyPoints && newDay != _populationDay)
+        {
+            // Water monsters survive indefinitely and dead rabbits retain their network identity.
+            DespawnAllEnemies();
+            _populationDay = newDay;
+            _pointsSpawned = 0;
+        }
 
         if (newDay < firstActiveDay)
         {
@@ -368,6 +388,11 @@ public class MutantSpawner : NetworkBehaviour
             }
 
             yield return StartCoroutine(SpawnBurst());
+            if (UsesDailyPoints && _pointsSpawned >= DailyPointCount)
+            {
+                yield return new WaitUntil(() => !_isRunning || _pointsSpawned < DailyPointCount);
+                continue;
+            }
 
             float intensity = GetDayIntensity();
             float effectiveMin = Mathf.Lerp(sparseIntervalMin, spawnIntervalMin, intensity);
@@ -390,7 +415,9 @@ public class MutantSpawner : NetworkBehaviour
         int effectiveBurstMin = Mathf.RoundToInt(Mathf.Lerp(sparseBurstCountMin, burstCountMin, intensity));
         int effectiveBurstMax = Mathf.RoundToInt(Mathf.Lerp(sparseBurstCountMax, burstCountMax, intensity));
         int effectiveCap = Mathf.RoundToInt(Mathf.Lerp(sparseMaxActiveEnemies, maxActiveEnemies, intensity));
-        int count = Random.Range(effectiveBurstMin, effectiveBurstMax + 1);
+        int count = UsesDailyPoints
+            ? DailyPointCount
+            : Random.Range(effectiveBurstMin, effectiveBurstMax + 1);
         int spawned = 0;
 
         for (int i = 0; i < count; i++)
@@ -401,11 +428,15 @@ public class MutantSpawner : NetworkBehaviour
                 yield break;
             }
 
-            PruneDeadEnemies();
+            if (UsesDailyPoints && _pointsSpawned >= DailyPointCount)
+                yield break;
 
+            PruneDeadEnemies();
             if (_activeEnemies.Count < effectiveCap && SpawnSingleEnemy())
             {
                 spawned++;
+                if (UsesDailyPoints)
+                    _pointsSpawned++;
                 if (!exemptFromDailyCap)
                     s_spawnsToday++;
             }
@@ -429,6 +460,7 @@ public class MutantSpawner : NetworkBehaviour
     private bool SpawnSingleEnemy(bool forceAggro = false, SuspectRecord forcedLegacyRecord = null)
     {
         Quaternion spawnRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+
 
         // Roll for a legacy mutant — a resident who previously escaped a full-mutant encounter, or a
         // recurring NPC who turned during the story (NpcMutantPool, e.g. the postman) — before
@@ -454,7 +486,18 @@ public class MutantSpawner : NetworkBehaviour
                 ? legacyRecord.SuspectData.CharacterPrefab.gameObject
                 : mutantPrefabs[Random.Range(0, mutantPrefabs.Length)];
 
-        if (!TryFindSpawnPoint(transform.position, prefab, useLocalBox: true, out Vector3 spawnPosition))
+        Vector3 spawnPosition;
+        if (UsesDailyPoints && !forceAggro && forcedLegacyRecord == null)
+        {
+            Transform point = dailySpawnPoints[_pointsSpawned];
+            if (point == null)
+            {
+                Debug.LogError($"[MutantSpawner] {name}: missing daily spawn point {_pointsSpawned}.", this);
+                return false;
+            }
+            point.GetPositionAndRotation(out spawnPosition, out spawnRotation);
+        }
+        else if (!TryFindSpawnPoint(transform.position, prefab, useLocalBox: true, out spawnPosition))
         {
             Debug.LogWarning($"[MutantSpawner] {name}: no valid NavMesh spawn point found in " +
                              $"{spawnPlacementAttempts} attempts — skipping this spawn.", this);
@@ -910,6 +953,15 @@ public class MutantSpawner : NetworkBehaviour
 
     private void OnDrawGizmosSelected()
     {
+        if (UsesDailyPoints)
+        {
+            Gizmos.color = new Color(1f, .5f, 0f, .8f);
+            for (int i = 0; i < DailyPointCount; i++)
+                if (dailySpawnPoints[i] != null)
+                    Gizmos.DrawWireSphere(dailySpawnPoints[i].position, 1f);
+            return;
+        }
+
         Gizmos.color = new Color(1f, 0.5f, 0f, 0.25f);
         Gizmos.matrix = transform.localToWorldMatrix;
         Gizmos.DrawCube(Vector3.zero, spawnBoxHalfExtents * 2f);

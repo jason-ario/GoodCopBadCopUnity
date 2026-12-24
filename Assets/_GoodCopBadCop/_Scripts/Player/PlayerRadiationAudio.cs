@@ -5,7 +5,7 @@ using UnityEngine;
 /// Plays looping radiation-intensity sounds based on the rate at which the player is
 /// accumulating radiation (radiation units per second).
 ///
-/// Threshold guide (default passiveRadiationPerSecond is ~0.15/s):
+/// Threshold guide:
 ///   Medium : hotspot is actively irradiating the player at a moderate pace.
 ///   High   : player is in a strong radiation source or radiation is stacking fast.
 ///

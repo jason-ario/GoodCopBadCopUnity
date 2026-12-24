@@ -160,7 +160,7 @@ public class SuspectWorldDialogue : MonoBehaviour
     public bool InConversation => _inConversation;
 
     // Fired once on the server for the winning option, never for an abandoned vote.
-    public event System.Action<int> ServerChoiceResolved;
+    public event System.Action<DialogueOption> ServerChoiceResolved;
 
     /// <summary>
     /// Local-only. True while the local player is in (or waiting to join) any world-dialogue
@@ -540,7 +540,7 @@ public class SuspectWorldDialogue : MonoBehaviour
 
             chosenIndex = Mathf.Clamp(chosenIndex, 0, options.Length - 1);
             DialogueOption chosen = options[chosenIndex];
-            ServerChoiceResolved?.Invoke(chosenIndex);
+            ServerChoiceResolved?.Invoke(chosen);
 
             // Flush the FinalizeWorldChoiceClientRpc (which shows the choice echo) before firing
             // the NPC response's own SayWorldDialogueClientRpc — mirrors

@@ -75,6 +75,19 @@ namespace GoodCopBadCop.Enemies
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             solids = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Body", "Arms", "Water");
+            // A runtime prefab cannot serialize a scene volume. Resolve it on every peer,
+            // including late joiners whose monster may already be diving below the box.
+            if (!water)
+            {
+                foreach (var volume in FindObjectsByType<WaterVolume>())
+                {
+                    Vector3 point = transform.position;
+                    point.y = volume.GetSurfaceY(point, float.NegativeInfinity) - .65f;
+                    if (!float.IsFinite(point.y) || !volume.Contains(point)) continue;
+                    water = volume;
+                    break;
+                }
+            }
             if (water != null)
                 surface = water.GetSurfaceY(transform.position, transform.position.y + MouthHeight);
             home = Plane(transform.position);

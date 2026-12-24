@@ -7,7 +7,6 @@ public class PlayerRadiation : NetworkBehaviour
 {
     [Header("Radiation")]
     [SerializeField] private float maxRadiation = 100f;
-    [SerializeField] private float passiveRadiationPerSecond = 0.15f;
 
     [Header("Pills")]
     [SerializeField] private float pillReductionAmount = 30f;
@@ -65,11 +64,11 @@ public class PlayerRadiation : NetworkBehaviour
     public float Normalized => _networkRadiation.Value / maxRadiation;
     [SerializeField] private GameObject hurtVignette;
 
-    /// <summary>When true, passive radiation gain and radiation damage are paused. Server-side only.</summary>
+    /// <summary>When true, environmental exposure and radiation damage are paused. Server-side only.</summary>
     public bool IsInvincible { get; set; }
 
     /// <summary>
-    /// Scales all incoming radiation accumulation (passive and hotspot).
+    /// Scales all incoming radiation accumulation from hotspots.
     /// Set to a value less than 1 to slow radiation build-up (e.g. 0.2 while wearing the mask).
     /// Server-side only - only meaningful on the host since radiation runs there.
     /// </summary>
@@ -122,8 +121,6 @@ public class PlayerRadiation : NetworkBehaviour
         // server-authoritative even though the flag originates on the owning client.
         if (playerInstance != null && playerInstance.IsProtectedFromHarm)
             return;
-
-        ApplyAddRadiationServer(passiveRadiationPerSecond * RadiationMultiplier * Time.deltaTime);
 
         if (isTakingPill)
         {
@@ -239,6 +236,14 @@ public class PlayerRadiation : NetworkBehaviour
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void TakeRadiationPillServerRpc() => ApplyTakeRadiationPillServer();
+
+    public void ExposeToHotspot(float rate, float seconds)
+    {
+        if (!IsServer || IsInvincible || DebugGodMode.Enabled ||
+            (playerInstance && playerInstance.IsProtectedFromHarm)) return;
+
+        ApplyAddRadiationServer(rate * RadiationMultiplier * seconds);
+    }
 
     private void ApplyAddRadiationServer(float amount)
     {

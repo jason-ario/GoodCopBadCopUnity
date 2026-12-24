@@ -2,14 +2,18 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>The baker shares one serving window with all players. The side shelves never change.</summary>
+/// <summary>The baker shares one serving window with all players. The serving tray and side shelves close together on arrest.</summary>
 [RequireComponent(typeof(SpeakingInteraction), typeof(SuspectWorldDialogue), typeof(Animator))]
-public sealed class BakeryCounter : Interactable
+public sealed partial class BakeryCounter : Interactable, IDailyTask
 {
     [SerializeField] private WorldShopItemInteractable bread;
     [SerializeField] private WorldShopItemInteractable[] otherGoods;
     [SerializeField] private Transform tray;
     [SerializeField] private Transform stool;
+
+    [SerializeField] private Transform knitting;
+    [SerializeField] private Transform leftNeedle;
+    [SerializeField] private Transform rightNeedle;
 
     private struct StockChange : INetworkSerializable
     {
@@ -37,7 +41,7 @@ public sealed class BakeryCounter : Interactable
 
     protected override string DefaultInteractVerb => Loc.N("Talk");
     protected override bool WhiteHoverOutline => true;
-    public override bool IsInteractable => base.IsInteractable && IsSpawned && _approach >= 1f && _phase >= 1f &&
+    public override bool IsInteractable => !Case.Closed && base.IsInteractable && IsSpawned && _approach >= 1f && _phase >= 1f &&
         _dialogue.CanBeginConversation && !SuspectWorldDialogue.IsLocalPlayerInConversation;
 
     public override void Interact(PlayerInteractionController player)
@@ -52,6 +56,11 @@ public sealed class BakeryCounter : Interactable
         _speaker = GetComponent<SpeakingInteraction>();
         _animator = GetComponent<Animator>();
         _rest = tray.localPosition;
+        if (knitting)
+        {
+            _tablePosition = knitting.localPosition;
+            _tableRotation = knitting.localRotation;
+        }
     }
 
     public override void OnNetworkSpawn()
@@ -65,12 +74,14 @@ public sealed class BakeryCounter : Interactable
             _dialogue.ServerChoiceResolved += OnChoice;
             NetworkManager.OnClientDisconnectCallback += EndCheckout;
         }
+        StartInvestigationSync();
         // Late joiners catch up to the current point in the exchange.
         ApplyExchange(_stock.Value, true);
     }
 
     public override void OnNetworkDespawn()
     {
+        StopInvestigationSync();
         _stock.OnValueChanged -= BeginExchange;
         _speaker.OnWorldAdvanceGateChanged -= OnResponse;
         _dialogue.ServerChoiceResolved -= OnChoice;
@@ -82,10 +93,17 @@ public sealed class BakeryCounter : Interactable
         base.OnNetworkDespawn();
     }
 
-    private void OnChoice(int index)
+    private void OnChoice(SuspectWorldDialogue.DialogueOption choice)
     {
+        // A partner may have answered HQ while this customer was still choosing bread.
+        int index = System.Array.IndexOf(_currentOptions, choice);
+        if (index < 0 || _phase < 1f || !CustomerNearby() || Case.Closed) return;
+        if (!Case.MarketOpen)
+        {
+            QuestionBaker(index);
+            return;
+        }
         // The first option asks for the other goods. The second requests bread.
-        if (_phase < 1f || !CustomerNearby()) return;
         _breadRequested = index != 0 && _shoppers.Count > 0;
         if (!_breadRequested) RequestStock(index == 0);
     }
@@ -143,7 +161,7 @@ public sealed class BakeryCounter : Interactable
 
     private void RequestStock(bool other)
     {
-        if (_stock.Value.Other == other) return;
+        if (Case.Closed || (other && !Case.MarketOpen) || _stock.Value.Other == other) return;
         _stock.Value = new StockChange { Other = other, Start = NetworkManager.ServerTime.Time + .15d };
     }
 
@@ -152,8 +170,8 @@ public sealed class BakeryCounter : Interactable
     private void SetStock(bool other, bool ready)
     {
         _showingOther = other;
-        SetItem(bread, !other, ready);
-        foreach (var item in otherGoods) SetItem(item, other, ready);
+        SetItem(bread, !Case.Closed && !other, ready);
+        foreach (var item in otherGoods) SetItem(item, Case.MarketOpen && other, ready);
     }
 
     private void SetItem(WorldShopItemInteractable item, bool visible, bool ready)
@@ -169,8 +187,9 @@ public sealed class BakeryCounter : Interactable
 
     private void Update()
     {
-        if (!IsSpawned) return;
+        if (!IsSpawned || Case.Closed) return;
         UpdateAttendance();
+        PoseKnitting();
         if (_phase >= 1f)
         {
             if (IsServer && _stock.Value.Other && Time.time >= _nextCheck)
@@ -208,7 +227,7 @@ public sealed class BakeryCounter : Interactable
 
     // The interaction collider stays at the window. Move the humanoid inside the booth
     // so its network root, dialogue camera and the tray keep their authored positions.
-    private const float ApproachDuration = 2.55f;
+    private const float ApproachDuration = PutDownDuration + 2.55f;
     private readonly NetworkVariable<double> _approachStart = new();
     private double _lastVisitor;
     private float _approach;
@@ -250,14 +269,90 @@ public sealed class BakeryCounter : Interactable
         }
     }
 
+    // Both peers sample the same reversible sequence. The scarf stays on the table
+    // throughout service, even for clients joining after she has reached the window.
+    private const float PutDownDuration = 1.05f;
+    private Vector3 _tablePosition;
+    private Quaternion _tableRotation;
+    private float _stitch;
+    private float _putDown;
+
+    private void PoseKnitting()
+    {
+        if (!knitting || (_putDown >= 1f && _approach * ApproachDuration >= .98f)) return;
+        float seconds = _approach * ApproachDuration;
+        _putDown = Ease(.30f, .98f, seconds);
+        float working = 1f - Ease(.01f, .34f, seconds);
+        float beat = (float)(NetworkNow % 60d) * (Mathf.PI * 2f);
+        _stitch = Mathf.Sin(beat + .24f * Mathf.Sin(beat * 2f)) * working;
+        float draw = Mathf.Cos(beat) * working;
+        Vector3 held = stool.localPosition + new Vector3(.02f * _stitch, 1.455f + .016f * draw, .56f);
+        Vector3 arc = new Vector3(.04f, .13f, .08f) * Mathf.Sin(_putDown * Mathf.PI);
+        knitting.localPosition = Vector3.Lerp(held, _tablePosition, _putDown) + arc;
+        var tilt = Quaternion.Euler(-12f + 4f * draw, -5f * _stitch, 4f * _stitch);
+        knitting.localRotation = Quaternion.Slerp(tilt, _tableRotation, _putDown);
+        leftNeedle.localRotation = Quaternion.Euler(0, 0, 111f + 6f * _stitch);
+        rightNeedle.localRotation = Quaternion.Euler(0, 0, -111f + 14f * _stitch);
+    }
+
+    private float Release(bool left)
+    {
+        float seconds = _approach * ApproachDuration;
+        return left ? Ease(.98f, 1.36f, seconds) : Ease(.27f, .65f, seconds);
+    }
+
+    private Vector3 GripDirection(bool left) =>
+        Quaternion.AngleAxis(left ? -42f * _putDown : 0f, Vector3.up) * transform.parent.forward;
+
+    // Mzia’s hand bones point along local Y. Curl the three joints of each finger
+    // after humanoid IK so the palm stays wrapped around the moving shaft.
+    private void LateUpdate()
+    {
+        if (Case.Closed || !IsSpawned || !knitting || _approach * ApproachDuration >= 1.36f) return;
+        PoseGrip(true);
+        PoseGrip(false);
+    }
+
+    private void PoseGrip(bool left)
+    {
+        float hold = 1f - Release(left);
+        if (hold <= 0f) return;
+        Transform hand = _animator.GetBoneTransform(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+        hand.rotation = Quaternion.Slerp(hand.rotation, Quaternion.LookRotation(Vector3.down, GripDirection(left)), hold);
+        var index = left ? HumanBodyBones.LeftIndexProximal : HumanBodyBones.RightIndexProximal;
+        for (int finger = 0; finger < 4; finger++)
+        {
+            for (int joint = 0; joint < 3; joint++)
+            {
+                var bone = _animator.GetBoneTransform(index + finger * 3 + joint);
+                if (!bone) continue;
+                float bend = joint == 0 ? 62f : joint == 1 ? 78f : 46f;
+                bone.localRotation = Quaternion.Slerp(bone.localRotation, Quaternion.Euler(bend, 0, 0), hold);
+            }
+        }
+    }
+
+    private Vector3 KnitHand(bool left, Vector3 rest)
+    {
+        if (!knitting) return rest;
+        float release = Release(left);
+        Transform needle = left ? leftNeedle : rightNeedle;
+        float grip = left ? Mathf.Lerp(.165f, .035f, _putDown) : .165f;
+        Vector3 wrist = needle.position + needle.up * grip - GripDirection(left) * .14f;
+        wrist += Vector3.up * (.058f + .024f * _putDown + .085f * Mathf.Sin(release * Mathf.PI));
+        return Vector3.Lerp(wrist, rest, release);
+    }
+
     private void ApproachPose()
     {
         var frame = transform.parent;
         Vector3 forward = frame.forward;
         Vector3 right = frame.right;
         Vector3 up = frame.up;
-        float t = _approach;
-        float notice = Ease(.015f, .16f, t);
+        float seconds = _approach * ApproachDuration;
+        float t = Mathf.InverseLerp(PutDownDuration, ApproachDuration, seconds);
+        float notice = Ease(.06f, .34f, seconds);
+        float turn = Ease(.34f, .95f, seconds) - Ease(1f, 1.47f, seconds);
         float lean = Ease(.12f, .27f, t) - Ease(.28f, .48f, t);
         float rise = Ease(.23f, .46f, t);
         float seated = 1f - rise;
@@ -275,14 +370,16 @@ public sealed class BakeryCounter : Interactable
         Vector3 path = Vector3.Lerp(launch, origin, stride);
         Vector3 body = Vector3.Lerp(seat, path, Ease(.14f, .40f, t));
         Vector3 hips = _animator.bodyPosition;
-        _animator.bodyPosition = hips + body - origin + right * (.055f * shift)
+        _animator.bodyPosition = hips + body - origin + right * (.055f * shift - .062f * turn)
             - up * (.248f * seated + .035f * lean + .018f * Mathf.Abs(shift));
-        _animator.bodyRotation = Quaternion.AngleAxis(lean * 23f + seated * 2f, right) * _animator.bodyRotation;
+        _animator.bodyRotation = Quaternion.AngleAxis(-29f * turn + 2f * _stitch, up)
+            * Quaternion.AngleAxis(lean * 23f + seated * 2f + 7f * turn, right) * _animator.bodyRotation;
 
-        float glance = Mathf.Sin(Time.time * 1.17f) * .11f;
+        Vector3 work = knitting ? knitting.position : seat + forward * .61f + up * 1.14f;
+        Vector3 visitor = origin + forward * 2.9f + up * 1.85f;
+        float follow = Ease(.45f, .77f, seconds) - Ease(.96f, 1.32f, seconds);
         _animator.SetLookAtWeight(.83f * weight, .18f, .85f);
-        _animator.SetLookAtPosition(Vector3.Lerp(seat + forward * .61f + right * glance + up * 1.14f,
-            origin + forward * 2.9f + up * 1.85f, notice));
+        _animator.SetLookAtPosition(Vector3.Lerp(work, visitor, notice * (1f - follow)));
 
         for (int side = -1; side <= 1; side += 2)
         {
@@ -309,13 +406,13 @@ public sealed class BakeryCounter : Interactable
             Vector3 swing = path + up * .82f + right * (.36f * side)
                 + forward * (.08f + side * (left - rightStep - .45f * (rightStep - close)) * .17f);
             _animator.SetIKPositionWeight(hand, weight);
-            _animator.SetIKPosition(hand, Vector3.Lerp(swing, lap, brace));
+            _animator.SetIKPosition(hand, KnitHand(isLeft, Vector3.Lerp(swing, lap, brace)));
         }
     }
 
     private void OnAnimatorIK(int layerIndex)
     {
-        if (!IsSpawned) return;
+        if (!IsSpawned || Case.Closed) return;
         if (_approach < 1f && stool)
         {
             ApproachPose();

@@ -1069,7 +1069,8 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         string speakerNameOverride = null,
         Color? speakerColorOverride = null,
         bool useAlternateVoice = false,
-        bool useTelephoneAudioSource = false)
+        bool useTelephoneAudioSource = false,
+        Action<int> onChoice = null)
     {
         if (!IsServer) return;
 
@@ -1086,7 +1087,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         if (!IsPrimary)
         {
             _primary.PlayMegaphoneDialogue(dialogue, onComplete, unlocked, speakerNameOverride,
-                speakerColorOverride, useAlternateVoice, useTelephoneAudioSource);
+                speakerColorOverride, useAlternateVoice, useTelephoneAudioSource, onChoice);
             return;
         }
 
@@ -1103,7 +1104,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
             IsMegaphone = true,
             Unlocked = unlocked,
             ChainSlot = chainSlot,
-            Run = slot => slot.RunMegaphoneDialogue(dialogue, onComplete, unlocked, speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource)
+            Run = slot => slot.RunMegaphoneDialogue(dialogue, onComplete, unlocked, speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource, onChoice)
         });
     }
 
@@ -2061,8 +2062,11 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         string speakerName,
         Color speakerColor,
         bool useAlternateVoice,
-        bool useTelephoneAudioSource = false)
+        bool useTelephoneAudioSource,
+        Action<int> onChoice)
     {
+        _abandoned = false;
+        _drainUnattended = false;
         // Megaphone lines and the awaiting-input signal reach every listener, so every listener
         // must count toward the advance gate. Without this, _participants is empty (or stale from
         // a previous sequence) for a standalone megaphone sequence, and the first advancer
@@ -2081,7 +2085,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         if (!unlocked)
         {
             _megaphoneSequenceActive = true;
-            EnterScriptedModeClientRpc(0UL);
+            EnterScriptedModeClientRpc(0UL, lockOutsidePlayers: onChoice != null);
         }
         else
             // Still mark the player as "in cutscene" for mutant-immunity purposes even though
@@ -2097,6 +2101,19 @@ public class ScriptedDialogueRunner : NetworkBehaviour
             SetWobbleClientRpc(ResolveWobbleProfileIndex(node.wobbleProfileOverride), 0UL, MegaphoneTargets);
             SetFontClientRpc(ResolveFontAssetIndex(node.fontOverride), 0UL, MegaphoneTargets);
             yield return StartCoroutine(SayMegaphoneLineAndWait(node.npcLine, speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource));
+            // A report over the handset uses the same two-player vote as a suspect interview.
+            // Only locked sequences own the choice panel and cursor on every participating peer.
+            if (!unlocked && onChoice != null && node.type == ScriptedDialogueNodeType.Choice &&
+                node.choices is { Length: 2 })
+            {
+                yield return StartCoroutine(VoteOnChoice(node));
+                if (!_abandoned && _choiceSubmissions.Count > 0)
+                {
+                    onChoice(_resolvedChoiceIndex);
+                    yield return StartCoroutine(SayMegaphoneLineAndWait(node.choices[_resolvedChoiceIndex].npcResponse,
+                        speakerName, speakerColor, useAlternateVoice, useTelephoneAudioSource));
+                }
+            }
             SetSpeakerSpeakingClientRpc(false);
         }
 
@@ -2270,6 +2287,21 @@ public class ScriptedDialogueRunner : NetworkBehaviour
             yield break;
         }
 
+        yield return StartCoroutine(VoteOnChoice(node));
+        if (_abandoned) yield break;
+        var chosen = node.choices[_resolvedChoiceIndex];
+
+        TriggerSpeakerAnimationServer(speakerNetId, chosen.animationTrigger);
+        SetSpeakerExpressionClientRpc(speakerNetId, chosen.expression ?? string.Empty);
+
+        yield return StartCoroutine(SayAndWait(speaker, chosen.npcResponse, chosen.playLaughSfx));
+
+        if (!string.IsNullOrWhiteSpace(chosen.npcFollowUp))
+            yield return StartCoroutine(SayAndWait(speaker, chosen.npcFollowUp));
+    }
+
+    private IEnumerator VoteOnChoice(ScriptedDialogueNode node)
+    {
         _choiceSubmissions.Clear();
         _choicePlayerNames.Clear();
         _choiceResolved = false;
@@ -2306,14 +2338,6 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         }
 
         yield return null; // flush the RPC before playing the NPC response
-
-        TriggerSpeakerAnimationServer(speakerNetId, chosen.animationTrigger);
-        SetSpeakerExpressionClientRpc(speakerNetId, chosen.expression ?? string.Empty);
-
-        yield return StartCoroutine(SayAndWait(speaker, chosen.npcResponse, chosen.playLaughSfx));
-
-        if (!string.IsNullOrWhiteSpace(chosen.npcFollowUp))
-            yield return StartCoroutine(SayAndWait(speaker, chosen.npcFollowUp));
     }
 
     // -------------------------------------------------------------------------
@@ -3028,7 +3052,7 @@ public class ScriptedDialogueRunner : NetworkBehaviour
         int choiceIndex, string playerName, string choiceText,
         RpcParams rpcParams = default)
     {
-        if (_choiceResolved) return;
+        if (!_awaitingScriptedChoice || _choiceResolved || choiceIndex < 0 || choiceIndex > 1) return;
 
         ulong senderId = rpcParams.Receive.SenderClientId;
         if (_choiceSubmissions.ContainsKey(senderId)) return; // ignore re-submissions

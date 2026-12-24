@@ -778,12 +778,22 @@ public partial class ShiftManager : NetworkBehaviour
         CleanBoothMessTask.Instance?.RestoreSaveState(state.BoothMess);
         duskDay1?.RestoreDuskStateAfterTasks();
         TakeOutTrashTask.Instance?.CompleteIfNothingLeftAfterRestore();
+        // Older Day 7 saves reached dusk before the bakery was part of the schedule.
+        if (CurrentPhase == DayPhase.PostShift && !state.ClockedOut &&
+            CampaignManager.Instance?.ActiveDay is Day_07 daySeven &&
+            SaveDataManager.Instance?.ActiveSlot?.Bakery.Resolved != true &&
+            Array.IndexOf(state.PendingDailyTaskIds ?? Array.Empty<string>(), BakeryCounter.TaskId) < 0)
+        {
+            _clockOutEnabledThisCycle = false;
+            foreach (var task in daySeven.PostShiftTasks)
+                if (task is BakeryCounter bakery) bakery.TriggerDailyTask();
+        }
         RestorePendingDailyTaskFallbacks(state);
         RestoreOutstandingFollowTrailFallback(state);
 
         _timecardMachine?.RestoreWorkdayState(
             state.ClockInArmed && CurrentPhase == DayPhase.PreShift,
-            state.ClockOutEnabled && !state.ClockedOut,
+            _clockOutEnabledThisCycle && !state.ClockedOut,
             state.ClockedOut);
 
         if (CurrentPhase == DayPhase.Shift)
