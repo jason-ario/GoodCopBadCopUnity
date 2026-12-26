@@ -34,6 +34,54 @@ namespace GoodCopBadCop.Broadcast
 #endif
         }
         private NewsReceiver _monitor;
+        internal float VoiceLevel => _monitor ? _monitor.VoiceLevel() : 0;
+        private Light _practical;
+        private Renderer _glass;
+        private MaterialPropertyBlock _lampProperties;
+        private float _fullIntensity;
+        private Color _litColor;
+        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+
+        // The sign face and the light on the room share one failing power supply.
+        // Short dips cluster in pairs, separated by longer uneven holds.
+        internal static float LampPower(double time)
+        {
+            float t = (float)(time % 7.6);
+            float Dip(float start, float length)
+            {
+                float u = t - start;
+                return Mathf.SmoothStep(0, 1, u / .045f) *
+                       Mathf.SmoothStep(1, 0, (u - length) / .115f);
+            }
+
+            float hum = .91f + .055f * Mathf.Sin(17 * t) + .035f * Mathf.Sin(31 * t);
+            float sag = .66f * Dip(.42f, .09f) + .31f * Dip(.69f, .06f) +
+                        .48f * Dip(1.93f, .14f) + .84f * Dip(3.21f, .24f) +
+                        .46f * Dip(3.62f, .08f) + .28f * Dip(4.83f, .12f) +
+                        .73f * Dip(6.41f, .16f) + .39f * Dip(6.79f, .06f);
+            return Mathf.Max(.045f, hum - sag);
+        }
+
+        private void Flicker(double time)
+        {
+            if (!LiveSign.activeInHierarchy) return;
+            if (!_practical)
+            {
+                _practical = LiveSign.GetComponentInChildren<Light>(true);
+                _glass = LiveSign.transform.Find("Lamp").GetComponent<Renderer>();
+                _fullIntensity = _practical.intensity;
+                _litColor = _glass.sharedMaterial.GetColor(BaseColor);
+                _lampProperties = new MaterialPropertyBlock();
+            }
+            float power = LampPower(time);
+            _practical.intensity = _fullIntensity * power;
+            _glass.GetPropertyBlock(_lampProperties);
+            var tint = _litColor * Mathf.Sqrt(power);
+            tint.a = _litColor.a;
+            _lampProperties.SetColor(BaseColor, tint);
+            _glass.SetPropertyBlock(_lampProperties);
+        }
+
         private Transform _marked;
         private ISystemicThreat _objective;
         private RadioState _state;
@@ -115,6 +163,7 @@ namespace GoodCopBadCop.Broadcast
         {
             var shift = ShiftManager.Instance;
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
+            if (_state.Audible) Flicker(shift.NetworkManager.ServerTime.Time);
             bool near = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - Seat.position).sqrMagnitude < 196;
             _monitor.Listen(near && !DiegeticViewController.IsAnyViewActive, false, _state, shift.NetworkManager.ServerTime.Time);

@@ -11,6 +11,7 @@
 For AI-assisted project coding tasks:
 
 - Read `Docs/AI/SESSION_START.md` for compact shared project context.
+- When changing campaign days, scheduled events, or their verification status, read and update `Docs/Design/CampaignAudit.md` in the same task. Record each day’s first implementation milestone only once.
 - For architecture-sensitive work, read `Docs/AI/ARCHITECTURE.md`.
 - For process, tests, or verification, read `Docs/AI/WORKFLOW.md`.
 - For any Git-related work, read `Docs/AI/GIT.md` before running commands that modify repository state.

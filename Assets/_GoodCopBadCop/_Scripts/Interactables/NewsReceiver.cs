@@ -16,8 +16,37 @@ namespace GoodCopBadCop.Broadcast
             ""
         };
 
+        internal const double BeatSeconds = 2.65;
+
+        internal static int Beat(RadioState state, double time) =>
+            (int)(time / BeatSeconds % (state.Repeating ? Bulletin.Length : 19));
+
+        internal static bool Speaking(RadioState state, int beat) =>
+            state.Audible && beat < (state.Repeating ? Bulletin.Length - 1 : 10);
+
         private AudioSource _voice, _noise;
         private AudioClip _hiss;
+        private readonly float[] _speechWindow = new float[1024];
+
+        // Follow the playing voice, including pitch changes, pauses and interruptions.
+        // Sampling the source clip keeps the FM hiss and listener volume out of the jaw.
+        internal float VoiceLevel()
+        {
+            if (!_voice || !_voice.isPlaying) return 0;
+            return SpeechLevel(_voice.clip, _voice.timeSamples, _speechWindow);
+        }
+
+        internal static float SpeechLevel(AudioClip clip, int sample, float[] window)
+        {
+            if (!clip || clip.loadState != AudioDataLoadState.Loaded ||
+                !clip.GetData(window, Mathf.Clamp(sample, 0, Mathf.Max(0, clip.samples - window.Length))))
+                return 0;
+
+            float energy = 0;
+            foreach (float value in window) energy += value * value;
+            return Mathf.InverseLerp(.006f, .099f, Mathf.Sqrt(energy / window.Length));
+        }
+
         private GameObject _caption;
         private int _captionBeat = -1;
         private int _lastBeat = -1;
@@ -67,8 +96,8 @@ namespace GoodCopBadCop.Broadcast
             if (_voice == null) Prepare();
             _noise.volume = tuning ? .25f : bleed ? .14f : state.Audible ? .025f : .09f;
             if (!_noise.isPlaying) _noise.Play();
-            int beat = (int)(time / 2.65 % (state.Repeating ? Bulletin.Length : 19));
-            bool speech = news && !tuning && state.Audible && (state.Repeating ? beat < 6 : beat < 10);
+            int beat = Beat(state, time);
+            bool speech = news && !tuning && Speaking(state, beat);
             if (!speech)
             {
                 if (_voice.isPlaying) _voice.Stop();

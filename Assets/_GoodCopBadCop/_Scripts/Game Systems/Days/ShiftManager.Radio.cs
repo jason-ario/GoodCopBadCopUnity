@@ -19,6 +19,7 @@ public partial class ShiftManager
     private ScriptedDialogue _radioDialogue;
 
     public RadioState Broadcast => _radio.Value;
+    internal float StudioVoiceLevel => _studio ? _studio.VoiceLevel : 0;
 
     private void StartRadioSync()
     {

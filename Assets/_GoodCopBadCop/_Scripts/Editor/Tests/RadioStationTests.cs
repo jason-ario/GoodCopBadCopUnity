@@ -134,6 +134,24 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void AttendantUsesPointSampledCharacterArtAndRemovableRestraints()
+        {
+            var attendant = Resources.Load<RadioStudio>("DistrictRadio").OperatorPrefab;
+            var skin = attendant.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+            Assert.AreEqual("Toony Colors Pro 2/User/Character Shader", skin.shader.name);
+            Assert.AreEqual(FilterMode.Point, skin.mainTexture.filterMode);
+
+            var harness = attendant.transform.Find("Chair restraints");
+            Assert.IsNotNull(harness);
+            Assert.IsFalse(harness.gameObject.activeSelf);
+            var mesh = harness.GetComponent<MeshFilter>().sharedMesh;
+            Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
+            var materials = harness.GetComponent<MeshRenderer>().sharedMaterials;
+            Assert.AreEqual(mesh.subMeshCount, materials.Length);
+            Assert.IsNotNull(materials[0].mainTexture);
+        }
+
+        [Test]
         public void StationSurfacesUseSketchAndPointFiltering()
         {
             var studio = Resources.Load<RadioStudio>("DistrictRadio");
