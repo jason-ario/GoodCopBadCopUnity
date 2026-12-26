@@ -42,6 +42,7 @@ public class ChecklistItem : MonoBehaviour
     /// <summary>The anomaly C# class name used to match against anomaly.GetType().Name at scoring time.</summary>
     public string AnomalyTypeName => anomalyTypeName;
 
+    internal bool PendingInk => checkbox.PendingInk;
     public bool IsChecked => checkbox.IsChecked;
 
     /// <summary>True when this item's anomaly has not been unlocked yet and cannot be checked.</summary>

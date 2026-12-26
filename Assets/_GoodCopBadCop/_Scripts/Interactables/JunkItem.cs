@@ -368,7 +368,13 @@ public class JunkItem : Interactable
             return;
         }
 
-        if (bag.IsFull) return;
+        CollectServer(bag);
+    }
+
+    internal void CollectServer(TrashBag bag)
+    {
+        if (!IsServer || !IsSpawned || !CanBeCollected || bag == null ||
+            !bag.IsSpawned || bag.IsFull || bag.IsDeposited) return;
 
         // Organic remains (gore, body parts, guts, corpses) add a squish on top of the pickup sound.
         bag.AddJunk(isGore: IsBurnable);

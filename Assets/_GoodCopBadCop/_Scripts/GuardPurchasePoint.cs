@@ -11,6 +11,8 @@ public class GuardPurchasePoint : Interactable
     [SerializeField] private int _guardPrice = 50;
 
     [SerializeField, Min(1)] private int _riflePrice = 30;
+    [SerializeField, Min(1)] private int _trashPrice = 20;
+    [SerializeField, Min(1)] private int _graffitiPrice = 20;
     [SerializeField, Min(1)] private int _armorPrice = 25;
 
     // The checkpoint fences split the baked NavMesh into separate lanes.
@@ -55,7 +57,26 @@ public class GuardPurchasePoint : Interactable
     [SerializeField] private string _guardPointId;
 
     [System.Flags]
-    public enum Gear : byte { None = 0, Rifle = 1, Armor = 2 }
+    public enum Gear : byte { None = 0, Rifle = 1, Armor = 2, TrashTraining = 4, GraffitiTraining = 8 }
+    public enum Duty : byte { Security, Trash, Graffiti }
+
+    private readonly NetworkVariable<Duty> _duty = new();
+    public Duty Assignment => _duty.Value;
+
+    public static bool IsTrained(Gear gear, Duty duty) => duty switch
+    {
+        Duty.Security => true,
+        Duty.Trash => (gear & Gear.TrashTraining) != 0,
+        Duty.Graffiti => (gear & Gear.GraffitiTraining) != 0,
+        _ => false
+    };
+
+    public int TrainingPrice(Duty duty) => duty switch
+    {
+        Duty.Trash => _trashPrice,
+        Duty.Graffiti => _graffitiPrice,
+        _ => 0
+    };
 
     private readonly NetworkVariable<bool> _unlocked = new();
     private readonly NetworkVariable<bool> _guardPurchased = new();
@@ -91,6 +112,8 @@ public class GuardPurchasePoint : Interactable
             _guardPurchased.Value = saved?.Purchased == true;
             _guardArrived.Value = Hired && saved.Arrived;
             _gear.Value = Arrived ? (Gear)saved.Equipment : Gear.None;
+            Duty duty = Arrived ? (Duty)saved.Assignment : Duty.Security;
+            _duty.Value = IsTrained(Equipment, duty) ? duty : Duty.Security;
             if (Hired) StartCoroutine(RestoreGuard());
             if (_pendingUnlock) PersistState();
         }
@@ -99,6 +122,7 @@ public class GuardPurchasePoint : Interactable
         _guardArrived.OnValueChanged += RefreshPost;
         _unlocked.OnValueChanged += RefreshPost;
         _gear.OnValueChanged += GearChanged;
+        _duty.OnValueChanged += DutyChanged;
         RefreshVisualState();
     }
 
@@ -118,6 +142,7 @@ public class GuardPurchasePoint : Interactable
         _guardArrived.OnValueChanged -= RefreshPost;
         _unlocked.OnValueChanged -= RefreshPost;
         _gear.OnValueChanged -= GearChanged;
+        _duty.OnValueChanged -= DutyChanged;
         if (IsServer && _guard != null && _guard.IsSpawned && !NetworkManager.ShutdownInProgress)
             _guard.NetworkObject.Despawn();
         _guard = null;
@@ -130,6 +155,7 @@ public class GuardPurchasePoint : Interactable
         Changed?.Invoke();
     }
 
+    private void DutyChanged(Duty previous, Duty current) => Changed?.Invoke();
     private void GearChanged(Gear previous, Gear current) => Changed?.Invoke();
 
     public override string GetInteractVerb(PlayerInteractionController player) =>
@@ -182,13 +208,32 @@ public class GuardPurchasePoint : Interactable
             : Loc.T("Guard route blocked. No coupons spent."));
     }
 
+    public void Assign(Duty duty) => AssignServerRpc(duty, _guardId.Value);
+
+    private bool CanManage(ulong guardId) => _unlocked.Value && Hired && Arrived &&
+        _guard != null && _guard.IsAlive && _guard.NetworkObjectId == guardId;
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void AssignServerRpc(Duty duty, ulong guardId)
+    {
+        if (!CanManage(guardId) || Assignment == duty) return;
+        if (!IsTrained(Equipment, duty))
+        {
+            int price = TrainingPrice(duty);
+            if (price <= 0 || GlobalHostVariables.Instance == null ||
+                !GlobalHostVariables.Instance.SubtractMoney(price)) return;
+            _gear.Value |= duty == Duty.Trash ? Gear.TrashTraining : Gear.GraffitiTraining;
+        }
+        _duty.Value = duty;
+        PersistState();
+    }
+
     public void BuyUpgrade(Gear item) => UpgradeServerRpc(item, _guardId.Value);
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void UpgradeServerRpc(Gear item, ulong guardId)
     {
-        if (!_unlocked.Value || !Hired || !Arrived || _guard == null || !_guard.IsAlive ||
-            _guard.NetworkObjectId != guardId || (Equipment & item) != 0) return;
+        if (!CanManage(guardId) || (Equipment & item) != 0) return;
         int price = item == Gear.Rifle ? _riflePrice : item == Gear.Armor ? _armorPrice : 0;
         if (price <= 0 || GlobalHostVariables.Instance == null ||
             !GlobalHostVariables.Instance.SubtractMoney(price)) return;
@@ -211,6 +256,7 @@ public class GuardPurchasePoint : Interactable
         _guard = null;
         _guardPurchased.Value = false;
         _guardArrived.Value = false;
+        _duty.Value = Duty.Security;
         _gear.Value = Gear.None;
         PersistState();
     }
@@ -273,11 +319,38 @@ public class GuardPurchasePoint : Interactable
         return true;
     }
 
+    internal bool TryGetWorkPassage(out Vector3 start, out Vector3 end,
+        out GateStartShiftController gate, out Vector3? via)
+    {
+        start = end = default;
+        gate = null;
+        via = null;
+        if (_throughShiftGate)
+        {
+            gate = FindAnyObjectByType<GateStartShiftController>();
+            if (gate == null) return false;
+            var frame = gate.transform;
+            var center = frame.position - frame.forward;
+            start = center - frame.right * 1.55f;
+            end = center + frame.right * 1.55f;
+            return true;
+        }
+        if (_approachOffset == Vector3.zero) return false;
+        var entrance = FindAnyObjectByType<CheckpointGateController>();
+        if (entrance == null) return false;
+        // Gap between the last barricade and the bus shelter on the outer patrol lane.
+        var origin = entrance.transform.position;
+        start = origin + new Vector3(8.97f, 0.38f, 8.41f);
+        end = origin + new Vector3(9.45f, 0.29f, 4.25f);
+        via = origin + _approachOffset;
+        return true;
+    }
+
     private void PersistState()
     {
         if (!string.IsNullOrEmpty(_guardPointId))
             SaveDataManager.Instance?.SaveGuardPurchasePointState(_guardPointId, Hired, Arrived,
-                _unlocked.Value, (int)Equipment);
+                _unlocked.Value, (int)Equipment, (int)Assignment);
     }
 
     private void RefreshVisualState()

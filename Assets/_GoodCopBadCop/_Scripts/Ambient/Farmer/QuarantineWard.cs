@@ -11,6 +11,39 @@ public sealed class QuarantineWard : MonoBehaviour
     public Transform[] beds;
     public PickableItemData handcuffs;
     public AudioClip latch;
+    public Animator officer;
+    public GateController boothExit, boothEntry, perimeter;
+    public DoorController entrance;
+    public Transform[] escortRoute;
+    int _doorUsers;
+
+    // The same slot stays occupied during the walk and after admission. Refresh
+    // can run while another escort is still crossing the yard.
+    public int Reserve(SuspectCharacter patient)
+    {
+        if (!officer || !boothExit || !boothEntry || !perimeter || !entrance || escortRoute == null ||
+            escortRoute.Length < 3) return -1;
+        int index = System.Array.FindIndex(_patients, p => !p || !p.IsSpawned);
+        if (index < 0 || index >= beds.Length || !beds[index]) return -1;
+        _patients[index] = patient;
+        return index;
+    }
+
+    public void HoldEntrance(bool hold)
+    {
+        if (!entrance || !entrance.IsSpawned) return;
+        if (hold)
+        {
+            if (++_doorUsers != 1) return;
+            entrance.SetInteractionBlocked(true);
+            if (entrance.IsDoorClosed) entrance.ForceOpen(true);
+        }
+        else if (_doorUsers > 0 && --_doorUsers == 0)
+        {
+            entrance.Reset();
+            entrance.SetInteractionBlocked(false);
+        }
+    }
     readonly SuspectCharacter[] _patients = new SuspectCharacter[SuspectRunRecords.QuarantineSlotLimit];
 
     public bool AtIntake(Vector3 point)
@@ -29,6 +62,7 @@ public sealed class QuarantineWard : MonoBehaviour
     {
         if (Instance == this) Instance = null;
         CampaignManager.OnDayChanged -= DayChanged;
+        _doorUsers = 0;
         StopAllCoroutines();
     }
 
@@ -44,8 +78,6 @@ public sealed class QuarantineWard : MonoBehaviour
 
     public void Refresh()
     {
-        // Called after the checkpoint guards finish their walk, so a suspect
-        // never appears at the booth and in a bed at the same time.
         var net = NetworkManager.Singleton;
         var records = SuspectRunRecords.Instance;
         if (!net || !net.IsServer || net.ShutdownInProgress || !records || !CampaignManager.Instance) return;

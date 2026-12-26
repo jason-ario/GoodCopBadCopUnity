@@ -11,8 +11,7 @@ namespace GoodCopBadCop.Ambient
         ulong _leader = ulong.MaxValue;
         Vector3 _lastPoint;
         bool _moving, _running;
-        Transform _leftBand, _rightBand, _chain;
-        float _grip;
+        readonly EscortCuffs _cuffs = new();
 
         public bool IsEscort => Status == FarmStatus.Escorting;
         public bool CanAdmit => IsEscort && QuarantineWard.Instance && QuarantineWard.Instance.AtIntake(transform.position);
@@ -143,23 +142,39 @@ namespace GoodCopBadCop.Ambient
             if (!IsSpawned || !IsEscort || !QuarantineWard.Instance) return;
             Animator a = _farmer.animator;
             if (!a || !a.isHuman || !a.isActiveAndEnabled) return;
+            _cuffs.Apply(a, transform, 1);
+        }
+
+        void RemoveCuffs() => _cuffs.Clear();
+    }
+
+    // Shared wrist solve and actual pickup mesh for field and checkpoint arrests.
+    internal sealed class EscortCuffs
+    {
+        Transform _leftBand, _rightBand, _chain;
+        float _grip;
+
+        public void Apply(Animator a, Transform root, float amount, float present = 0)
+        {
             var left = a.GetBoneTransform(HumanBodyBones.LeftHand);
             var right = a.GetBoneTransform(HumanBodyBones.RightHand);
             var hips = a.GetBoneTransform(HumanBodyBones.Hips);
             if (!left || !right || !hips) return;
             if (!_leftBand)
             {
+                if (amount <= 0) return;
                 Transform model = QuarantineWard.Instance.handcuffs.PickUpPrefab.transform;
-                _leftBand = Instantiate(model.Find("Left band"), transform);
-                _rightBand = Instantiate(model.Find("Right band"), transform);
-                _chain = Instantiate(model.Find("Chain"), transform);
+                _leftBand = Object.Instantiate(model.Find("Left band"), root);
+                _rightBand = Object.Instantiate(model.Find("Right band"), root);
+                _chain = Object.Instantiate(model.Find("Chain"), root);
             }
-            _grip = Mathf.MoveTowards(_grip, 1, Time.deltaTime * 3);
-            var center = hips.position + transform.forward * .31f + Vector3.up * .08f;
+            _grip = Mathf.MoveTowards(_grip, amount, Time.deltaTime * 4);
+            var center = hips.position + root.forward * (.31f + .14f * present)
+                         + Vector3.up * (.08f + .44f * present);
             void Fit(Transform hand, Transform band, float sign)
             {
-                var pole = -transform.up + sign * transform.right * .65f;
-                SuspectController.Reach(hand, Vector3.Lerp(hand.position, center + sign * transform.right * .092f, _grip), pole, .95f);
+                var pole = -root.up + sign * root.right * .65f;
+                SuspectController.Reach(hand, Vector3.Lerp(hand.position, center + sign * root.right * .092f, _grip), pole, .95f);
                 Vector3 axis = (hand.position - hand.parent.position).normalized;
                 band.SetPositionAndRotation(hand.position - axis * .035f, Quaternion.FromToRotation(Vector3.up, axis));
                 band.localScale = Vector3.one * _grip;
@@ -172,11 +187,11 @@ namespace GoodCopBadCop.Ambient
             _chain.localScale = new Vector3(across.magnitude / .184f, 1, 1) * _grip;
         }
 
-        void RemoveCuffs()
+        public void Clear()
         {
-            if (_leftBand) Destroy(_leftBand.gameObject);
-            if (_rightBand) Destroy(_rightBand.gameObject);
-            if (_chain) Destroy(_chain.gameObject);
+            if (_leftBand) Object.Destroy(_leftBand.gameObject);
+            if (_rightBand) Object.Destroy(_rightBand.gameObject);
+            if (_chain) Object.Destroy(_chain.gameObject);
             _grip = 0;
         }
     }

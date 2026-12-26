@@ -18,9 +18,9 @@ using UnityEngine.AI;
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 [RequireComponent(typeof(SuspectCharacter))]
-public class SoldierMutantResponder : NetworkBehaviour
+public partial class SoldierMutantResponder : NetworkBehaviour
 {
-    private enum State { Idle, Pursuing, Engaging, Returning }
+    private enum State { Idle, Pursuing, Engaging, Returning, Working }
 
     [Header("Detection")]
     [Tooltip("Hostile mutants within this range of the soldier are noticed.")]
@@ -37,13 +37,13 @@ public class SoldierMutantResponder : NetworkBehaviour
              "resumes chasing instead of holding position and firing.")]
     [SerializeField] private float _reengageBuffer = 3f;
 
-    [Tooltip("Delay after stopping before the rifle is raised and the shot fires.")]
+    [Tooltip("Seconds to steady the rifle before each shot.")]
     [SerializeField] private float _aimDelay = 0.5f;
 
-    [Tooltip("How long the 'FiringRifle' animation plays for a single shot before the rifle is lowered again.")]
+    [Tooltip("How long the 'FiringRifle' animation plays for a single shot.")]
     [SerializeField] private float _fireAnimDuration = 0.25f;
 
-    [Tooltip("Seconds to wait, rifle lowered, between one shot and the next aim-and-fire cycle.")]
+    [Tooltip("Seconds to hold aim after recoil before steadying the next shot.")]
     [SerializeField] private float _pauseBetweenShots = 2.5f;
 
     [Tooltip("Damage dealt per shot, applied via MutantEnemy.TakeDamage just like a player's shot.")]
@@ -154,6 +154,14 @@ public class SoldierMutantResponder : NetworkBehaviour
         {
             ParticleSystem.MainModule main = _shootVFX.main;
             main.stopAction = ParticleSystemStopAction.None;
+
+            // The Animator evaluates before the final hand IK. Keep the short muzzle
+            // burst on the barrel through that correction, including on observers.
+            foreach (var burst in _shootVFX.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var settings = burst.main;
+                settings.simulationSpace = ParticleSystemSimulationSpace.Local;
+            }
         }
     }
 
@@ -161,12 +169,13 @@ public class SoldierMutantResponder : NetworkBehaviour
     {
         base.OnNetworkSpawn();
 
+        BindWorkPose();
         _isDisposed.OnValueChanged += OnIsDisposedChanged;
         _isRagdollCorpse.OnValueChanged += OnIsRagdollCorpseChanged;
 
         if (!IsServer)
         {
-            enabled = false;
+            // Client LateUpdate animates the replicated work pose. Update remains server-only.
 
             // Apply the current disposal state immediately for a late-joining client — a
             // standalone guard already disposed of before this client connected must load in
@@ -202,14 +211,17 @@ public class SoldierMutantResponder : NetworkBehaviour
         _agent.stoppingDistance = _engageDistance;
         _agent.updateRotation = false;
         _agent.enabled = true;
+        if (_spawnedByPurchasePoint != null) ConfigureWorkRoute();
         if (_deploying) BeginReturning();
     }
 
     public override void OnNetworkDespawn()
     {
+        _workPose.OnValueChanged -= ApplyWorkPose;
         _isDisposed.OnValueChanged -= OnIsDisposedChanged;
         _isRagdollCorpse.OnValueChanged -= OnIsRagdollCorpseChanged;
         StopCombatRoutine();
+        if (IsServer) StopDuty();
         base.OnNetworkDespawn();
     }
 
@@ -277,6 +289,7 @@ public class SoldierMutantResponder : NetworkBehaviour
     /// </summary>
     private void Die()
     {
+        StopDuty();
         StopCombatRoutine();
 
         FinishGatePassage();
@@ -398,6 +411,9 @@ public class SoldierMutantResponder : NetworkBehaviour
             ScanForTarget();
         }
 
+        if (_spawnedByPurchasePoint != null && !_deploying)
+            UpdateDuty();
+
         switch (_state)
         {
             case State.Pursuing:
@@ -444,6 +460,8 @@ public class SoldierMutantResponder : NetworkBehaviour
         }
 
         _currentTarget = best;
+        if (_state == State.Engaging && best != null)
+            _aimTarget.Value = best.NetworkObjectId;
 
         if (_currentTarget == null)
         {
@@ -453,8 +471,9 @@ public class SoldierMutantResponder : NetworkBehaviour
                 BeginReturning();
             }
         }
-        else if (_state == State.Idle || _state == State.Returning)
+        else if (_state == State.Idle || _state == State.Returning || _state == State.Working)
         {
+            if (_state == State.Working) ReleaseWork();
             _agent.stoppingDistance = _engageDistance;
             _agent.isStopped = false;
             _state = State.Pursuing;
@@ -473,7 +492,7 @@ public class SoldierMutantResponder : NetworkBehaviour
         FaceDirection(_currentTarget.transform.position);
 
         float dist = Vector3.Distance(transform.position, _currentTarget.transform.position);
-        if (!_agent.pathPending && dist <= _engageDistance + 1f)
+        if (dist <= _engageDistance + 1f)
         {
             _agent.isStopped = true;
             _state = State.Engaging;
@@ -508,7 +527,7 @@ public class SoldierMutantResponder : NetworkBehaviour
         _currentTarget = null;
         _agent.stoppingDistance = 0.15f;
         _agent.isStopped = false;
-        _agent.SetDestination(_approach ?? _postPosition);
+        _agent.SetDestination(_inYard ? _yardSide : _approach ?? _postPosition);
         _retryAt = Time.time + 1f;
         _state = State.Returning;
     }
@@ -524,8 +543,8 @@ public class SoldierMutantResponder : NetworkBehaviour
         }
 
         if (_agent.pathPending) return;
-        Vector3 destination = _approach ?? _postPosition;
-        if (_deploying && (destination - transform.position).sqrMagnitude > 0.36f)
+        Vector3 destination = _inYard ? _yardSide : _approach ?? _postPosition;
+        if ((_deploying || _hasCrossing) && (destination - transform.position).sqrMagnitude > 0.36f)
         {
             if (_agent.velocity.sqrMagnitude > 0.01f)
                 FaceDirection(transform.position + _agent.velocity);
@@ -538,6 +557,11 @@ public class SoldierMutantResponder : NetworkBehaviour
         if (_agent.remainingDistance <= _agent.stoppingDistance + 0.2f &&
             _agent.velocity.sqrMagnitude < 0.02f)
         {
+            if (_inYard)
+            {
+                StartWorkCrossing();
+                return;
+            }
             if (_approach.HasValue)
             {
                 _approach = null;
@@ -559,13 +583,16 @@ public class SoldierMutantResponder : NetworkBehaviour
         }
     }
 
-    private IEnumerator CrossShiftGate()
+    private IEnumerator CrossShiftGate(bool workTrip = false)
     {
         // Walk the short unbaked doorway without adding a public path through the locked gate.
         _agent.enabled = false;
-        _closeAfterCrossing = !_passage.IsOpen;
-        if (_closeAfterCrossing) _passage.OpenGate();
-        yield return new WaitForSeconds(0.65f);
+        if (_passage != null)
+        {
+            _closeAfterCrossing = !_passage.IsOpen;
+            if (_closeAfterCrossing) _passage.OpenGate();
+            yield return new WaitForSeconds(0.65f);
+        }
         if (!IsAlive) yield break;
 
         _isWalkingAnim = true;
@@ -579,6 +606,17 @@ public class SoldierMutantResponder : NetworkBehaviour
         if (!IsAlive) yield break;
         FinishGatePassage();
         _agent.enabled = true;
+        if (workTrip)
+        {
+            _inYard = !_inYard;
+            _approach = _inYard ? null : _homeVia;
+            if (_inYard && Available(_work))
+            {
+                StartWorkWalk();
+                yield break;
+            }
+            ReleaseWork();
+        }
         BeginReturning();
     }
 
@@ -603,20 +641,23 @@ public class SoldierMutantResponder : NetworkBehaviour
     }
 
     /// <summary>
-    /// Raises the rifle, fires a single shot, lowers the rifle, then pauses for
+    /// Keeps the rifle shouldered through recoil, then pauses for
     /// <see cref="_pauseBetweenShots"/> before repeating — until the target dies, flees out of
     /// range, or disappears.
     /// </summary>
     private IEnumerator EngageRoutine()
     {
         Animator animator = _suspect.animator;
+        _aimTarget.Value = _currentTarget.NetworkObjectId;
+        if (animator != null)
+            animator.SetBool("Aiming Rifle", true);
 
         while (_state == State.Engaging && _currentTarget != null && !_currentTarget.IsDead)
         {
-            if (animator != null)
-                animator.SetBool("Aiming Rifle", true);
-
             yield return new WaitForSeconds(_aimDelay);
+            // A scan may switch to a different mutant behind us during the windup.
+            while (_currentTarget != null && !_currentTarget.IsDead && !FacingTarget())
+                yield return null;
 
             if (_state != State.Engaging || _currentTarget == null || _currentTarget.IsDead)
                 break;
@@ -629,10 +670,7 @@ public class SoldierMutantResponder : NetworkBehaviour
             yield return new WaitForSeconds(_fireAnimDuration);
 
             if (animator != null)
-            {
                 animator.SetBool("FiringRifle", false);
-                animator.SetBool("Aiming Rifle", false);
-            }
 
             yield return new WaitForSeconds(_pauseBetweenShots);
         }
@@ -646,6 +684,14 @@ public class SoldierMutantResponder : NetworkBehaviour
         _combatRoutine = null;
     }
 
+    private bool FacingTarget()
+    {
+        Vector3 offset = Vector3.ProjectOnPlane(_currentTarget.transform.position - transform.position, transform.up);
+        return Vector3.Angle(transform.forward, offset) < 15f;
+    }
+
+    private static Vector3 AimPoint(Transform target) => target.position + Vector3.up;
+
     /// <summary>Hitscan shot toward the current target, damaging it exactly like a player's pistol shot, plus muzzle VFX/SFX.</summary>
     private void FireAtCurrentTarget()
     {
@@ -653,7 +699,7 @@ public class SoldierMutantResponder : NetworkBehaviour
             return;
 
         Vector3 origin = transform.position + Vector3.up * 1.5f;
-        Vector3 aimPoint = _currentTarget.transform.position + Vector3.up * 1f;
+        Vector3 aimPoint = AimPoint(_currentTarget.transform);
         Vector3 direction = (aimPoint - origin).normalized;
 
         if (Physics.Raycast(origin, direction, out RaycastHit hit, _detectionRadius + 5f))
@@ -695,6 +741,8 @@ public class SoldierMutantResponder : NetworkBehaviour
 
     private void StopCombatRoutine()
     {
+        if (IsServer && IsSpawned && !NetworkManager.ShutdownInProgress)
+            _aimTarget.Value = NoTarget;
         if (_combatRoutine != null)
         {
             StopCoroutine(_combatRoutine);

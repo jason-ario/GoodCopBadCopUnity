@@ -18,6 +18,11 @@ public class Checkbox : MonoBehaviour, IClickable
     /// </summary>
     [SerializeField] private GameObject selectedBox;
 
+    internal Transform Ink => checkmark.transform;
+    internal const float ContactDelay = .15f;
+    internal bool PendingInk { get; private set; }
+    private Coroutine _ink;
+
     private bool _isInteractable = false;
     public bool IsChecked { get; private set; }
 
@@ -41,20 +46,43 @@ public class Checkbox : MonoBehaviour, IClickable
     {
         IsChecked = true;
         ikAnimationTarget.SetTrigger("Check");
-        StartCoroutine(WaitAndShowCheckmark(playSound));
+        if (!playSound || !isActiveAndEnabled)
+        {
+            checkmark.SetActive(true);
+            return;
+        }
+        PendingInk = true;
+        _ink = StartCoroutine(WaitAndShowCheckmark());
     }
 
-    private IEnumerator WaitAndShowCheckmark(bool playSound)
+    private IEnumerator WaitAndShowCheckmark()
     {
-        yield return new WaitForSeconds(.15f);
+        yield return new WaitForSeconds(ContactDelay);
+        _ink = null;
+        PendingInk = false;
+        if (!IsChecked) yield break;
         checkmark.SetActive(true);
-        if (playSound)
-            SFXController.Instance.Play(drawSound, drawVolume);
+        SFXController.Instance.Play(drawSound, drawVolume);
+    }
+
+    private void CancelInk()
+    {
+        if (_ink != null) StopCoroutine(_ink);
+        _ink = null;
+        PendingInk = false;
+    }
+
+    private void OnDisable()
+    {
+        if (!PendingInk) return;
+        CancelInk();
+        if (checkmark) checkmark.SetActive(IsChecked);
     }
 
     /// <summary>Hides the checkmark sprite and clears the checked state.</summary>
     public void Uncheck()
     {
+        CancelInk();
         IsChecked = false;
         checkmark.SetActive(false);
     }

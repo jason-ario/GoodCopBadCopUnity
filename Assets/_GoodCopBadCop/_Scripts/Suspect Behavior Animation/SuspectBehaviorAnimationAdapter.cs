@@ -67,6 +67,60 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 originalController = animator.runtimeAnimatorController;
         }
 
+        // Reaction clips were authored in open space. At the inspection window,
+        // tuck the arm back from the sill without translating the hips or the feet.
+        private void LateUpdate()
+        {
+            if (!graph.IsValid() || !animator || !animator.isHuman || !animator.isActiveAndEnabled)
+                return;
+            var booth = SuspectController.Instance;
+            if (!booth || !booth.StandPoint || !booth.CurrentSuspect ||
+                booth.CurrentSuspect.animator != animator || booth.CurrentSuspect.IsDead ||
+                booth.CurrentSuspect.IsFullMutantInPlay) return;
+            var stand = booth.StandPoint;
+            if ((booth.CurrentSuspect.transform.position - stand.position).sqrMagnitude > .36f) return;
+
+            ClearSill(stand, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm,
+                HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleDistal);
+            ClearSill(stand, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm,
+                HumanBodyBones.RightHand, HumanBodyBones.RightMiddleDistal);
+        }
+
+        private void ClearSill(Transform stand, HumanBodyBones arm, HumanBodyBones elbow,
+            HumanBodyBones wrist, HumanBodyBones finger)
+        {
+            var shoulder = animator.GetBoneTransform(arm);
+            var hand = animator.GetBoneTransform(wrist);
+            if (!shoulder || !hand) return;
+            var tip = animator.GetBoneTransform(finger);
+            var forward = stand.forward;
+            var origin = stand.position;
+            // The ledge begins 0.37 m in front of the stand, 1.78 m above it.
+            // Leave space for the sleeve and taper the constraint above the ledge.
+            void Limit(Transform joint, float radius)
+            {
+                if (!joint) return;
+                Vector3 delta = joint.position - origin;
+                float height = delta.y - radius;
+                float limit = .37f - radius + Mathf.SmoothStep(0f, 1f, (height - 1.78f) / .42f);
+                float excess = Vector3.Dot(delta, forward) - limit;
+                if (excess <= 0f) return;
+                Vector3 reach = joint.position - shoulder.position;
+                float length = reach.magnitude;
+                if (length < .001f) return;
+                float along = Vector3.Dot(reach, forward);
+                float target = Mathf.Clamp(along - excess, -length, length);
+                Vector3 tangent = reach - forward * along;
+                if (tangent.sqrMagnitude < .0001f) tangent = Vector3.down;
+                Vector3 safe = forward * target + tangent.normalized *
+                    Mathf.Sqrt(Mathf.Max(0f, length * length - target * target));
+                shoulder.rotation = Quaternion.FromToRotation(reach, safe) * shoulder.rotation;
+            }
+            Limit(animator.GetBoneTransform(elbow), .105f);
+            Limit(hand, tip ? .13f : .23f);
+            Limit(tip, .085f);
+        }
+
         private void OnDisable()
         {
             StopGraph();

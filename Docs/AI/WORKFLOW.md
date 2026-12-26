@@ -31,6 +31,7 @@ When Unity MCP tools are available:
 - C# logic change: Unity compile check and console check when available.
 - Netcode change: inspect server/client paths, ownership, host behavior, late join behavior, and RPC direction.
 - UI or visual change: screenshot or Play Mode check when available.
+- For checkpoint footage, inherit the gameplay camera's far clip plane with `Camera.CopyFrom`. A short capture distance can clip the back faces of the ground fog volume and leave a horizontal seam. Compare a snowy shot with the Game view before recording a full take.
 - Data/prefab/scene change: inspect diff carefully and verify references in Unity when available.
 - Docs/tooling-only change: run the affected script and inspect generated output.
 

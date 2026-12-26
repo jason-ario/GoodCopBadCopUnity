@@ -43,7 +43,7 @@ Shader "Hidden/GoodCopBadCop/ActorRim"
             half edge = 1.0h - smoothstep(0.04h, 0.37h, facing);
             // DrawRenderer may have no light probe in the gameplay camera.
             // Keep the sky tint, compressing the day/night range for dark uniforms.
-            half3 rim = sqrt(saturate(unity_AmbientSky.rgb)) * (edge * saturate(n.y + 0.68h) * 0.048h);
+            half3 rim = sqrt(saturate(unity_AmbientSky.rgb)) * (edge * saturate(n.y + 0.68h) * 0.054h);
             return half4(MixFogColor(rim, half3(0,0,0), i.fog), 0);
         }
         ENDHLSL

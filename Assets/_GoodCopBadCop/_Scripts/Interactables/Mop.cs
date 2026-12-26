@@ -32,6 +32,9 @@ using UnityEngine;
 /// </summary>
 public class Mop : PickableObject
 {
+    internal bool GuardTool { get; set; }
+    public override bool IsPersistedInSave => !GuardTool && base.IsPersistedInSave;
+
     private const string UsingToolAnimBool = "UsingTool";
 
     [Header("Scrub Detection")]

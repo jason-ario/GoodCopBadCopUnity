@@ -295,7 +295,7 @@ public class SaveDataManager : MonoBehaviour
     /// Records the purchase/arrival state for the guard purchase point with the given ID. It is
     /// persisted at the next checkpoint. Safe to call repeatedly; updates the entry in place.
     /// </summary>
-    public void SaveGuardPurchasePointState(string pointId, bool purchased, bool arrived, bool unlocked, int equipment = 0)
+    public void SaveGuardPurchasePointState(string pointId, bool purchased, bool arrived, bool unlocked, int equipment = 0, int assignment = 0)
     {
         if (ActiveSlot == null || string.IsNullOrEmpty(pointId)) return;
 
@@ -311,6 +311,7 @@ public class SaveDataManager : MonoBehaviour
         entry.Arrived = arrived;
         entry.Unlocked = unlocked;
         entry.Equipment = purchased && arrived ? equipment : 0;
+        entry.Assignment = purchased && arrived ? assignment : 0;
 
         ActiveSlot.GuardPurchasePoints = list.ToArray();
         Debug.Log($"[SaveDataManager] Guard purchase point updated: '{pointId}' (purchased={purchased}, arrived={arrived}, unlocked={unlocked}).");
@@ -973,6 +974,7 @@ public class GuardPurchasePointSaveEntry
 
     // GuardPurchasePoint.Gear flags. Legacy saves start with standard equipment.
     public int Equipment;
+    public int Assignment; // Legacy saves default to Security.
 
     /// <summary>
     /// True once a day script (or a cleared corpse) has unlocked this point. Persisted so a save

@@ -85,6 +85,7 @@ public class CleanGraffitiTask : NetworkBehaviour, ISystemicThreat, IDailyTask
 
     // ── Local state ───────────────────────────────────────────────────────────
 
+    internal IReadOnlyList<NetworkObject> GuardTargets => _spawnedGraffiti;
     private readonly List<NetworkObject> _spawnedGraffiti = new();
     private readonly Dictionary<NetworkObject, GraffitiPlacementSaveData> _graffitiPlacements = new();
     private bool _isComplete;

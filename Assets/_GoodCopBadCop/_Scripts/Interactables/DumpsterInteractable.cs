@@ -115,12 +115,19 @@ public class DumpsterInteractable : CollectableContainer
     /// falling back to <see cref="_depositTarget"/>'s raw transform position, and finally
     /// this dumpster's own position if neither is available.
     /// </summary>
-    private Vector3 GetDepositWorldPosition()
+    internal Vector3 GetDepositWorldPosition()
     {
         if (_depositZoneCollider != null)
             return _depositZoneCollider.bounds.center;
 
         return _depositTarget != null ? _depositTarget.position : transform.position;
+    }
+
+    internal void TossGuardBag(TrashBag bag)
+    {
+        if (!IsServer || !IsSpawned || bag == null || !bag.IsSpawned || bag.IsDeposited) return;
+        bag.ClearSocketFollow();
+        ThrowBagArcServerRpc(bag.NetworkObject, bag.transform.position, GetDepositWorldPosition());
     }
 
     public override void OnNetworkSpawn()
@@ -358,6 +365,7 @@ public class DumpsterInteractable : CollectableContainer
     /// </summary>
     private void DepositBag(TrashBag bag)
     {
+        if (!IsServer || !IsSpawned || bag == null || !bag.IsSpawned || bag.IsDeposited) return;
         bag.MarkDeposited();
         NotifyBagDepositedClientRpc(bag.NetworkObjectId);
 

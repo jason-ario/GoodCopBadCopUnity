@@ -59,7 +59,7 @@ public class CameraPickup : PickableObject
     [Tooltip("Reference child Transform: local-space end of the eject animation (resting slot).")]
     [SerializeField] private Transform _photoFinalPoint;
     [Tooltip("Duration in seconds for the eject DOTween.")]
-    [SerializeField] private float _photoAnimDuration = 0.5f;
+    [SerializeField] private float _photoAnimDuration = 1.55f;
 
     [Header("Audio")]
     [Tooltip("Played locally when the shutter fires.")]
@@ -97,6 +97,8 @@ public class CameraPickup : PickableObject
         camera != null && (camera == _viewfinderCamera || camera == _renderCamera);
     private float _cameraModeEnterTime;
     private bool _isAnimatingPhoto;
+    private Sequence _printSequence;
+    private float _printWeight;
     private Coroutine _flashCoroutine;
     private PlayerInteractionController _interactionController;
     private PlayerInstance _cutscenePlayer;
@@ -138,6 +140,7 @@ public class CameraPickup : PickableObject
 
     public override void OnNetworkDespawn()
     {
+        FinishPrint();
         base.OnNetworkDespawn();
         _netPolaroidId.OnValueChanged -= OnNetPolaroidIdChanged;
         UnsubscribeFromCutsceneState();
@@ -175,8 +178,8 @@ public class CameraPickup : PickableObject
 
     public override void OnStartUse()
     {
+        if (_inCameraMode || _isAnimatingPhoto) return;
         base.OnStartUse();
-        if (_inCameraMode) return;
         EnterCameraMode();
     }
 
@@ -273,6 +276,7 @@ public class CameraPickup : PickableObject
 
     public override void OnStowed()
     {
+        FinishPrint();
         // Stowing immediately deactivates this GameObject. Restore interaction now rather than
         // via the normal next-frame coroutine, which would be stopped by that deactivation.
         if (_inCameraMode)
@@ -287,6 +291,7 @@ public class CameraPickup : PickableObject
 
     public override void OnUnequip(PlayerPickupController player)
     {
+        FinishPrint();
         if (_inCameraMode)
             ExitCameraMode();
 
@@ -504,25 +509,72 @@ public class CameraPickup : PickableObject
 
         bool isPhotographer = NetworkManager.Singleton.LocalClientId == photographerClientId;
 
-        if (isPhotographer)
-        {
-            if (_ejectSound != null)
-                SFXController.Instance.PlayAtPosition(_ejectSound, transform.position);
+        if (isPhotographer && _ejectSound != null)
+            SFXController.Instance.PlayAtPosition(_ejectSound, transform.position);
 
-            // Tween the follow point in local space — the polaroid rides along automatically.
-            _photoFollowPoint.DOLocalMove(localFinalPos, _photoAnimDuration)
-                .SetEase(Ease.OutCubic)
-                .OnComplete(() => _isAnimatingPhoto = false);
-
-            _photoFollowPoint.DOLocalRotateQuaternion(localFinalRot, _photoAnimDuration)
-                .SetEase(Ease.OutCubic);
-        }
-        else
+        // The shutter response can arrive after the camera has already left the hand.
+        if (!isPhotographer || !playerPickupController || playerPickupController.HeldObject != this)
         {
-            // Non-photographer clients: snap the follow point to the final slot immediately.
-            _photoFollowPoint.localPosition = localFinalPos;
-            _photoFollowPoint.localRotation = localFinalRot;
+            _photoFollowPoint.SetLocalPositionAndRotation(localFinalPos, localFinalRot);
+            _isAnimatingPhoto = false;
+            return;
         }
+
+        // Turn the slot into view before the rollers feed the paper. Keep the
+        // finished print visible for a beat before returning to the hold clip.
+        _printSequence = DOTween.Sequence()
+            .Append(DOVirtual.Float(0f, 1f, .36f, w => _printWeight = w).SetEase(Ease.InOutSine))
+            .Append(_photoFollowPoint.DOLocalMove(localFinalPos, _photoAnimDuration).SetEase(Ease.Linear))
+            .Join(_photoFollowPoint.DOLocalRotateQuaternion(localFinalRot, _photoAnimDuration).SetEase(Ease.Linear))
+            .AppendInterval(.22f)
+            .Append(DOVirtual.Float(1f, 0f, .4f, w => _printWeight = w).SetEase(Ease.InOutSine))
+            .OnKill(() =>
+            {
+                _printWeight = 0f;
+                _isAnimatingPhoto = false;
+                _printSequence = null;
+            });
+    }
+
+    private void FinishPrint()
+    {
+        _printSequence?.Complete();
+        _isAnimatingPhoto = false;
+    }
+
+    internal void ApplyPrintPose(Animator arms, ObjectContainer hand)
+    {
+        if (_printWeight <= 0f || !arms || !arms.isActiveAndEnabled || !arms.isHuman || !hand) return;
+        Transform view = PlayerInstance.Instance?.CameraTransform;
+        int index = hand.ItemIndex(ItemData.Grip);
+        if (!view || index < 0) return;
+
+        Transform slot = hand.ItemsHeld[index].transform;
+        Transform upper = arms.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        Transform elbow = arms.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        Transform wrist = arms.GetBoneTransform(HumanBodyBones.RightHand);
+
+        // The lens faces local -Y and the top is +Z. Let the camera pivot
+        // in the palm as the fingers slide from the side onto the back.
+        Quaternion facing = view.rotation * Quaternion.Euler(-8f, -125f, 0f) * Quaternion.Euler(-90f, 0f, 0f);
+        Quaternion pose = Quaternion.Slerp(slot.rotation, facing, _printWeight);
+        Quaternion palm = pose * Quaternion.AngleAxis(65f * _printWeight, Vector3.forward);
+        Quaternion turn = palm * Quaternion.Inverse(slot.rotation);
+        Vector3 center = Vector3.Lerp(slot.position, view.TransformPoint(.14f, .01f, .39f), _printWeight);
+        Vector3 target = center + turn * (wrist.position - slot.position);
+        Quaternion grip = turn * wrist.rotation;
+        Vector3 hint = elbow.position + view.right * (.25f * _printWeight);
+        PlayerAnimationController.SolveTwoBoneIK(upper, elbow, wrist, target, hint, 1f);
+        wrist.rotation = grip;
+
+        // Ease the supporting hand down and clear of the emerging print.
+        Transform left = arms.GetBoneTransform(HumanBodyBones.LeftHand);
+        Transform leftElbow = arms.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+        PlayerAnimationController.SolveTwoBoneIK(arms.GetBoneTransform(HumanBodyBones.LeftUpperArm),
+            leftElbow, left, view.TransformPoint(-.14f, -.4f, .3f), leftElbow.position, _printWeight);
+
+        // ParentConstraint ran before the arm correction. SocketFollow runs next.
+        transform.SetPositionAndRotation(center, pose);
     }
 
     // ── Photo Extraction ──────────────────────────────────────────────────────
@@ -584,6 +636,7 @@ public class CameraPickup : PickableObject
     [ClientRpc]
     private void DetachPolaroidClientRpc(NetworkObjectReference polaroidRef)
     {
+        FinishPrint();
         if (!polaroidRef.TryGet(out NetworkObject polaroidNO)) return;
 
         PickableObject polaroid = polaroidNO.GetComponent<PickableObject>();

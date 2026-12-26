@@ -131,6 +131,10 @@ public class AlexeiController : NetworkBehaviour
 
     // ── Lifecycle ──────────────────────────────────────────────────────────────
 
+    // The same replicated flag drives the Timeline on hosts and joining clients.
+    internal bool IsGrabbingSoldier(GameObject soldier) =>
+        _cutsceneActive.Value && _soldierBodySuspect && _soldierBodySuspect.gameObject == soldier;
+
     private void Awake() => Instance = this;
 
     public override void OnNetworkSpawn()

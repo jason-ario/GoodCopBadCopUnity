@@ -54,6 +54,12 @@ public class InspectionBench : NetworkBehaviour
     {
         base.OnNetworkSpawn();
         Instance = this;
+        _notice = construction ? construction.GetComponentInChildren<TMPro.TextMeshPro>(true) : null;
+        if (_notice)
+        {
+            Loc.LanguageChanged += SetNotice;
+            SetNotice();
+        }
         CampaignManager.OnDayChanged += DayChanged;
         ShiftManager.OnSuspectProcessed += ClearTray;
         _tray.OnValueChanged += Refresh;
@@ -63,6 +69,7 @@ public class InspectionBench : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        Loc.LanguageChanged -= SetNotice;
         CampaignManager.OnDayChanged -= DayChanged;
         ShiftManager.OnSuspectProcessed -= ClearTray;
         _tray.OnValueChanged -= Refresh;
@@ -70,6 +77,23 @@ public class InspectionBench : NetworkBehaviour
         ClearTask();
         if (Instance == this) Instance = null;
         base.OnNetworkDespawn();
+    }
+
+    private TMPro.TextMeshPro _notice;
+
+    private void SetNotice()
+    {
+        if (!_notice) return;
+        var font = LocalizationSettings.Instance?.Find("en")?.FontForRole("World");
+        if (font)
+        {
+            _notice.font = LocalizationSettings.Localize(font, "World");
+            _notice.fontSharedMaterial = _notice.font.material;
+        }
+        _notice.text = Loc.T("CONSTRUCTION\nIN PROGRESS");
+        _notice.fontSizeMax = 2.24f;
+        _notice.lineSpacing = -5f;
+        _notice.color = new Color32(255, 215, 143, 255);
     }
 
     private void DayChanged(int day)

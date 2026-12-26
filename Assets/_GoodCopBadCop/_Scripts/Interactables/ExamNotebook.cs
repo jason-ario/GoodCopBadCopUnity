@@ -874,9 +874,21 @@ public class ExamNotebook : PickableObject
             return;
         }
 
+        if (!ikAnimationTarget) return;
+        var box = ikAnimationTarget.GetComponentInParent<Checkbox>();
+        if (!box) return;
+        // Cache the ink rectangle in board space before the next LateUpdate.
+        // The 487 x 488 sprite at 100 pixels/unit has a generous transparent border.
+        var ink = box.Ink;
+        _markCenter = transform.InverseTransformPoint(ink.position);
+        _markRight = transform.InverseTransformVector(ink.TransformVector(Vector3.right * 1.14f));
+        _markUp = transform.InverseTransformVector(ink.TransformVector(Vector3.up * 1.39f));
+        _strokeStart = Time.time;
+        _writingTarget = ikAnimationTarget;
         IsChecking = true;
-        playerPickupController.PlayerAnimationController.RightArmIKTarget = ikAnimationTarget;
-        StartCoroutine(TurnRightArmRigOff());
+        var animation = playerPickupController.PlayerAnimationController;
+        animation.RightArmIKTarget = ikAnimationTarget;
+        animation.TurnRightArmRigOnAndOff(.14f, .46f, driveCamera: !_pencilTipMesh);
     }
     public override void OnPickedUp()
     {
@@ -946,8 +958,7 @@ public class ExamNotebook : PickableObject
         base.OnHiddenForGuidebook();
         ExitDrawMode(restorePlayerControl: false);
 
-        // Deactivation kills TurnRightArmRigOff mid-way; don't leave the check latch stuck.
-        IsChecking = false;
+        FinishWriting();
 
         SetPagesActive(false);
     }
@@ -994,11 +1005,150 @@ public class ExamNotebook : PickableObject
         PlayerInstance.Instance != null && PlayerInstance.Instance.IsInCutscene;
 
 
-    IEnumerator TurnRightArmRigOff()
+    private Transform _pencilTipMesh;
+    private Vector3 _tipLocal;
+    private Vector3 _markCenter, _markRight, _markUp;
+    private float _strokeStart, _raiseTime;
+    private Transform _writingTarget;
+
+    private static float Ease(float a, float b, float t) =>
+        Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, t));
+
+    private void FinishWriting()
     {
-        playerPickupController.PlayerAnimationController.TurnRightArmRigOnAndOff(.25f, .5f);
-        yield return new WaitForSeconds(.5f);
+        if (_writingTarget && playerPickupController &&
+            playerPickupController.PlayerAnimationController.RightArmIKTarget == _writingTarget)
+            playerPickupController.PlayerAnimationController.RightArmIKTarget = null;
+        _writingTarget = null;
         IsChecking = false;
+    }
+
+    private void BindPencil(PickableObject pencil)
+    {
+        // Both the barrel and the sharpened cone run along local +Z.
+        float end = float.NegativeInfinity;
+        foreach (var part in pencil.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (!part.sharedMesh) continue;
+            Bounds bounds = part.sharedMesh.bounds;
+            Vector3 tip = bounds.center + Vector3.forward * bounds.extents.z;
+            float z = pencil.transform.InverseTransformPoint(part.transform.TransformPoint(tip)).z;
+            if (z <= end) continue;
+            end = z;
+            _pencilTipMesh = part.transform;
+            _tipLocal = tip;
+        }
+    }
+
+    // Called after the authored arm pose, before the pickup and pages follow the grip.
+    internal void ApplyWritingPose(Animator rig)
+    {
+        if (!rig || !rig.isHuman || !rig.isActiveAndEnabled || !playerPickupController) return;
+        var camera = Camera.main;
+        if (!camera) return;
+        var view = camera.transform;
+        float elapsed = Time.time - _strokeStart;
+        if (IsChecking && (elapsed >= .76f || !_writingTarget)) FinishWriting();
+        float t = elapsed - Checkbox.ContactDelay;
+        float reach = IsChecking ? Ease(0f, Checkbox.ContactDelay, elapsed) * (1f - Ease(.445f, .605f, t)) : 0f;
+        float first = Ease(0f, .18f, t);
+        float cross = Ease(.18f, .27f, t);
+        float second = Ease(.27f, .445f, t);
+        float lift = Mathf.Sin(Mathf.PI * cross);
+        _raiseTime = Mathf.MoveTowards(_raiseTime, _isInDrawMode ? .38f : 0f, Time.deltaTime);
+        float raised = Ease(0f, .35f, _raiseTime);
+        float breath = Mathf.Sin(Time.time * 2.22f);
+        float drift = Mathf.Sin(Time.time * 1.63f + .6f);
+        float settle = Mathf.Sin(Mathf.PI * Ease(.07f, .38f, _raiseTime));
+        // Lower and open the carry pose around the wrist. The constraint has
+        // already evaluated, so apply the same rigid motion to the notebook
+        // before solving the thumb and pencil and snapping the bound pages.
+        float carry = 1f - raised;
+        if (TryGetComponent<UnityEngine.Animations.ParentConstraint>(out var grip)
+            && grip.constraintActive && grip.sourceCount > 0)
+        {
+            var wrist = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+            var elbow = rig.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            var shoulder = rig.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            if (wrist && elbow && shoulder)
+            {
+                var pivot = wrist.position;
+                var turn = Quaternion.AngleAxis(6f * carry, view.right);
+                var goalRotation = turn * wrist.rotation;
+                var target = pivot + view.TransformDirection(new Vector3(-.076f, -.045f, -.012f)) * carry;
+                // Center the notebook itself, not the hand socket. Keep the
+                // bottom edge in view and the whole grip rigid while writing.
+                var toBoard = transform.position - view.position;
+                float depth = Mathf.Max(.365f, Vector3.Dot(toBoard, view.forward));
+                target += (view.forward * depth - toBoard) * raised;
+                PlayerAnimationController.SolveTwoBoneIK(shoulder, elbow, wrist, target, elbow.position, 1f);
+                wrist.rotation = goalRotation;
+                transform.SetPositionAndRotation(wrist.position + turn * (transform.position - pivot),
+                    turn * transform.rotation);
+            }
+        }
+        // The carry and writing clips have
+        // different thumb curls, so plant the pad relative to the page edge.
+        var root = rig.GetBoneTransform(HumanBodyBones.LeftThumbProximal);
+        var mid = rig.GetBoneTransform(HumanBodyBones.LeftThumbIntermediate);
+        var pad = rig.GetBoneTransform(HumanBodyBones.LeftThumbDistal);
+        if (root && mid && pad)
+        {
+            var joint = transform.position + transform.rotation * new Vector3(-.037f, .024f, .121f);
+            var hint = root.position + transform.rotation * new Vector3(0f, .10f, .06f);
+            PlayerAnimationController.SolveTwoBoneIK(root, mid, pad, joint, hint, 1f);
+            AimDigit(pad, transform.rotation * new Vector3(.72f, -.14f, -.68f));
+        }
+        if (!_pencilTipMesh || !_pencilTipMesh.gameObject.activeInHierarchy) return;
+        var right = rig.GetBoneTransform(HumanBodyBones.RightHand);
+        if (!right) return;
+        // Rest the thumb along the near bevel instead of crossing the shaft.
+        var barrel = _pencilTipMesh.rotation;
+        AimDigit(rig.GetBoneTransform(HumanBodyBones.RightThumbIntermediate),
+            barrel * new Vector3(-.763f, -.21f, .61f));
+        AimDigit(rig.GetBoneTransform(HumanBodyBones.RightThumbDistal),
+            barrel * new Vector3(-.35f, .22f, .91f));
+        // Keep the point clear of the paper between marks, including the arc
+        // back up from the lower rows.
+        var tip = _pencilTipMesh.TransformPoint(_tipLocal);
+        var rest = view.TransformDirection(new Vector3(.032f, .012f, .003f) * carry
+            + new Vector3(.006f, -.011f, -.045f) * raised
+            + new Vector3(.004f * drift, .005f * breath + .009f * settle, 0f));
+        Vector3 goal = right.position + rest;
+        Quaternion pose = Quaternion.AngleAxis(2.3f * drift - 4f * settle, view.forward) * right.rotation;
+        if (reach > 0f)
+        {
+            // The existing Cross Drawn In sprites run top-left to bottom-right,
+            // lift across the page, then top-right to bottom-left.
+            var x = transform.TransformVector(_markRight);
+            var y = transform.TransformVector(_markUp);
+            var normal = Vector3.Cross(y, x).normalized;
+            float u = -1f + 2f * first - 2f * second;
+            float v = 1f - 2f * first + 2f * cross - 2f * second;
+            var point = transform.TransformPoint(_markCenter) + u * x + v * y + normal * (.001f + .009f * lift);
+            var axis = (-x.normalized - y.normalized * (.54f + .09f * u) - normal * (.71f + .1f * v)).normalized;
+            var turn = Quaternion.FromToRotation(_pencilTipMesh.forward, axis);
+            goal = Vector3.Lerp(goal, point - turn * (tip - right.position), reach);
+            goal += (view.up * .014f + normal * .012f) * Mathf.Sin(reach * Mathf.PI);
+            pose = Quaternion.Slerp(pose, turn * right.rotation, reach);
+        }
+        MoveWritingWrist(rig, right, goal, pose);
+    }
+
+    private static void AimDigit(Transform bone, Vector3 direction)
+    {
+        if (!bone || bone.childCount == 0) return;
+        Vector3 axis = bone.GetChild(0).position - bone.position;
+        bone.rotation = Quaternion.FromToRotation(axis, direction) * bone.rotation;
+    }
+
+    private static void MoveWritingWrist(Animator rig, Transform wrist, Vector3 goal, Quaternion rotation)
+    {
+        var upper = rig.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        var elbow = rig.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        if (!upper || !elbow) return;
+        PlayerAnimationController.SolveTwoBoneIK(upper, elbow, wrist, goal, elbow.position, 1f);
+        wrist.rotation = rotation;
     }
 
     public override void OnEquipped(PlayerPickupController player)
@@ -1014,6 +1164,9 @@ public class ExamNotebook : PickableObject
         // Item removal is another external interrupt: never leave its inspection input/UI state
         // active after the notebook is no longer in the player's hand.
         ExitDrawMode(restorePlayerControl: !IsDialogueCutsceneActive());
+        FinishWriting();
+        _pencilTipMesh = null;
+        _raiseTime = 0f;
         UnsubscribeFromCutsceneState();
         base.OnUnequip(player);
 
@@ -1050,7 +1203,10 @@ public class ExamNotebook : PickableObject
             foreach (var itemHeld in container.ItemsHeld)
             {
                 if (itemHeld != null && itemHeld.ItemData != null && itemHeld.ItemData.name == RedPencilName)
+                {
                     itemHeld.gameObject.SetActive(active);
+                    if (active && container == player.RightArmCamObjectContainer) BindPencil(itemHeld);
+                }
             }
         }
     }
@@ -1129,6 +1285,7 @@ public class ExamNotebook : PickableObject
         playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", false);
 
         _isInDrawMode = false;
+        FinishWriting();
         ControlHintsOverlay.Hide(this);
         ClearChecklistControllerSelection();
 

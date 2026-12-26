@@ -14,7 +14,7 @@ using UnityEngine.AI;
 using Random = System.Random;
 
 
-public class SuspectCharacter : Interactable
+public partial class SuspectCharacter : Interactable
 {
     [Header("Suspect Data")] [SerializeField]
     private SuspectData suspectData;
@@ -1285,6 +1285,8 @@ public class SuspectCharacter : Interactable
         if (_replacementFace) Destroy(_replacementFace);
         _replacementFace = null;
         _departureEnd.OnValueChanged -= ApplyDeparture;
+        _escort.OnValueChanged -= EscortChanged;
+        StopEscortVisuals();
         _wardAdmissionDay.OnValueChanged -= WardAdmissionChanged;
         base.OnNetworkDespawn();
     }
@@ -1917,6 +1919,8 @@ public class SuspectCharacter : Interactable
         ApplyDeparture(0, _departureEnd.Value);
         _wardAdmissionDay.OnValueChanged += WardAdmissionChanged;
         WardAdmissionChanged(-1, _wardAdmissionDay.Value);
+        _escort.OnValueChanged += EscortChanged;
+        EscortChanged(default, _escort.Value);
 
         // Identity follows the resident through scripted visits and late joins too.
         if (IsServer)
@@ -2139,7 +2143,9 @@ public class SuspectCharacter : Interactable
 
     public void AdmitToWard(int day)
     {
-        if (IsServer) _wardAdmissionDay.Value = day;
+        if (!IsServer) return;
+        _verdictClosed.Value = false;
+        _wardAdmissionDay.Value = day;
     }
 
     void WardAdmissionChanged(int previous, int next)
@@ -3167,6 +3173,7 @@ public class SuspectCharacter : Interactable
 
     private void LateUpdate()
     {
+        if (InEscort) TickEscort();
         if (!_tiltRequested && _tiltTime <= 0f) return;
         if (_isDead || !animator || !animator.isActiveAndEnabled || !animator.isHuman)
         {

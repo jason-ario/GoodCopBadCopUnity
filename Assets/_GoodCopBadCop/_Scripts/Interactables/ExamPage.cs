@@ -890,7 +890,9 @@ public class ExamPage : FolderItem
             _checklistItems[i].ApplyCheckedState(isChecked, playSound);
 
             if (_visualItems != null && i < _visualItems.Length && _visualItems[i] != null)
-                _visualItems[i].SetChecked(isChecked);
+                // The render-texture overlay shares the checkbox sprite. Do not
+                // reveal it ahead of the pencil or restart it on another row's update.
+                _visualItems[i].SetChecked(isChecked && !_checklistItems[i].PendingInk);
         }
 
         if (captureSnapshot)

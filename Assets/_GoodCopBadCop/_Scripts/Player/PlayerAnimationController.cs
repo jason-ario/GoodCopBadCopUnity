@@ -642,6 +642,10 @@ public class PlayerAnimationController : NetworkBehaviour
         }
         if (_playerPickupController != null && _playerPickupController.HeldObject is Envelope envelope)
             envelope.ApplyLeftHand(this, armsAnimator);
+        if (_playerPickupController && _playerPickupController.HeldObject is ExamNotebook book && book.isActiveAndEnabled)
+            book.ApplyWritingPose(armsAnimator);
+        if (_playerPickupController && _playerPickupController.HeldObject is CameraPickup camera)
+            camera.ApplyPrintPose(armsAnimator, _playerPickupController.RightArmCamObjectContainer);
         ApplyMonitorPose();
         ApplyMutantReaction();
     }
@@ -2223,17 +2227,17 @@ public class PlayerAnimationController : NetworkBehaviour
         DOTween.To(() => shoulderRig.weight, x => shoulderRig.weight = x, smoothWeight, smoothTime).SetTarget(shoulderRig);
     }
 
-    public void TurnRightArmRigOnAndOff(float smoothOnDuration, float onDuration)
+    public void TurnRightArmRigOnAndOff(float smoothOnDuration, float onDuration, bool driveCamera = true)
     {
         if (rightRigOnOffCoroutine != null)
         {
             StopCoroutine(rightRigOnOffCoroutine);
         }
         
-        rightRigOnOffCoroutine = StartCoroutine(TurnRightArmRigOnAndOffCR(smoothOnDuration, onDuration));
+        rightRigOnOffCoroutine = StartCoroutine(TurnRightArmRigOnAndOffCR(smoothOnDuration, onDuration, driveCamera));
     }
 
-    IEnumerator TurnRightArmRigOnAndOffCR(float smoothOnDuration, float onDuration)
+    IEnumerator TurnRightArmRigOnAndOffCR(float smoothOnDuration, float onDuration, bool driveCamera)
     {
         // Kill any in-flight DOTween targeting rightArmRig (e.g. from SetRightArmRigWeightSmooth)
         // so it cannot fight the coroutine's manual lerp below.
@@ -2250,7 +2254,7 @@ public class PlayerAnimationController : NetworkBehaviour
             RightArmRig.weight = Mathf.Lerp(0, 1, t);
             // Camera arm rig is only meaningful on the local owner — proxy clients must not
             // evaluate it during the stamp so it doesn't override the body arm rig's bones.
-            if (IsOwner) CamRightArmRig.weight = Mathf.Lerp(0, 1, t);
+            if (IsOwner && driveCamera) CamRightArmRig.weight = Mathf.Lerp(0, 1, t);
             yield return null;
         }
 
@@ -2264,7 +2268,7 @@ public class PlayerAnimationController : NetworkBehaviour
             elapsed += Time.deltaTime;
             float t = elapsed / smoothOnDuration;
             RightArmRig.weight = Mathf.Lerp(1, 0, t);
-            if (IsOwner) CamRightArmRig.weight = Mathf.Lerp(1, 0, t);
+            if (IsOwner && driveCamera) CamRightArmRig.weight = Mathf.Lerp(1, 0, t);
             yield return null;
         }
         

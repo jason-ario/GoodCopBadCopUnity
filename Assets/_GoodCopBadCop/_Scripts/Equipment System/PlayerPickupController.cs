@@ -898,7 +898,12 @@ public class PlayerPickupController : NetworkBehaviour
             pickableObject.ClearSocketFollow();
             pickableObject.NetworkObject.AutoObjectParentSync = false;
             AlignWithGrip(pickableObject, itemInContainer.transform);
-            pickableObject.SetParent(itemInContainer.transform, itemData.gripOffset, itemData.gripEulerAngles);
+            var offset = itemData.gripOffset;
+            // Place the notebook edge in the web of the first-person grip.
+            // The page runs along the notebook's local -Z axis.
+            if (pickableObject is ExamNotebook)
+                offset += Quaternion.Euler(itemData.gripEulerAngles) * new Vector3(0f, .008f, -.052f);
+            pickableObject.SetParent(itemInContainer.transform, offset, itemData.gripEulerAngles);
         }
 
         if (itemData.useRightIK)

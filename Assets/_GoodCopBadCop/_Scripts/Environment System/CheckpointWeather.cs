@@ -11,12 +11,25 @@ namespace GoodCopBadCop.EnvironmentSystem
         private float baseRate, baseSize;
         private int baseCapacity;
         private float appliedSnowfall = 1f;
+        private float snowHeight;
 
         private void Awake()
         {
             baseRate = snow.emission.rateOverTimeMultiplier;
             baseSize = snow.main.startSizeMultiplier;
             baseCapacity = snow.main.maxParticles;
+            snowHeight = snow.transform.position.y;
+            // Move the source, leaving falling flakes fixed in the world.
+            var main = snow.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            // Keep snow visible through windows while excluding sheltered rooms.
+            var trigger = snow.trigger;
+            foreach (var room in FindObjectsByType<BoothBoundaryTrigger>())
+                if (room.TryGetComponent<BoxCollider>(out var box)) trigger.AddCollider(box);
+            foreach (var zone in FindObjectsByType<BunkerFogZone>())
+                foreach (var volume in zone.GetComponents<BoxCollider>()) trigger.AddCollider(volume);
+            trigger.inside = ParticleSystemOverlapAction.Kill;
+            trigger.enabled = true;
         }
 
         public void Apply(AirborneWeather weather, float snowfallMultiplier = 1f)
@@ -33,6 +46,7 @@ namespace GoodCopBadCop.EnvironmentSystem
                 appliedSnowfall = snowfallMultiplier;
             }
 
+            if (weather == AirborneWeather.Snow) FollowSnow();
             SetEmission(snow, weather == AirborneWeather.Snow);
             SetEmission(ash, weather == AirborneWeather.Ash);
         }
@@ -53,8 +67,25 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private void LateUpdate()
         {
+            if (snow.isPlaying) FollowSnow();
             foreach (var tower in towers)
                 tower.Sweep(Time.time);
+        }
+
+        private void FollowSnow()
+        {
+            var player = PlayerInstance.Instance;
+            if (!player) return;
+            var center = player.transform.position;
+            center.y = Mathf.Max(snowHeight, center.y + 7f);
+            // Prewarm again after a spawn or teleport outside the emitter footprint.
+            var delta = center - snow.transform.position;
+            var size = snow.shape.scale;
+            bool restart = snow.isPlaying &&
+                (Mathf.Abs(delta.x) > size.x * .5f || Mathf.Abs(delta.z) > size.z * .5f || Mathf.Abs(delta.y) > 6f);
+            if (restart) snow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            snow.transform.position = center;
+            if (restart) snow.Play();
         }
 
         private void OnDestroy()

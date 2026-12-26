@@ -178,6 +178,8 @@ public class TakeOutTrashTask : NetworkBehaviour, ISystemicThreat, IDailyTask
 
     // ── Local state (server-only) ─────────────────────────────────────────────
 
+    internal IReadOnlyList<NetworkObject> SpawnedJunk => _spawnedItems;
+    internal IReadOnlyList<NetworkObject> ExistingJunk => _countedExistingItems;
     private readonly List<NetworkObject> _spawnedItems = new();
     private readonly List<NetworkObject> _spawnedDecals = new();
     private readonly Dictionary<NetworkObject, WorldObjectPlacementSaveData> _itemPlacements = new();
