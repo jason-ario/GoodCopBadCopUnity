@@ -1054,6 +1054,7 @@ public class PickableObject : Interactable
 
     protected override void Awake()
     {
+        if (itemData != null) itemData.ConfigurePickup(gameObject);
         base.Awake();
         meshRenderers = GetComponentsInChildren<MeshRenderer>(true);
         interactableColliders = GetComponentsInChildren<InteractableCollider>(true);

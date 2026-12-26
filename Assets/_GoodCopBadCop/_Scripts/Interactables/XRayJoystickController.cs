@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Interactable joystick that controls the X-ray monitor position on its rail.
 /// While active, the mouse (or gamepad right stick) moves the monitor and LMB / RT cycles
-/// the X-ray feed's scan mode (Skeletal, Deep Tissue, Organs, ...).
+/// the X-ray feed's scan mode (Skeletal or Organs).
 ///
 /// Networking (server-authoritative NetworkVariables, requests via server RPCs):
 ///   - Scan mode: every client's monitor shows the same mode; late joiners get it on spawn.
@@ -194,6 +194,13 @@ public class XRayJoystickController : Interactable
         if (IsServer && NetworkManager != null)
             NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         base.OnNetworkDespawn();
+    }
+
+    private void LateUpdate()
+    {
+        // Use the shared operator pose even on clients watching a remote scan.
+        if (_xRayFeed && _xRayFeed.isActiveAndEnabled && _xRayCameraGO)
+            _xRayFeed.AlignToScreen(_xRayCameraGO.transform);
     }
 
     private void Update()

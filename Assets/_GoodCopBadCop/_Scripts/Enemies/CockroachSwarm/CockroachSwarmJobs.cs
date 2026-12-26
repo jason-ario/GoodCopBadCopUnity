@@ -290,9 +290,10 @@ namespace GoodCopBadCop.CockroachSwarm
         public void Execute(int i)
         {
             RoachState r = Roaches[i];
-            bool settled = r.Settled != 0;
-            float h = settled ? ProbeHeight : 40f;
-            float d = settled ? ProbeDistance : 80f;
+            // Authored nests already sit on the floor. A sky probe would put indoor waves on the roof.
+            bool local = r.Settled != 0 || r.ObjectiveBit != 0;
+            float h = local ? ProbeHeight : 40f;
+            float d = local ? ProbeDistance : 80f;
             Commands[i] = new RaycastCommand(Scene, (Vector3)(r.Position + new float3(0f, h, 0f)), Vector3.down, Query, d);
         }
     }

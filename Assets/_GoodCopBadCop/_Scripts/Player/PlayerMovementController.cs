@@ -799,6 +799,9 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
 
         if (isGrounded)
         {
+            if (!_wasGrounded && _verticalVelocity < -4f && IsOwner)
+                GoodCopBadCop.Ambient.FarmerEvacuation.Instance?.TryStomp();
+
             if (!_wasGrounded && CanPlayLandSound)
                 SFXController.Instance.Play(landSound);
 

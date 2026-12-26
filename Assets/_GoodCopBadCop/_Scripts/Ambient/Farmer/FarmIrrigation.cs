@@ -10,10 +10,12 @@ namespace GoodCopBadCop.Ambient
         public Bounds house, trough, garden, well, tank, outlet;
         public FarmValve[] valves;
         public RabbitMonster rabbit;
+        public MutantEnemy roach;
         public Transform rabbitRun;
         public GameObject clearStream, dirtyStream;
         public Transform equipmentShelf;
-        public PickableItemData counter, pumpkin;
+        public PickableItemData counter, pumpkin, shovel;
+        public FarmNest[] nests;
         public ScriptedDialogue inspection, harvest;
 
         [Header("Farm sounds")]

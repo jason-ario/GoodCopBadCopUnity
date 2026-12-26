@@ -7,7 +7,7 @@ using Unity.Netcode;
 public enum PersonalEffect
 {
     Battery, Camera, Cigarettes, Khinkali, Flashlight, Pencil, RadiationPills, PistolAmmo, Vodka,
-    Wallet, Wristwatch, FamilyPhoto, HouseKeys, PocketKnife
+    Wallet, Wristwatch, FamilyPhoto, HouseKeys, PocketKnife, HumanFinger
 }
 
 public enum InspectionCategory
@@ -26,7 +26,7 @@ public static class InspectionOrder
     public static InspectionCategory Category(PersonalEffect item) => item switch
     {
         PersonalEffect.PistolAmmo => InspectionCategory.Ammunition,
-        PersonalEffect.PocketKnife => InspectionCategory.Blades,
+        PersonalEffect.PocketKnife or PersonalEffect.HumanFinger => InspectionCategory.Blades,
         PersonalEffect.Camera or PersonalEffect.Battery or PersonalEffect.Flashlight => InspectionCategory.Electronics,
         PersonalEffect.Cigarettes or PersonalEffect.Vodka => InspectionCategory.AlcoholAndTobacco,
         PersonalEffect.RadiationPills => InspectionCategory.Medicine,
@@ -38,7 +38,7 @@ public static class InspectionOrder
     public static string Label(InspectionCategory category) => category switch
     {
         InspectionCategory.Ammunition => Loc.N("Ammunition"),
-        InspectionCategory.Blades => Loc.N("Blades"),
+        InspectionCategory.Blades => Loc.N("Blades & remains"),
         InspectionCategory.Electronics => Loc.N("Electronics"),
         InspectionCategory.AlcoholAndTobacco => Loc.N("Alcohol & tobacco"),
         InspectionCategory.Medicine => Loc.N("Medicine"),
@@ -72,29 +72,64 @@ public struct Belongings : INetworkSerializeByMemcpy
     public int Sequence, First, Second, Third, Resolved, Errors;
     // Returned slots remain visible but resolved until this resident leaves.
     public int Returned;
-    public bool IsReturned(int slot) => (Returned & (1 << slot)) != 0;
     public bool Guided, AtWindow;
-    public bool Pending => Sequence > 0 && Resolved != 7;
-    public bool Available(int slot) => Pending && slot >= 0 && slot < 3 && (Resolved & (1 << slot)) == 0;
-    public int Item(int slot) => slot == 0 ? First : slot == 1 ? Second : Third;
+    public int Fourth, Fifth, ItemCount;
+    public const int MaxItems = 5;
+    // Existing saves predate ItemCount and always had three slots.
+    public int Count => Sequence <= 0 ? 0 : ItemCount is >= 1 and <= MaxItems ? ItemCount : 3;
+    private int SlotMask => (1 << Count) - 1;
+    public bool Pending => (Resolved & SlotMask) != SlotMask;
+    public bool IsReturned(int slot) => slot >= 0 && slot < Count && (Returned & (1 << slot)) != 0;
+    public bool Available(int slot) => slot >= 0 && slot < Count && (Resolved & (1 << slot)) == 0;
+    public int Item(int slot) => slot switch
+    {
+        0 => First, 1 => Second, 2 => Third, 3 => Fourth, 4 => Fifth,
+        _ => throw new ArgumentOutOfRangeException(nameof(slot))
+    };
 
-    public static Belongings Draw(int sequence, bool guided, int count, Predicate<int> prohibited)
+    public static bool DropsFinger(int score, float roll) =>
+        score >= 60 && score < AnomalyController.FULLY_MUTATED_THRESHOLD && roll < .2f;
+
+    public static Belongings Draw(int sequence, bool guided, int count, Predicate<int> prohibited,
+        int infectionScore = 0)
     {
         var legal = new List<int>();
         var banned = new List<int>();
+        int finger = (int)PersonalEffect.HumanFinger;
         for (int i = 0; i < count; i++)
+        {
+            if (i == finger) continue;
             (prohibited(i) ? banned : legal).Add(i);
-
-        if (count < 3 || (guided && (legal.Count < 2 || banned.Count == 0)))
-            throw new InvalidOperationException("Inspection needs two permitted items and one prohibited item.");
+        }
 
         var pool = new List<int>(legal);
         pool.AddRange(banned);
-        if (guided)
-            pool = new List<int> { Take(legal), Take(legal), Take(banned) };
+        if (pool.Count == 0 || (guided && (legal.Count < 2 || banned.Count == 0)))
+            throw new InvalidOperationException("Inspection needs two permitted items and one prohibited item for training.");
 
-        return new Belongings { Sequence = sequence, Guided = guided,
-            First = Take(pool), Second = Take(pool), Third = Take(pool) };
+        // The first lesson explicitly asks for three items. Only the host rolls later visits.
+        int size = guided ? 3 : UnityEngine.Random.Range(1, Math.Min(pool.Count, MaxItems) + 1);
+        var selected = new List<int>(size);
+        if (guided)
+        {
+            selected.Add(Take(legal));
+            selected.Add(Take(legal));
+            selected.Add(Take(banned));
+        }
+        else
+        {
+            if (finger < count && DropsFinger(infectionScore, UnityEngine.Random.value))
+                selected.Add(finger);
+            while (selected.Count < size) selected.Add(Take(pool));
+        }
+
+        return new Belongings
+        {
+            Sequence = sequence, Guided = guided, ItemCount = size,
+            First = Take(selected), Second = size >= 2 ? Take(selected) : -1,
+            Third = size >= 3 ? Take(selected) : -1, Fourth = size >= 4 ? Take(selected) : -1,
+            Fifth = size >= 5 ? Take(selected) : -1
+        };
     }
 
     private static int Take(List<int> pool)

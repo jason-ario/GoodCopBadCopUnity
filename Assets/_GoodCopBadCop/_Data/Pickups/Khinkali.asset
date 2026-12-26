@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Khinkali
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 2772998397268073161, guid: 5f535a636272964458c564e324f76d27, type: 3}
+  inspectInHand: 1
+  pickupScale: 1.07
   canBeHung: 0
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 8300000, guid: 21bd4094082dafa4187977d18c859605, type: 3}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 0
   pickupAnimBool: HoldKhinkali
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
   icon: {fileID: 21300000, guid: 2171ee6c5e3378b4592e2844a5fb0a5f, type: 3}
+  description: 

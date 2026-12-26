@@ -14,8 +14,30 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
   isForced: 0
   nodes:
+  - type: 1
+    npcLine: What's that paper, officer?
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: This is an irradiated zone. You have to evacuate.
+      npcResponse: That little box of yours clicks. My cows still give milk.
+      npcFollowUp: I feel fine.
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
+    - playerChoiceText: Orders from the district. Everyone has to leave.
+      npcResponse: Last year they wanted my field for a road. Now the soil's too hot to stand on?
+      npcFollowUp: Funny how the line stops at my fence.
+      animationTrigger: 
+      expression: 
+      playLaughSfx: 0
   - type: 0
-    npcLine: Quiet by the house, wasn't it? My cows won't touch the trough, though. Been that way since Tuesday.
+    npcLine: My great-grandfather laid those stones. Four generations we've worked this land.
     animationTrigger: 
     expression: 
     cameraTrigger: 
@@ -25,17 +47,7 @@ MonoBehaviour:
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Evacuation. My grandfather heard that word too. Different flag, same paper. The soil stayed. So did he.
-    animationTrigger: 
-    expression: 
-    cameraTrigger: 
-    wobbleProfileOverride: {fileID: 0}
-    fontOverride: {fileID: 0}
-    playLaughSfx: 0
-    unskippable: 0
-    choices: []
-  - type: 0
-    npcLine: See that pear tree by the fence? My wife planted it the year we married. First time it's borne fruit in six years.
+    npcLine: You think I don't know what a nosebleed means?
     animationTrigger: 
     expression: 
     cameraTrigger: 
@@ -45,7 +57,7 @@ MonoBehaviour:
     unskippable: 0
     choices: []
   - type: 1
-    npcLine: I know what the meter says, officer. I'd like to stay for the harvest. What are you going to write down?
+    npcLine: If it's going to kill me, I'll die here. You want me gone, you'll have to put me in irons.
     animationTrigger: 
     expression: 
     cameraTrigger: 
@@ -54,15 +66,15 @@ MonoBehaviour:
     playLaughSfx: 0
     unskippable: 0
     choices:
-    - playerChoiceText: The order stands. You're leaving at dawn.
-      npcResponse: Then I'll wait here for the truck. I'll need a little time to pack.
-      npcFollowUp: If you pass this way again, open the gate for the cows. They know the way to water.
+    - playerChoiceText: You're under arrest. I'm taking you to quarantine.
+      npcResponse: Then put the cuffs on.
+      npcFollowUp: And don't you dare write that I came willingly.
       animationTrigger: 
       expression: 
       playLaughSfx: 0
-    - playerChoiceText: I'll report you refused. You can stay.
-      npcResponse: Thank you for asking me. Nobody else did.
-      npcFollowUp: Come back in a few days. I'll save you the first pumpkin I cut.
+    - playerChoiceText: I'll record your refusal. You can stay.
+      npcResponse: Thank you, officer.
+      npcFollowUp: Shut the gate on your way out, will you?
       animationTrigger: 
       expression: 
       playLaughSfx: 0

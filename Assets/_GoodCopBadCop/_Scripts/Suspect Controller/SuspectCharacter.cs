@@ -1,3 +1,4 @@
+using GoodCopBadCop.Ambient;
 using GoodCopBadCop.Effects;
 using GoodCopBadCop.Residents;
 using System;
@@ -1283,6 +1284,8 @@ public class SuspectCharacter : Interactable
         _generation.OnValueChanged -= ApplyReplacementFace;
         if (_replacementFace) Destroy(_replacementFace);
         _replacementFace = null;
+        _departureEnd.OnValueChanged -= ApplyDeparture;
+        _wardAdmissionDay.OnValueChanged -= WardAdmissionChanged;
         base.OnNetworkDespawn();
     }
 
@@ -1368,6 +1371,7 @@ public class SuspectCharacter : Interactable
 
     protected override void Awake()
     {
+        GoodCopBadCop.Effects.ActorRimRenderer.Register(this);
         base.Awake();
         DisableRootMotionOnAllAnimators();
         handSpawnPos = animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -1882,9 +1886,37 @@ public class SuspectCharacter : Interactable
     /// broadcast at initialization. A client that (re)connects after that sees a freshly spawned
     /// copy of this suspect with no visual symptoms, so it asks the server for the current snapshot.
     /// </summary>
+    // Zero while at the checkpoint, negative on departure, then a shared fade deadline.
+    private readonly NetworkVariable<double> _departureEnd = new();
+    public const float DepartureFadeSeconds = 2f;
+
+    public void BeginDeparture() => _departureEnd.Value = -1;
+
+    public void FadeDeparture()
+    {
+        _departureEnd.Value = NetworkManager.ServerTime.Time + DepartureFadeSeconds;
+    }
+
+    private void ApplyDeparture(double previous, double end)
+    {
+        if (end == 0) return;
+        if (lookAnimator) lookAnimator.SetLookTarget(null);
+        if (end < 0) return;
+        float left = Mathf.Max(0, (float)(end - NetworkManager.ServerTime.Time));
+        var fade = GetComponent<GoodCopBadCop.Visuals.CharacterDitherFade>();
+        if (!fade) fade = gameObject.AddComponent<GoodCopBadCop.Visuals.CharacterDitherFade>();
+        fade.IncludeOpaqueAccessories();
+        fade.SetFade(Mathf.Clamp01(left / DepartureFadeSeconds));
+        fade.FadeTo(0, left);
+    }
+
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+        _departureEnd.OnValueChanged += ApplyDeparture;
+        ApplyDeparture(0, _departureEnd.Value);
+        _wardAdmissionDay.OnValueChanged += WardAdmissionChanged;
+        WardAdmissionChanged(-1, _wardAdmissionDay.Value);
 
         // Identity follows the resident through scripted visits and late joins too.
         if (IsServer)
@@ -2103,11 +2135,37 @@ public class SuspectCharacter : Interactable
     public override HeldItemTargetKey GetItemTargetKey(PlayerInteractionController player, PickableObject item) =>
         IsJunkCollectible ? HeldItemTargetKey.Interact : HeldItemTargetKey.UseItem;
 
+    readonly NetworkVariable<int> _wardAdmissionDay = new(-1);
+
+    public void AdmitToWard(int day)
+    {
+        if (IsServer) _wardAdmissionDay.Value = day;
+    }
+
+    void WardAdmissionChanged(int previous, int next)
+    {
+        if (next >= 0) QuarantineWard.Seat(this, next, false);
+    }
+
+    public override string GetInteractVerb(PlayerInteractionController player)
+    {
+        if (TryGetComponent<FarmerEvacuation>(out var farmer) && farmer.IsEscort)
+            return player && farmer.CanAdmitFrom(player.transform.position) ? Loc.N("Admit to quarantine") : Loc.N("Lead farmer");
+        return base.GetInteractVerb(player);
+    }
+
+    public override bool AcceptsHeldItems => base.AcceptsHeldItems ||
+        (TryGetComponent<FarmerEvacuation>(out var farm) && farm.Status == FarmStatus.AwaitingCuffs);
+
+    public override bool CanInteractWithItem(PickableObject item) =>
+        (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item)) || base.CanInteractWithItem(item);
+
     protected override string DefaultInteractVerb => Loc.N("Talk");
 
     public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item)
     {
         if (_junkItem != null && _junkItem.IsCollectible.Value) return Loc.N("Collect");
+        if (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item)) return Loc.N("Handcuff");
         if (item is Vaccine) return Loc.N("Vaccinate");
         if (item != null && item.ItemData != null && item.ItemData.name == "Shotgun") return Loc.N("Shoot");
         return Loc.N("Use");
@@ -2498,6 +2556,11 @@ public class SuspectCharacter : Interactable
 
     public override void InteractWithItem(PlayerInteractionController playerInteractionController, PickableObject item)
     {
+        if (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item))
+        {
+            farm.ApplyCuffs(item);
+            return;
+        }
         // Route to junk collection when the body is collectible (JunkItem enabled on death).
         if (_junkItem != null && _junkItem.IsCollectible.Value)
         {

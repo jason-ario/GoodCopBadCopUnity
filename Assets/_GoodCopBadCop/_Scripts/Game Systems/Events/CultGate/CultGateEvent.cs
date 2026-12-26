@@ -775,6 +775,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
 
     private void OnPhaseChanged(CultGatePhase previous, CultGatePhase current)
     {
+        _cultistSetupDirty = true;
         ApplyPhaseLocal(current);
 
         if (current == CultGatePhase.Dispersed && previous != CultGatePhase.Idle)
@@ -797,12 +798,20 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
                 continue;
             }
 
-            if (!no.TryGetComponent(out CultGateCultist _))
+            if (!no.TryGetComponent(out CultGateCultist companion))
             {
                 SuspectCharacter character = no.GetComponent<SuspectCharacter>();
                 if (character == null) continue;
-                no.gameObject.AddComponent<CultGateCultist>().Init(this, character);
+                companion = no.gameObject.AddComponent<CultGateCultist>();
+                companion.Init(this, character);
             }
+
+            // The replicated list is in spawn order on every peer. Select alternating
+            // crowd members only before dispersal, when removals start shifting indices.
+            if ((_phase.Value == CultGatePhase.Ringing || _phase.Value == CultGatePhase.Talking)
+                && i >= 2 && i % 2 == 0 && no.NetworkObjectId != _ringerId.Value
+                && no.NetworkObjectId != _leaderId.Value)
+                companion.CarryTorch(LampDayEvent.Instance);
         }
 
         ApplyTalkStateLocal();

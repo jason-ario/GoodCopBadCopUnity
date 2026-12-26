@@ -43,6 +43,7 @@ public class TutorialOverlay : MonoBehaviour
     [Tooltip("Day 2 'Radiation Alert' screen, shown right after the Follow Trail screen closes. " +
              "Falls back to a child named 'Radiation Tutorial' under the screens container.")]
     [SerializeField] private GameObject radiationTutorialScreen;
+    [SerializeField] private GameObject farmInspectionTutorialScreen;
 
     [Header("Settings")]
     [Tooltip("Seconds the player must hold R / Gamepad North to close the overlay.")]
@@ -200,6 +201,8 @@ public class TutorialOverlay : MonoBehaviour
         }
         ShowScreen(radiationTutorialScreen, onComplete);
     }
+
+    public void ShowFarmInspectionTutorial() => ShowScreen(farmInspectionTutorialScreen, null);
 
     /// <summary>
     /// Triggers the slide-out animation and deactivates the overlay after the animation completes.

@@ -80,6 +80,7 @@ public class ResidentBelonging : PickableObject
         PersonalEffect.Wristwatch => 24f,
         PersonalEffect.FamilyPhoto => 9f,
         PersonalEffect.HouseKeys => -18f,
+        PersonalEffect.HumanFinger => 57f,
         PersonalEffect.PocketKnife => 38f,
         PersonalEffect.Camera => 155f,
         PersonalEffect.Cigarettes => 180f,

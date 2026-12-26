@@ -47,6 +47,8 @@ public class DoorController : Interactable, IMutantPassable, ILockable
     private NavMeshObstacle _navMeshObstacle;
 
     [Header("Lock")]
+    [Tooltip("Staff entrance. Officers unlock it as they enter or leave, and it latches on closing.")]
+    [SerializeField] private bool _staffAccess;
     [SerializeField] private MachineShake _machineShake;
     [SerializeField] private AudioSource _lockedDoorAudio;
     [SerializeField] private AudioClip _doorShakeClip;
@@ -93,6 +95,8 @@ public class DoorController : Interactable, IMutantPassable, ILockable
         if (IsServer && _lockController != null)
             _isLocked.Value = _lockController.IsLocked;
 
+        if (IsServer && _staffAccess) _isLocked.Value = !_doorOpen.Value;
+
         // Sync visual state on late join
         ApplyDoorVisuals(_doorOpen.Value, _openedIn.Value);
         ApplyLockedVisuals(_isLocked.Value);
@@ -100,7 +104,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
 
     private void Update()
     {
-        if (!_autoOpenForSuspects) return;
+        if (_staffAccess || !_autoOpenForSuspects) return;
         if (_doorOpen.Value || _isLocked.Value) return;
         if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
 
@@ -148,6 +152,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
     public override string GetInteractVerb(PlayerInteractionController player)
     {
         if (!string.IsNullOrEmpty(interactVerb)) return interactVerb;
+        if (_staffAccess) return _doorOpen.Value ? Loc.N("Close and lock") : Loc.N("Unlock and open");
         return _doorOpen.Value ? Loc.N("Close") : Loc.N("Open");
     }
 
@@ -184,7 +189,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
 
         // A locked door can still be shut if something forced it open (e.g. a fleeing mutant
         // breaking out of the booth) — the lock only blocks opening.
-        if (_isLocked.Value && !_doorOpen.Value)
+        if (!_staffAccess && _isLocked.Value && !_doorOpen.Value)
         {
             if (!_beingInteractedWith)
                 StartCoroutine(TryToOpenLockedDoor());
@@ -241,15 +246,22 @@ public class DoorController : Interactable, IMutantPassable, ILockable
             audioSource.PlayOneShot(doorCloseClip);
         }
 
-        ToggleDoorServerRpc(openedIn, NetworkManager.Singleton.LocalClientId);
+        ToggleDoorServerRpc(openedIn);
 
         yield return new WaitForSeconds(waitDelay);
         _beingInteractedWith = false;
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void ToggleDoorServerRpc(bool openedIn, ulong senderClientId)
+    private void ToggleDoorServerRpc(bool openedIn, RpcParams rpc = default)
     {
+        ulong senderClientId = rpc.Receive.SenderClientId;
+        if (_staffAccess && (!NetworkManager.ConnectedClients.TryGetValue(senderClientId, out var client) ||
+            !client.PlayerObject || Vector3.Distance(transform.position, client.PlayerObject.transform.position) > 5f))
+        {
+            BroadcastDoorStateClientRpc(_doorOpen.Value, _openedIn.Value, ulong.MaxValue);
+            return;
+        }
         // Reject toggles that raced the block (sent just before it replicated) and resync the
         // sender's predicted visuals back to the authoritative state.
         if (_interactionBlocked.Value)
@@ -261,9 +273,11 @@ public class DoorController : Interactable, IMutantPassable, ILockable
         if (_doorOpen.Value)
         {
             _doorOpen.Value = false;
+            if (_staffAccess) Lock();
         }
         else
         {
+            if (_staffAccess) Unlock();
             _openedIn.Value = openedIn;
             _doorOpen.Value = true;
         }
@@ -330,6 +344,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
     {
         if (!IsServer) return;
         _doorOpen.Value = false;
+        if (_staffAccess) Lock();
         _openedIn.Value = false;
         ForceCloseVisualsClientRpc(silent);
     }
@@ -383,6 +398,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
     public void ForceOpen(bool openedIn = false)
     {
         if (!IsServer) return;
+        if (_staffAccess && IsLocked) Unlock();
         _openedIn.Value = openedIn;
         _doorOpen.Value = true;
         BroadcastDoorStateClientRpc(true, openedIn, ulong.MaxValue);
@@ -426,7 +442,7 @@ public class DoorController : Interactable, IMutantPassable, ILockable
     /// </summary>
     public void ForceOpenForFleeingMutant(Vector3 mutantPosition)
     {
-        if (!IsServer || _doorOpen.Value) return;
+        if (!IsServer || _doorOpen.Value || (_staffAccess && IsLocked)) return;
         bool openedIn = Vector3.Dot(transform.forward, transform.position - mutantPosition) > 0f;
         ForceOpen(openedIn);
         Debug.Log($"[DoorController] Door '{gameObject.name}' forced open by fleeing mutant (locked: {_isLocked.Value}).");

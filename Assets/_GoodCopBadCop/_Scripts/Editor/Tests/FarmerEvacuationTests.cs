@@ -6,6 +6,43 @@ using UnityEngine;
 public class FarmerEvacuationTests
 {
     [Test]
+    public void ArrestRemainsPendingUntilAdmissionAndProtectsFarmerAfterRelease()
+    {
+        var state = new FarmSurvey();
+        Assert.AreEqual(FarmStatus.AwaitingOrder, state.PendingOrder);
+        state.ArrestOrdered = true;
+        Assert.AreEqual(FarmStatus.AwaitingCuffs, state.PendingOrder);
+        state.Cuffed = true;
+        Assert.AreEqual(FarmStatus.Escorting, JsonUtility.FromJson<FarmSurvey>(JsonUtility.ToJson(state)).PendingOrder);
+        for (int day = 8; day <= 15; day++)
+            Assert.AreEqual(day < 10 ? FarmStatus.Quarantined : FarmStatus.Vacant,
+                FarmerEvacuation.StatusFor(day, FarmerDecision.Quarantined, false));
+    }
+
+    [Test]
+    public void RabbitWaitsForChoresAndSurvivesReload()
+    {
+        var state = new FarmSurvey { Interviewed = true };
+        state.Record(FarmSite.Trough);
+        Assert.False(state.StartAmbush());
+        for (int i = 0; i < FarmSurvey.NestCount; i++)
+        {
+            Assert.True(state.Dig(i));
+            Assert.False(state.StartAmbush());
+            if (i < FarmSurvey.NestCount - 1) state.Roaches = 0;
+        }
+        Assert.False(state.StartAmbush());
+        state.Roaches = 0;
+        Assert.True(state.StartAmbush());
+        state = JsonUtility.FromJson<FarmSurvey>(JsonUtility.ToJson(state));
+        Assert.AreEqual(FarmRabbit.Attacking, state.Rabbit);
+        Assert.False(state.StartAmbush());
+        state.Rabbit = FarmRabbit.Defeated;
+        state = JsonUtility.FromJson<FarmSurvey>(JsonUtility.ToJson(state));
+        Assert.False(state.StartAmbush());
+    }
+
+    [Test]
     public void OlderSavesOfferOrderOnlyAtDusk()
     {
         var choice = JsonUtility.FromJson<SaveSlot>("{}").FarmerDecision;
@@ -28,28 +65,63 @@ public class FarmerEvacuationTests
     }
 
     [Test]
-    public void RequiresInterviewAndThreeDistinctReadings()
+    public void RequiresInterviewAndFiveDistinctNestsWithoutScans()
     {
         var survey = new FarmSurvey();
-        Assert.False(survey.Record(FarmSite.House));
+        Assert.False(survey.Dig(0));
         Assert.False(survey.Turn(FarmTap.Tank));
         survey.Interviewed = true;
-        Assert.False(survey.Record(FarmSite.Well));
-        Assert.True(survey.Record(FarmSite.Garden));
-        Assert.False(survey.Record(FarmSite.Garden));
-        Assert.True(survey.Record(FarmSite.Trough));
-        Assert.AreEqual(FarmerDecision.Undecided, survey.Decide(1));
-        Assert.True(survey.Record(FarmSite.House));
-        Assert.AreEqual(12, survey.BugsLeft);
-        Assert.AreEqual(FarmerDecision.Undecided, survey.Decide(0));
+        Assert.False(survey.Dig(-1));
+        Assert.False(survey.Dig(5));
+        foreach (int index in new[] {4, 2, 0, 3, 1})
+        {
+            Assert.True(survey.Dig(index));
+            Assert.AreEqual(FarmSurvey.RoachCount, survey.BugsLeft);
+            Assert.False(survey.Dig((index + 1) % 5));
+            Assert.False(survey.Complete);
+            survey.Roaches = 0;
+            Assert.False(survey.Dig(index));
+        }
+        Assert.True(survey.Complete);
+        Assert.Zero(survey.Samples);
+        Assert.True(survey.StartAmbush());
+        Assert.False(survey.StartAmbush());
+        survey.Rabbit = FarmRabbit.Defeated;
+    }
+
+    [Test]
+    public void RoachProgressSurvivesReloadAndCountsOnlyDistinctKills()
+    {
+        var survey = new FarmSurvey { Interviewed = true };
+        Assert.Zero(survey.RoachesKilled);
+        Assert.True(survey.Dig(1));
+        Assert.Zero(survey.RoachesKilled);
+        survey.Roaches &= ~(1u << 5);
+        Assert.AreEqual(1, survey.RoachesKilled);
+        survey = JsonUtility.FromJson<FarmSurvey>(JsonUtility.ToJson(survey));
+        survey.Roaches &= ~(1u << 5);
+        Assert.AreEqual(1, survey.RoachesKilled);
         survey.Roaches = 0;
-        Assert.AreEqual(FarmerDecision.Stay, survey.Decide(1));
+        Assert.AreEqual(FarmSurvey.RoachCount, survey.RoachesKilled);
+        Assert.False(survey.Complete);
+    }
+
+    [Test]
+    public void ScannerCannotReleaseRoachesOrReplaceDigging()
+    {
+        var state = new FarmSurvey { Interviewed = true };
+        Assert.True(state.Record(FarmSite.Garden));
+        Assert.True(state.Record(FarmSite.House));
+        Assert.True(state.Record(FarmSite.Trough));
+        Assert.Zero(state.BugsLeft);
+        Assert.False(state.Complete);
+        Assert.False(state.StartAmbush());
     }
 
     [Test]
     public void CleanWaterMustDisplaceDirtyWaterAndReachTheGarden()
     {
-        var s = new FarmSurvey { Interviewed = true, Samples = 7 };
+        var s = new FarmSurvey { Interviewed = true, DugNests = 31 };
         Assert.Less(s.Reading(FarmSite.House), 60);
         Assert.That(s.Reading(FarmSite.Trough), Is.InRange(60f, 99f));
         Assert.Greater(s.Reading(FarmSite.Garden), 100);
@@ -64,12 +136,9 @@ public class FarmerEvacuationTests
         s.Turn(FarmTap.Drain);
         Assert.True(s.Restored);
         Assert.Less(s.Reading(FarmSite.Garden), 60);
-        Assert.AreEqual(FarmerDecision.Evacuate, s.Decide(0));
-        Assert.AreEqual(FarmerDecision.Saved, s.Decide(1));
-        Assert.AreEqual(FarmStatus.Harvest, FarmerEvacuation.StatusFor(13, s.Decide(1), false));
+        s.Rabbit = FarmRabbit.Defeated;
         s.Turn(FarmTap.Well);
         Assert.False(s.Restored);
-        Assert.AreEqual(FarmerDecision.Stay, s.Decide(1));
     }
 
     [Test]
@@ -105,6 +174,81 @@ public class FarmerEvacuationTests
         Assert.AreEqual(AnomalyController.FULLY_MUTATED_THRESHOLD, survey.InfectionOn(15, route, 0, range));
         Assert.AreEqual(FarmStatus.Mutated, FarmerEvacuation.StatusFor(15, route, false));
         Assert.AreEqual(FarmStatus.Vacant, FarmerEvacuation.StatusFor(15, FarmerDecision.Evacuate, true));
+    }
+
+    [Test]
+    public void FarmUsesAnimatedNetworkMutantWithMeleeContact()
+    {
+        var farm = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/_GoodCopBadCop/_Prefabs/Environment/Farm irrigation.prefab").GetComponent<FarmIrrigation>();
+        var bug = farm.roach;
+        Assert.AreEqual("Mutant_Roach Variant", bug.name);
+        Assert.IsNotNull(bug.GetComponent<Unity.Netcode.NetworkObject>());
+        Assert.IsNotNull(bug.GetComponent<GoodCopBadCop.Enemies.MutantRoachPose>());
+        var skin = bug.GetComponentInChildren<SkinnedMeshRenderer>();
+        Assert.AreEqual(19, skin.bones.Length);
+        var pose = bug.GetComponent<GoodCopBadCop.Enemies.MutantRoachPose>();
+        Assert.False(pose.splatter.transform.IsChildOf(pose.shell));
+        Assert.False(pose.splatter.activeSelf);
+        var weights = skin.sharedMesh.boneWeights;
+        foreach (var leg in pose.legs)
+        {
+            var knee = leg.GetChild(0);
+            int index = System.Array.IndexOf(skin.bones, knee);
+            Assert.GreaterOrEqual(index, 0);
+            Assert.Greater(knee.GetChild(0).localPosition.magnitude, .05f);
+            Assert.True(System.Array.Exists(weights, w => w.boneIndex0 == index && w.weight0 > .95f));
+        }
+        Assert.AreEqual(skin.bones.Length, skin.sharedMesh.bindposes.Length);
+        var data = (MutantEnemyData)new UnityEditor.SerializedObject(bug).FindProperty("data").objectReferenceValue;
+        Assert.AreEqual(1, data.maxHealth);
+        Assert.Greater(data.damagePerHit, 0);
+        var bite = bug.GetComponentInChildren<MutantAttackHitbox>();
+        float radius = new UnityEditor.SerializedObject(bite).FindProperty("sphereRadius").floatValue;
+        Assert.GreaterOrEqual(bite.transform.localPosition.z + radius, data.attackRange);
+    }
+
+    [Test]
+    public void DistantRoachesShareThreeInstancedPoses()
+    {
+        var pose = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/_GoodCopBadCop/_Prefabs/Characters/Mutants/Mutant_Roach Variant.prefab")
+            .GetComponent<GoodCopBadCop.Enemies.MutantRoachPose>();
+        Assert.True(pose.distanceMaterial.enableInstancing);
+        Assert.AreEqual(3, pose.distancePoses.Length);
+        foreach (var mesh in pose.distancePoses)
+        {
+            Assert.Greater(mesh.vertexCount, 0);
+            Assert.Zero(mesh.bindposes.Length);
+        }
+    }
+
+    [Test]
+    public void NestWaveSettlesOnFloorBelowRoof()
+    {
+        var config = ScriptableObject.CreateInstance<CockroachSwarmConfig>();
+        var floor = new GameObject("Nest floor");
+        var roof = new GameObject("Nest roof");
+        try
+        {
+            floor.layer = roof.layer = 2;
+            floor.transform.position = new Vector3(1000, 100, 1000);
+            roof.transform.position = floor.transform.position + Vector3.up * 5;
+            floor.AddComponent<BoxCollider>().size = roof.AddComponent<BoxCollider>().size = new Vector3(6, .2f, 6);
+            Physics.SyncTransforms();
+            using var sim = new CockroachSwarmSimulation(config, 1 << 2);
+            sim.SetObjectiveSwarm(floor.transform.position + Vector3.up * .2f, 1u << 20);
+            sim.Schedule(.05f, .05f);
+            sim.Complete();
+            Assert.AreEqual(1, sim.Roaches[0].Settled);
+            Assert.AreEqual(100.1f, sim.Roaches[0].Position.y, .01f);
+        }
+        finally
+        {
+            Object.DestroyImmediate(roof);
+            Object.DestroyImmediate(floor);
+            Object.DestroyImmediate(config);
+        }
     }
 
     [Test]

@@ -80,6 +80,15 @@ public class HeldItemZoomable : MonoBehaviour
     public bool HidePlayerArms => _hidePlayerArms;
     public bool InspectWhileZoomed => _inspectWhileZoomed;
 
+    // Small props share the ID card view, but use can steal, consume or activate them.
+    public void ConfigureSmallItem()
+    {
+        _inspectWhileZoomed = false;
+        _autoFitPadding = 1.45f;
+        _panX = .3f;
+        _panY = .25f;
+    }
+
     /// <summary>Whether zoom may start on this item right now.</summary>
     public virtual bool CanBeginZoom => isActiveAndEnabled;
 

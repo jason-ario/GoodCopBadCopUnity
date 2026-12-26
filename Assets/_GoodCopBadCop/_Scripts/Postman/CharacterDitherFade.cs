@@ -69,6 +69,16 @@ namespace GoodCopBadCop.Visuals
             }
         }
 
+        // Some civilian outfits use the sketch or lit shader. Keep their textures and
+        // colours, but use the character shader for the last few steps of a one-way exit.
+        public void IncludeOpaqueAccessories()
+        {
+            if (_materials != null) return;
+            _accessoryShader = Shader.Find("Toony Colors Pro 2/User/Character Shader");
+        }
+
+        private Shader _accessoryShader;
+
         private void EnsureMaterials()
         {
             if (_materials != null) return;
@@ -87,12 +97,16 @@ namespace GoodCopBadCop.Visuals
                 {
                     if (shared != null && shared.HasProperty(DitherFadeId)) { hasFadeProperty = true; break; }
                 }
-                if (!hasFadeProperty) continue;
+                if (!hasFadeProperty && !_accessoryShader) continue;
+                if (_accessoryShader && (!r.enabled || !r.gameObject.activeInHierarchy)) continue;
 
                 foreach (Material instance in r.materials)
                 {
                     if (instance == null) continue;
                     _instancedMaterials.Add(instance);
+                    if (_accessoryShader && !instance.HasProperty(DitherFadeId) &&
+                        instance.renderQueue <= 2500 && instance.HasProperty("_BaseMap"))
+                        instance.shader = _accessoryShader;
                     if (instance.HasProperty(DitherFadeId))
                         _materials.Add(instance);
                 }

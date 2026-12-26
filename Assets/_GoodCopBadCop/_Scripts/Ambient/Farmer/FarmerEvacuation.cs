@@ -1,5 +1,4 @@
 using GoodCopBadCop.Enemies;
-using GoodCopBadCop.CockroachSwarm;
 using System;
 using Unity.Netcode;
 using UnityEngine;
@@ -7,8 +6,8 @@ using UnityEngine.AI;
 
 namespace GoodCopBadCop.Ambient
 {
-    public enum FarmerDecision : byte { Undecided, Evacuate, Stay, Saved }
-    public enum FarmStatus : byte { Chores, AwaitingOrder, WaitingForTruck, Staying, Vacant, Mutated, Harvest }
+    public enum FarmerDecision : byte { Undecided, Evacuate, Stay, Saved, Quarantined }
+    public enum FarmStatus : byte { Chores, AwaitingOrder, WaitingForTruck, Staying, Vacant, Mutated, Harvest, AwaitingCuffs, Escorting, Quarantined }
 
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public sealed partial class FarmerEvacuation : NetworkBehaviour, IDailyTask, ISuspectTalkOverride
@@ -32,14 +31,14 @@ namespace GoodCopBadCop.Ambient
         SuspectCharacter _farmer;
         ScriptedObjectiveThreat _objective;
         FarmerDecision _decision;
-        RabbitMonster _rabbit;
-        CockroachSwarmManager _swarm;
         bool _talking;
         int _generation;
 
         public static FarmStatus StatusFor(int day, FarmerDecision decision, bool dusk)
         {
             if (day < 8) return FarmStatus.Chores;
+            if (decision == FarmerDecision.Quarantined)
+                return day < 8 + SuspectRunRecords.QuarantineDurationDays ? FarmStatus.Quarantined : FarmStatus.Vacant;
             if (day == 8)
             {
                 if (decision == FarmerDecision.Evacuate) return FarmStatus.WaitingForTruck;
@@ -61,8 +60,6 @@ namespace GoodCopBadCop.Ambient
                 CampaignManager.OnDayChanged += BeginDay;
                 BeginDay(CampaignManager.Instance?.CurrentDay ?? 0);
             }
-            _swarm = CockroachSwarmManager.Instance;
-            if (IsServer && _swarm) _swarm.ObjectiveKills += OnCropKills;
             _survey.OnValueChanged += PresentSurvey;
             _status.OnValueChanged += Present;
             Present(FarmStatus.Chores, Status);
@@ -70,14 +67,12 @@ namespace GoodCopBadCop.Ambient
 
         public override void OnNetworkDespawn()
         {
+            StopEscort();
+            RemoveCuffs();
             EndHazards();
+            foreach (var nest in irrigation.nests) nest.Show(false, false, false, false);
             ++_generation;
             CampaignManager.OnDayChanged -= BeginDay;
-            if (_swarm)
-            {
-                _swarm.ObjectiveKills -= OnCropKills;
-                _swarm.SetObjectiveSwarm(default, 0);
-            }
             _survey.OnValueChanged -= PresentSurvey;
             _status.OnValueChanged -= Present;
             ClearObjective();
@@ -93,7 +88,15 @@ namespace GoodCopBadCop.Ambient
             var slot = SaveDataManager.Instance?.ActiveSlot;
             if (slot != null) _decision = slot.FarmerDecision;
             else if (day <= 8) _decision = FarmerDecision.Undecided;
-            if (slot != null || day <= 8) _survey.Value = slot?.FarmSurvey ?? default;
+            if (slot != null || day <= 8)
+            {
+                var saved = slot?.FarmSurvey ?? default;
+                // Retire unfinished inspections when loading a previous day-eight checkpoint.
+                saved.Interviewed = false;
+                saved.Roaches = 0;
+                saved.Rabbit = FarmRabbit.Waiting;
+                _survey.Value = saved;
+            }
             var data = _farmer.Data;
             int score = _survey.Value.InfectionOn(day, _decision, data.startingInfectionScore, data.dailyInfectionProgression);
             if (score > 0 || _farmer.InfectionScore > 0)
@@ -112,11 +115,7 @@ namespace GoodCopBadCop.Ambient
                 return;
             }
             ShiftManager.Instance.RegisterPendingDailyTask(this);
-            _status.Value = StatusFor(8, _decision, true);
-            const string meterId = "Farm/FieldMeter";
-            if (!PickableObjectRegistry.Instance.TryGetPickable(meterId, out _))
-                PickableObjectRegistry.SpawnRuntimeItemServer(irrigation.counter,
-                    irrigation.equipmentShelf.position, irrigation.counter.PickUpPrefab.transform.rotation, meterId);
+            _status.Value = _survey.Value.PendingOrder;
         }
 
         void ClearObjective()
@@ -128,60 +127,79 @@ namespace GoodCopBadCop.Ambient
 
         void PresentSurvey(FarmSurvey before, FarmSurvey after)
         {
-            if (after.Roaches != before.Roaches)
-            {
-                SyncInfestation();
-                if (after.Samples == before.Samples) { RefreshObjective(); return; }
-            }
+            bool dug = before.DugNests != after.DugNests;
+            if (dug || after.Roaches != before.Roaches || after.Interviewed != before.Interviewed)
+                SyncInfestation(dug && before.Interviewed && after.Roaches != 0);
             irrigation.Show(after, true);
             if (SurveyActive) irrigation.OnSurveyChanged(before, after);
-            if (after.Interviewed != before.Interviewed || after.Samples != before.Samples)
+            if (after.Interviewed != before.Interviewed || after.Rabbit != before.Rabbit ||
+                dug || (before.Roaches != 0 && after.Roaches == 0))
+            {
+                if (!dug && before.Roaches != 0 && after.Roaches == 0)
+                    _objective?.UpdateText(RoachProgress(after), string.Empty);
                 RefreshObjective();
+            }
+            else if (SurveyActive && before.Roaches != after.Roaches)
+                _objective?.UpdateText(RoachProgress(after), string.Empty);
             if (after.GiftDelivered != before.GiftDelivered && Status == FarmStatus.Harvest)
                 _farmer.SetDialogueInteractionDisabled(after.GiftDelivered);
         }
 
-        void SyncInfestation()
-        {
-            if (!_swarm) return;
-            Vector3 nest = irrigation.transform.TransformPoint(irrigation.garden.center);
-            nest.y = irrigation.transform.position.y + .14f;
-            _swarm.SetObjectiveSwarm(nest, SurveyActive ? _survey.Value.Roaches : 0);
-        }
-
-        void OnCropKills(uint survivors)
+        void SyncInfestation(bool impact = false)
         {
             var state = _survey.Value;
-            if (!IsServer || !SurveyActive || state.Roaches == 0) return;
-            state.Roaches &= survivors;
+            for (int i = 0; i < irrigation.nests.Length; i++)
+                irrigation.nests[i].Show(SurveyActive, state.Dug(i), state.Roaches == 0, impact && state.ActiveNest == i);
+            if (IsServer && SurveyActive && state.Roaches != 0 && !_releasing)
+                StartCoroutine(ReleaseRoaches(state.ActiveNest));
+        }
+
+        public void Dig(FarmNest nest, Shovel shovel)
+        {
+            int index = Array.IndexOf(irrigation.nests, nest);
+            if (index >= 0) DigRpc(index, shovel.NetworkObject);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        void DigRpc(int index, NetworkObjectReference tool, RpcParams rpc = default)
+        {
+            ulong id = rpc.Receive.SenderClientId;
+            var state = _survey.Value;
+            if (!SurveyActive || !state.Dig(index) || !tool.TryGet(out var obj) ||
+                !obj.TryGetComponent<Shovel>(out var shovel) || !shovel.IsHeld || shovel.HolderClientId != id ||
+                !NetworkManager.ConnectedClients.TryGetValue(id, out var client) || !client.PlayerObject) return;
+            Vector3 feet = client.PlayerObject.transform.position;
+            Vector3 mound = irrigation.nests[index].transform.position;
+            if (Vector3.Distance(feet, mound) > 3.3f ||
+                Physics.Linecast(feet + Vector3.up * 1.45f, mound + Vector3.up * .36f,
+                    Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Body", "Arms"), QueryTriggerInteraction.Ignore)) return;
             SaveSurvey(state);
         }
+
+        static string RoachProgress(FarmSurvey state) =>
+            string.Format(Loc.N("Kill Roaches {0}/{1}"), state.RoachesKilled, FarmSurvey.RoachCount);
 
         void RefreshObjective()
         {
             ClearObjective();
-            if (Status != FarmStatus.AwaitingOrder) return;
-            var state = _survey.Value;
-            if (!state.Interviewed)
-                _objective = new ScriptedObjectiveThreat(Loc.N("Deliver the evacuation order"), Loc.N("Talk to the farmer by the barn"));
-            else if (state.Roaches != 0)
-                _objective = new ScriptedObjectiveThreat(Loc.N("Kill the crop roaches") + " (" + state.BugsLeft + ")",
-                    Loc.N("Shoot, hit or land on each roach"));
-            else if (state.Complete)
-                _objective = new ScriptedObjectiveThreat(Loc.N("Return to the farmer"), Loc.N("Decide whether to enforce the order"));
-            else
+            _objective = Status switch
             {
-                var sites = new System.Collections.Generic.List<string>();
-                if (!state.Sampled(FarmSite.House)) sites.Add(Loc.T("Farmhouse"));
-                if (!state.Sampled(FarmSite.Trough)) sites.Add(Loc.T("Trough"));
-                if (!state.Sampled(FarmSite.Garden)) sites.Add(Loc.T("Pumpkin patch"));
-                _objective = new ScriptedObjectiveThreat(Loc.N("Scan with the Geiger counter"), string.Join(" • ", sites));
-            }
+                FarmStatus.AwaitingOrder => new ScriptedObjectiveThreat(Loc.N("Deliver the evacuation order"), Loc.N("Bring the handcuffs from the checkpoint supply box. Talk to the farmer by the barn.")),
+                FarmStatus.AwaitingCuffs => new ScriptedObjectiveThreat(Loc.N("Handcuff the farmer"), Loc.N("Equip the handcuffs from the checkpoint supply box")),
+                FarmStatus.Escorting => new ScriptedObjectiveThreat(Loc.N("Escort the farmer to quarantine"), Loc.N("Take him through the quarantine gate. Talk to him at intake.")),
+                _ => null
+            };
+            if (_objective == null) return;
             TaskRegistry.Instance.AddThreat(_objective);
         }
 
         void Present(FarmStatus previous, FarmStatus next)
         {
+            if (previous == FarmStatus.Escorting && next != previous)
+            {
+                StopEscort();
+                RemoveCuffs();
+            }
             SyncInfestation();
             irrigation.Show(_survey.Value, false);
             if (!SurveyActive) irrigation.StopVisit();
@@ -191,7 +209,7 @@ namespace GoodCopBadCop.Ambient
             if (previous == FarmStatus.Mutated && next != previous) _farmer.ShowBaseVariantLocal(0);
             if (_farmer.AreVisualsHidden != (next == FarmStatus.Vacant))
                 _farmer.SetVisualsHiddenLocal(next == FarmStatus.Vacant);
-            _farmer.SetDialogueInteractionDisabled((next == FarmStatus.Harvest && _survey.Value.GiftDelivered) || next is FarmStatus.WaitingForTruck or FarmStatus.Staying or FarmStatus.Vacant);
+            _farmer.SetDialogueInteractionDisabled((next == FarmStatus.Harvest && _survey.Value.GiftDelivered) || next is FarmStatus.AwaitingCuffs or FarmStatus.WaitingForTruck or FarmStatus.Staying or FarmStatus.Vacant);
             if (next == FarmStatus.Chores)
             {
                 chores.StartChores();
@@ -201,12 +219,22 @@ namespace GoodCopBadCop.Ambient
             chores.StopChores();
             if (TryGetComponent(out NavMeshAgent agent)) agent.enabled = false;
             if (next == FarmStatus.Vacant) return;
+            if (next == FarmStatus.Quarantined)
+            {
+                var bed = QuarantineWard.Instance.fieldBed;
+                if (IsServer) transform.SetPositionAndRotation(bed.position, bed.rotation);
+                QuarantineWard.Seat(_farmer, 8, true);
+                return;
+            }
+            if (next == FarmStatus.Escorting && previous == FarmStatus.AwaitingCuffs) return;
             if (IsServer) transform.SetPositionAndRotation(barnLane.position, Quaternion.LookRotation(Vector3.left));
             if (next == FarmStatus.Mutated) _farmer.ShowMutatedVisualsLocal();
         }
 
         public bool TryHandleTalk(SuspectCharacter character)
         {
+            if (Status == FarmStatus.Quarantined) return false;
+            if (IsEscort) EscortRpc();
             if (Status is FarmStatus.AwaitingOrder or FarmStatus.Harvest) RequestOrderRpc();
             return Status != FarmStatus.Mutated && Status != FarmStatus.Chores;
         }
@@ -227,9 +255,8 @@ namespace GoodCopBadCop.Ambient
 
             _talking = true;
             int generation = _generation;
-            FarmerDecision answer = FarmerDecision.Undecided;
-            bool inspect = !gift && !_survey.Value.Complete;
-            var script = gift ? irrigation.harvest : inspect ? irrigation.inspection : order;
+            int choice = -1;
+            var script = gift ? irrigation.harvest : order;
             runner.PlayDialogue(_farmer, script, onComplete: () =>
             {
                 if (generation != _generation) return;
@@ -245,17 +272,20 @@ namespace GoodCopBadCop.Ambient
                     _farmer.SetInteractionLockedServer(true);
                     SaveSurvey(state);
                 }
-                else if (inspect && !state.Interviewed)
+                else if (!gift && Status == FarmStatus.AwaitingOrder)
                 {
-                    state.Interviewed = true;
-                    SaveSurvey(state);
+                    if (choice == 0)
+                    {
+                        state.ArrestOrdered = true;
+                        _status.Value = state.PendingOrder;
+                        SaveSurvey(state);
+                    }
+                    else if (choice == 1) Resolve(FarmerDecision.Stay);
                 }
-                else if (answer != FarmerDecision.Undecided && Status == FarmStatus.AwaitingOrder)
-                    Resolve(answer);
             }, lockOutsidePlayers: true, initialParticipantClientId: id, joinByInteractionOnly: true,
                 allowParticipantExit: true, hideNonParticipantUI: false, useWorldDialogueCamera: true,
                 onAbandoned: () => { if (generation == _generation) _talking = false; },
-                onChoiceAnswered: index => answer = _survey.Value.Decide(index));
+                onChoiceAnswered: index => choice = index);
         }
 
         public bool TryRead(Vector3 hit, out FarmSite site, out float reading)
@@ -279,10 +309,6 @@ namespace GoodCopBadCop.Ambient
             var site = irrigation.SiteAt(hit);
             if (!state.Record(site)) return;
             SaveSurvey(state);
-            // Only a new, server-accepted sample can start an encounter. Restoring the
-            // checkpoint or joining an existing survey never replays a completed scan.
-            if (site == FarmSite.Trough)
-                StartCoroutine(RabbitEncounter(_generation));
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -295,27 +321,10 @@ namespace GoodCopBadCop.Ambient
             if (state.Turn(tap)) SaveSurvey(state);
         }
 
-        System.Collections.IEnumerator RabbitEncounter(int generation)
-        {
-            // Give the footsteps time to approach. Never pile the ambush on a live infestation.
-            yield return new WaitForSeconds(2.5f);
-            while (generation == _generation && SurveyActive && (_talking || _survey.Value.Roaches != 0))
-                yield return null;
-            if (generation != _generation || !SurveyActive) yield break;
-
-            // Same networked wilderness prefab as the churchyard. Keep the barn outside its territory.
-            var run = irrigation.rabbitRun;
-            _rabbit = Instantiate(irrigation.rabbit, run.position, run.rotation);
-            _rabbit.TerritoryRadius = 19f;
-            _rabbit.NetworkObject.Spawn();
-        }
-
         void EndHazards()
         {
             StopAllCoroutines();
-            if (_rabbit && _rabbit.IsSpawned && IsServer && !NetworkManager.ShutdownInProgress)
-                _rabbit.NetworkObject.Despawn();
-            _rabbit = null;
+            ClearRoaches();
         }
 
         void SaveSurvey(FarmSurvey state)
@@ -342,7 +351,7 @@ namespace GoodCopBadCop.Ambient
                     SaveDataManager.Instance.ActiveSlot.FarmSurvey = exposed;
             }
             _decision = answer;
-            _farmer.SetInteractionLockedServer(true);
+            _farmer.SetInteractionLockedServer(answer != FarmerDecision.Quarantined);
             _status.Value = StatusFor(8, answer, true);
             var save = SaveDataManager.Instance;
             var shift = ShiftManager.Instance;

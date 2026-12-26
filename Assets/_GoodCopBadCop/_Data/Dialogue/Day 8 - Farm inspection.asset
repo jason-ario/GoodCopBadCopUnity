@@ -14,8 +14,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
   isForced: 0
   nodes:
+  - type: 1
+    npcLine: What's that paper you've got there, officer?
+    animationTrigger: 
+    expression: 
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: You must evacuate the area.
+      npcResponse: My great-grandfather built this house. Four generations at the same table. I won't be the one to leave.
+      animationTrigger:
+      expression:
+      playLaughSfx: 0
+    - playerChoiceText: This is an irradiated zone. It isn't safe here.
+      npcResponse: I believe your meter. My family's farmed here for four generations. Who gets the land if I go?
+      animationTrigger:
+      expression:
+      playLaughSfx: 0
   - type: 0
-    npcLine: Evacuate? Check for yourself. There's a Geiger counter on the table.
+    npcLine: The next village voted against the governor. Then came the orders to leave. His brother owns those fields now.
     animationTrigger: 
     expression: 
     cameraTrigger: 
@@ -25,17 +45,7 @@ MonoBehaviour:
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Rainwater for us. Well water for the trough and pumpkins. We used to flush the line till it ran clear.
-    animationTrigger: 
-    expression: 
-    cameraTrigger: 
-    wobbleProfileOverride: {fileID: 0}
-    fontOverride: {fileID: 0}
-    playLaughSfx: 0
-    unskippable: 0
-    choices: []
-  - type: 0
-    npcLine: Mind the bugs. And that rabbit. Used to be cute. Still eats my pumpkins, though.
+    npcLine: Something's eating my pumpkins. Five mounds came up overnight. One's inside the house. Take my shovel and see what's underneath.
     animationTrigger: 
     expression: 
     cameraTrigger: 

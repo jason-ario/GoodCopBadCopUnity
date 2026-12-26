@@ -7,7 +7,7 @@ using UnityEngine;
 /// Takes over the cultist's Talk interaction (<see cref="ISuspectTalkOverride"/>) so talking to
 /// any member of the crowd asks the server to start the recruitment dialogue.
 /// </summary>
-public class CultGateCultist : MonoBehaviour, ISuspectTalkOverride
+public class CultGateCultist : TorchBearer, ISuspectTalkOverride
 {
     private CultGateEvent _owner;
     private SuspectCharacter _character;
@@ -18,6 +18,20 @@ public class CultGateCultist : MonoBehaviour, ISuspectTalkOverride
     {
         _owner = owner;
         _character = character;
+    }
+
+    internal void CarryTorch(LampDayEvent procession)
+    {
+        if (HasTorch || procession == null) return;
+        procession.AttachProcessionTorch(this);
+        if (!HasTorch) return;
+
+        foreach (var animator in GetComponentsInChildren<Animator>())
+        {
+            if (!animator.isActiveAndEnabled || !animator.runtimeAnimatorController) continue;
+            int layer = animator.GetLayerIndex("Torch Hold");
+            if (layer >= 0) animator.SetLayerWeight(layer, 1f);
+        }
     }
 
     public bool TryHandleTalk(SuspectCharacter character)

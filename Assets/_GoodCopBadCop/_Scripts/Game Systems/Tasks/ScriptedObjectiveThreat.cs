@@ -12,8 +12,17 @@ public class ScriptedObjectiveThreat : ISystemicThreat
         ThreatDescription = threatDescription;
     }
 
-    public string ThreatName { get; }
-    public string ThreatDescription { get; }
+    public string ThreatName { get; private set; }
+    public string ThreatDescription { get; private set; }
+
+    // Keep the same HUD row while its progress changes. Removing it plays the completion animation.
+    public void UpdateText(string name, string description)
+    {
+        if (ThreatName == name && ThreatDescription == description) return;
+        ThreatName = name;
+        ThreatDescription = description;
+        if (TaskRegistry.IsRegistered(this)) TaskRegistry.Instance.NotifyTaskStateChanged();
+    }
 
     /// <summary>Always active while shown — removed outright once the step is done.</summary>
     public float ThreatLevel => 1f;

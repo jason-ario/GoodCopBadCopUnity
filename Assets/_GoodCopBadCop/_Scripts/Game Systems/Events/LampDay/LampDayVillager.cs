@@ -12,11 +12,10 @@ using UnityEngine;
 /// </list>
 /// Villagers are not mutant targets and can't be killed: Lamp Day mutants hunt the players only.
 /// </summary>
-public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
+public class LampDayVillager : TorchBearer, ISuspectTalkOverride
 {
     private LampDayEvent _owner;
     private SuspectCharacter _character;
-    private GameObject _torch;
 
     public SuspectCharacter Character => _character;
 
@@ -154,6 +153,22 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
         }
     }
 
+    // ── ISuspectTalkOverride (local, interacting client) ──────────────────────
+
+    public bool TryHandleTalk(SuspectCharacter character)
+    {
+        if (_owner == null) return true;
+        _owner.RequestTalkToVillager(character);
+        return true;
+    }
+}
+
+/// <summary>Shared local hand prop. Dialogue and locomotion stay with the event-specific companion.</summary>
+public abstract class TorchBearer : MonoBehaviour
+{
+    private GameObject _torch;
+    public bool HasTorch => _torch != null;
+
     /// <summary>
     /// Local. Parents the torch prop to the right hand. Size and offset are in world metres and are
     /// independent of the rig's bone scale (imported rigs carry large bone scales, which made the
@@ -170,7 +185,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
         Transform hand = FindRightHand(out Transform knuckle);
         if (hand == null)
         {
-            Debug.LogWarning($"[LampDayVillager] '{name}' has no humanoid right-hand bone; torch skipped.", this);
+            Debug.LogWarning($"[TorchBearer] '{name}' has no humanoid right-hand bone; torch skipped.", this);
             return;
         }
 
@@ -196,7 +211,7 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
     private float _gripHeight;
     private float _handFollow;
 
-    private void LateUpdate()
+    protected void LateUpdate()
     {
         SeatTorch();
     }
@@ -237,14 +252,5 @@ public class LampDayVillager : MonoBehaviour, ISuspectTalkOverride
             return hand;
         }
         return null;
-    }
-
-    // ── ISuspectTalkOverride (local, interacting client) ──────────────────────
-
-    public bool TryHandleTalk(SuspectCharacter character)
-    {
-        if (_owner == null) return true;
-        _owner.RequestTalkToVillager(character);
-        return true;
     }
 }

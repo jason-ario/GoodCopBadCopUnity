@@ -178,7 +178,7 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 		// _WormTint      : rgb = bruise tint, a = tint strength
 		// _WormShade     : x = per-pixel bump strength (normal tilt multiplier), y = flank crease darkening
 		#define WORM_MAX_SEGMENTS 8
-		#define WORM_MAX_COUNT 5
+		#define WORM_MAX_COUNT 2
 		float4 _WormBounds[WORM_MAX_COUNT]; // center.xyz and squared influence radius
 		float4 _WormPoints[WORM_MAX_SEGMENTS * WORM_MAX_COUNT];
 		float4 _WormSides[WORM_MAX_SEGMENTS * WORM_MAX_COUNT];
@@ -510,6 +510,7 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 
 			#pragma vertex Vertex
 			#pragma fragment Fragment
+			#include "Assets/_GoodCopBadCop/_Shaders/SkyRim.hlsl"
 
 			//--------------------------------------
 			// Toony Colors Pro 2 keywords
@@ -863,6 +864,7 @@ Shader "Toony Colors Pro 2/User/Character Shader"
 
 				// apply ambient
 				color += indirectDiffuse;
+				color += SkyRim(positionWS, normalWS, occlusion);
 
 				// Black Eyes effect — applied after full lighting is composited.
 				// Zeroing the lit color at the masked region ensures the eyes are

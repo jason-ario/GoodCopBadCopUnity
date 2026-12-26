@@ -5,6 +5,21 @@ public class PickableItemData : ScriptableObject
 {
     [SerializeField] private GameObject pickUpPrefab;
     public GameObject PickUpPrefab => pickUpPrefab;
+    [Tooltip("Allow a close look with the document zoom key, without triggering the item's use action.")]
+    public bool inspectInHand;
+    [Min(.1f), Tooltip("Uniform size of the physical pickup, including its colliders and inspection tray copy.")]
+    public float pickupScale = 1f;
+
+    // Called once before the pickup caches its rest scale. This includes scene
+    // belongings, which share item data with their inventory counterparts.
+    public void ConfigurePickup(GameObject pickup)
+    {
+        if (pickupScale > 0f && pickupScale != 1f)
+            pickup.transform.localScale *= pickupScale;
+        if (inspectInHand && !pickup.TryGetComponent<HeldItemZoomable>(out _))
+            pickup.AddComponent<HeldItemZoomable>().ConfigureSmallItem();
+    }
+
     public bool canBeHung = false;
 
     [Tooltip("When false, this item cannot be charged/thrown via ThrowController (e.g. stamps). Held/placed normally as usual.")]

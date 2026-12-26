@@ -594,6 +594,7 @@ public partial class MutantEnemy : NetworkBehaviour
     /// this to distinguish a genuine roaming/hostile mutant from a suspect that hasn't turned
     /// yet. Server value, replicated to every client via NetworkVariable.
     /// </summary>
+    internal bool IsPermanentCorpse => _isPermanentCorpse.Value;
     public bool IsActive => _isActive.Value;
 
     /// <summary>
@@ -780,6 +781,7 @@ public partial class MutantEnemy : NetworkBehaviour
 
     private void Awake()
     {
+        GoodCopBadCop.Effects.ActorRimRenderer.Register(this);
         _agent = GetComponent<NavMeshAgent>();
         _suspectBehaviour = GetComponent<MutantSuspectBehaviour>();
 
@@ -3856,6 +3858,8 @@ public partial class MutantEnemy : NetworkBehaviour
     [ClientRpc]
     private void TriggerAttackAnimationClientRpc(bool useSecondAttack)
     {
+        if (TryGetComponent<GoodCopBadCop.Enemies.MutantRoachPose>(out var roach))
+            roach.Bite(GetAttackHitDelay(useSecondAttack));
         if (animator != null)
         {
             // Use CrossFade to authoritatively force the animator into the attack state.
@@ -4702,12 +4706,22 @@ public partial class MutantEnemy : NetworkBehaviour
 
         // ── Side effects (isolated — a failure here must not resurrect a zombie) ─
 
+        // Nest pests count toward their own wave, without mutant loot or bounty credit.
+        if (TryGetComponent<GoodCopBadCop.Enemies.MutantRoachPose>(out var roach) && roach.IsNestPest)
+        {
+            RunDeathStep("OnRemovedFromPlay", () => OnRemovedFromPlay?.Invoke());
+            return;
+        }
+
         // Notify any scripted task systems (e.g. KillMutantTask) that this enemy died.
         RunDeathStep("OnAnyMutantKilled", () => OnAnyMutantKilled?.Invoke());
         RunDeathStep("OnRemovedFromPlay", () => OnRemovedFromPlay?.Invoke());
 
         // Attempt to drop a MutantBit if the night phase is active.
         RunDeathStep("mutant bit drop", () => MutantThreat.Instance?.TryDropBitAt(transform.position));
+
+        // Ambient roaches also leave only their timed splatter, never invisible collectible junk.
+        if (roach) return;
 
         // Leave blood splatters on a permanent kill. Chunk drops are opt-in.
         RunDeathStep("gore burst", SpawnDeathGoreBurst);

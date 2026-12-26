@@ -1600,7 +1600,12 @@ public class LampDayEvent : NetworkBehaviour, IDailyTask
     private void AttachProcessionVisuals(LampDayVillager villager)
     {
         if (_useCeremonyAttire) CeremonyWardrobe.Dress(villager.Character);
-        villager.AttachTorch(_torchPrefab, _torchGripOffset, _torchWorldScale, _torchGripHeight, _torchHandFollow);
+        AttachProcessionTorch(villager);
+    }
+
+    internal void AttachProcessionTorch(TorchBearer bearer)
+    {
+        bearer.AttachTorch(_torchPrefab, _torchGripOffset, _torchWorldScale, _torchGripHeight, _torchHandFollow);
     }
 
     private static NavMeshAgent GetActiveAgent(LampDayVillager v)

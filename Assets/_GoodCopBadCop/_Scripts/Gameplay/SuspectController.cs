@@ -191,6 +191,12 @@ public partial class SuspectController : NetworkBehaviour
     [SerializeField] private Transform spawnPos;
     [SerializeField] private Transform standPos;
     [SerializeField] private Transform despawnPos;
+    [Tooltip("Ordered pedestrian stops. First clears the booth, last ends the fade.")]
+    [SerializeField] private Transform passedExitRoute;
+    [SerializeField] private GateController pedestrianGate;
+    [SerializeField] private Transform gateApproach;
+    [SerializeField] private Transform gateClear;
+    private readonly HashSet<SuspectCharacter> departing = new();
     [SerializeField] private Transform gatePos;
 
     // Cached per-suspect stand position — set from NextSuspectStandPosOverride in
@@ -982,7 +988,7 @@ public partial class SuspectController : NetworkBehaviour
         // The Give clip reaches across the tabletop about a second in.
         yield return new WaitForSeconds(1.05f);
         if (!resident || resident != suspectCharacter) yield break;
-        bench.DropOff();
+        bench.DropOff(resident);
         yield return new WaitForSeconds(.75f);
         if (!resident || resident != suspectCharacter) yield break;
         Vector3 towardWindow = _activeStandPos.position - resident.transform.position;
@@ -1515,13 +1521,6 @@ public partial class SuspectController : NetworkBehaviour
         StartCoroutine(PassSequence());
     }
 
-    [ClientRpc]
-    private void PassVisualsClientRpc()
-    {
-        if (IsServer) return;
-        StartCoroutine(PassSequence());
-    }
-
     /// <summary>
     /// Picks and speaks a randomised exit line for the given verdict.
     /// For Quarantined and Killed, pulls from the flat random-pool fields on SuspectData
@@ -1584,82 +1583,106 @@ public partial class SuspectController : NetworkBehaviour
 
         SuspectCharacter thisCharacter = suspectCharacter;
 
-        thisCharacter.animator.SetTrigger("Give");
+        thisCharacter.SetIsAtBooth(false);
+        thisCharacter.CloseForVerdictServer();
+        thisCharacter.FireAnimatorTrigger("Give");
         yield return new WaitForSeconds(1f);
+        if (!thisCharacter || !thisCharacter.IsSpawned) yield break;
 
-        if (IsServer)
-        {
-            CleanupSpawnedFolder();
-            PassVisualsClientRpc();
-        }
-
-        
-        if (IsServer)
-        {
-            bool skipExit = ForceNextSuspectSkipExitDialogue;
-            ForceNextSuspectSkipExitDialogue = false;
-            if (!skipExit) SayExitDialogue(thisCharacter, SuspectData.Verdict.Passed);
-        }
+        CleanupSpawnedFolder();
+        bool skipExit = ForceNextSuspectSkipExitDialogue;
+        ForceNextSuspectSkipExitDialogue = false;
+        if (!skipExit) SayExitDialogue(thisCharacter, SuspectData.Verdict.Passed);
 
         yield return new WaitForSeconds(2f);
-
-        if (thisCharacter.lookAnimator != null)
-        {
-            thisCharacter.lookAnimator.SetLookTarget(null);
-        }
-
-        // Open the gate before navigating so the NavMeshObstacle is disabled
-        // and the agent has a clear path to gatePos from the start.
-        if (IsServer)
-            GameManager.Instance.GateController.OpenGate();
-
-        // Two frames for the NavMeshObstacle to disable and the NavMesh surface to update.
+        if (!thisCharacter || !thisCharacter.IsSpawned) yield break;
+        thisCharacter.BeginDeparture();
+        var boothGate = GameManager.Instance.GateController;
+        boothGate.OpenGate();
         yield return null;
         yield return null;
+        if (!thisCharacter || !thisCharacter.IsSpawned) yield break;
 
         thisCharacter.SetLocomotionState(true);
         bool gateArrived = false;
         thisCharacter.NavigateTo(gatePos.position, () => gateArrived = true);
-        yield return new WaitUntil(() => gateArrived);
+        yield return new WaitUntil(() => gateArrived || !thisCharacter || !thisCharacter.IsSpawned);
+        if (!thisCharacter || !thisCharacter.IsSpawned) yield break;
         thisCharacter.SetLocomotionState(false);
-
-        if (IsServer)
-            ShiftManager.Instance.SetNextSuspectReady();
-
+        departing.Add(thisCharacter);
+        ShiftManager.Instance.SetNextSuspectReady();
         yield return new WaitForSeconds(2f);
+        if (thisCharacter && thisCharacter.IsSpawned)
+            yield return WalkPassedExit(thisCharacter, boothGate);
+        departing.Remove(thisCharacter);
+    }
 
-        thisCharacter.SetLocomotionState(true);
-        bool despawnArrived = false;
-        thisCharacter.NavigateTo(despawnPos.position, () => despawnArrived = true);
-
-        // Wait for the suspect to actually reach despawnPos before closing the gate. Closing on a
-        // fixed timer (the old behavior) could re-carve the gate's NavMeshObstacle underneath a
-        // suspect who hadn't finished walking yet, invalidating their in-progress path — the
-        // NavMeshAgent would then reroute away from the obstacle instead of reaching despawnPos,
-        // so the onArrived callback (and DespawnSuspect) never fired and the suspect was stranded.
-        // A safety timeout still closes the gate and forces the despawn if pathing ever gets stuck.
-        const float despawnTimeout = 8f;
-        float elapsed = 0f;
-        while (!despawnArrived && elapsed < despawnTimeout)
+    // The fixed lane crosses an opening in the baked perimeter. Keep the walk on the
+    // authored path, independent of other NPCs' NavMesh destinations and booth state.
+    private IEnumerator WalkPassedExit(SuspectCharacter walker, GateController boothGate)
+    {
+        const float speed = 2.2f;
+        walker.SetMovementSpeed(speed);
+        walker.SetLocomotionState(true);
+        bool crossing = false;
+        int stops = passedExitRoute ? passedExitRoute.childCount : 0;
+        try
         {
-            elapsed += Time.deltaTime;
-            yield return null;
-        }
-
-        thisCharacter.SetLocomotionState(false);
-
-        if (IsServer)
-        {
-            if (!despawnArrived)
+            for (int i = 0; i < Mathf.Max(1, stops); i++)
             {
-                Debug.LogWarning($"[SuspectController] {thisCharacter.name} did not reach despawnPos " +
-                                  $"within {despawnTimeout}s (stuck NavMeshAgent path) — forcing despawn.");
-                thisCharacter.StopNavigation();
-            }
+                Transform stop = stops == 0 ? despawnPos : passedExitRoute.GetChild(i);
+                float seconds = Vector3.Distance(walker.transform.position, stop.position) / speed;
+                bool finalLeg = i == stops - 1 || stops == 0;
+                float fadeAt = Time.time + seconds - SuspectCharacter.DepartureFadeSeconds;
+                bool arrived = false;
+                walker.WalkTo(stop.position, () => arrived = true);
+                float deadline = Time.time + seconds + 4f;
+                while (walker && walker.IsSpawned && !arrived && Time.time < deadline)
+                {
+                    if (finalLeg && Time.time >= fadeAt)
+                    {
+                        walker.FadeDeparture();
+                        finalLeg = false;
+                    }
+                    yield return null;
+                }
+                if (!walker || !walker.IsSpawned) yield break;
+                if (!arrived)
+                {
+                    Debug.LogWarning($"[SuspectController] Interrupted departure at {stop.name}.");
+                    break;
+                }
 
-            DespawnSuspect(thisCharacter);
-            GameManager.Instance.GateController.CloseGate();
+                if (i == 0)
+                {
+                    boothGate.CloseGate();
+                    boothGate = null;
+                    if (suspectCharacter == walker)
+                    {
+                        suspectCharacter = null;
+                        _currentSuspectInitialized = false;
+                        _currentSuspectNetworkObjectId = ulong.MaxValue;
+                        OnCurrentSuspectDespawned?.Invoke();
+                    }
+                }
+                if (stop == gateApproach && pedestrianGate)
+                {
+                    pedestrianGate.BeginPassage(walker.transform.position);
+                    crossing = true;
+                }
+                if (stop == gateClear && crossing)
+                {
+                    pedestrianGate.EndPassage();
+                    crossing = false;
+                }
+            }
         }
+        finally
+        {
+            if (boothGate && boothGate.IsSpawned) boothGate.CloseGate();
+            if (crossing && pedestrianGate && pedestrianGate.IsSpawned) pedestrianGate.EndPassage();
+        }
+        if (walker && walker.IsSpawned) DespawnSuspect(walker);
     }
 
     /// <summary>
@@ -2066,7 +2089,7 @@ public partial class SuspectController : NetworkBehaviour
 
     // Two-bone solve in world space. Preserve the animated bend plane and the
     // orientation of each planted foot or gripping hand, including during steps.
-    private static void Reach(Transform tip, Vector3 target, Vector3 fallbackPole, float guide = 0f)
+    internal static void Reach(Transform tip, Vector3 target, Vector3 fallbackPole, float guide = 0f)
     {
         Transform joint = tip.parent, upper = joint.parent;
         Quaternion orientation = tip.rotation;
@@ -2242,6 +2265,7 @@ public partial class SuspectController : NetworkBehaviour
         if (IsServer)
         {
             DespawnSuspect(suspectCharacter);
+            if (QuarantineWard.Instance) QuarantineWard.Instance.Refresh();
             ShiftManager.Instance.SetNextSuspectReady();
         }
 
@@ -2445,6 +2469,7 @@ public partial class SuspectController : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         ClearRoofWatcher();
+        departing.Clear();
         base.OnNetworkDespawn();
         SuspectCharacter.OnSuspectKilledByPlayer -= HandleSuspectKilledByPlayer;
         SuspectCharacter.OnSuspectFledFromWounds -= HandleSuspectFledFromWounds;
@@ -2556,6 +2581,10 @@ public partial class SuspectController : NetworkBehaviour
 
     public void ResetSuspects()
     {
+        if (IsServer)
+            foreach (var walker in departing)
+                if (walker && walker.IsSpawned) DespawnSuspect(walker);
+        departing.Clear();
         suspectIndex.Value = -1;
         _currentSuspectInitialized = false;
         _fullMutantEncounterPending = false;

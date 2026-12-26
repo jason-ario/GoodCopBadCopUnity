@@ -7,7 +7,7 @@ using Bone = UnityEngine.HumanBodyBones;
 public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
 {
     private const int Segments = 8;          // Must match WORM_MAX_SEGMENTS in Character Shader.
-    private const int TubeRings = 18;
+    private const int TubeRings = 32;
     private const int TubeSides = 8;
     private const int GridHeights = 32;
     private const int GridAngles = 48;
@@ -30,15 +30,15 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
     [SerializeField] private float _maxReach = 0.25f;
 
     [Header("Worm Shape (hips-to-head units)")]
-    [SerializeField] private float _length = 0.1f;
+    [SerializeField] private float _length = 0.34f;
     [SerializeField] private float _bulgeHeight = 0.012f;
     [Tooltip("Width of the ridge (Gaussian sigma).")]
-    [SerializeField] private float _bulgeWidth = 0.011f;
+    [SerializeField] private float _bulgeWidth = 0.014f;
     [Tooltip("How far in or out of the measured skin surface the ridge still applies. Covers small differences between the measured surface and the animated mesh.")]
     [SerializeField] private float _depthTolerance = 0.05f;
     [Tooltip("How far beneath the skin the X-ray worm sits.")]
     [SerializeField] private float _xRayDepth = 0.012f;
-    [SerializeField] private float _xRayThickness = 0.014f;
+    [SerializeField] private float _xRayThickness = 0.073f;
 
     [Header("Motion")]
     [Tooltip("Crawl speed in hips-to-head units per second (modulated by a stop-and-go noise).")]
@@ -48,7 +48,7 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
     [Tooltip("Chance that the next waypoint crosses to the other side of the region.")]
     [SerializeField, Range(0f, 1f)] private float _crossFaceBias = 0.7f;
     [Tooltip("Side-to-side snaking of the body, hips-to-head units.")]
-    [SerializeField] private float _wiggleAmplitude = 0.005f;
+    [SerializeField] private float _wiggleAmplitude = 0.034f;
     [SerializeField] private float _wiggleFrequency = 5f;
     [Tooltip("Peristaltic wave travelling down the body.")]
     [SerializeField] private float _pulseFrequency = 3.5f;
@@ -63,13 +63,13 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
     [SerializeField, Range(0f, 8f)] private float _bumpStrength = 3f;
     [Tooltip("Darkening along the flanks of the ridge, where the skin folds in beside the worm.")]
     [SerializeField, Range(0f, 1f)] private float _creaseStrength = 0.35f;
-    [SerializeField] private Color _xRayColor = new Color(0.85f, 1f, 0.35f, 1f);
+    [SerializeField] private Color _xRayColor = new Color(1f, 0.84f, 0.29f, 1f);
 
     [Header("Overrides (optional)")]
     [Tooltip("Optional meshes to measure instead of the active skinned body.")]
     [SerializeField] private Renderer[] _renderers;
 
-    private const int MaxWorms = 5;
+    private const int MaxWorms = 2; // Matches WORM_MAX_COUNT in Character Shader.
     private static readonly int WormBoundsId = Shader.PropertyToID("_WormBounds");
     private readonly List<Renderer> _targets = new();
     private MaterialPropertyBlock _block;
@@ -628,8 +628,9 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
                     int b = r * TubeSides + (s + 1) % TubeSides;
                     int c = a + TubeSides;
                     int d = b + TubeSides;
-                    tris.Add(a); tris.Add(c); tris.Add(b);
-                    tris.Add(b); tris.Add(c); tris.Add(d);
+                    // Wind the sides outward to match the ring normals and end caps.
+                    tris.Add(a); tris.Add(b); tris.Add(c);
+                    tris.Add(b); tris.Add(d); tris.Add(c);
                 }
             }
 
@@ -666,7 +667,9 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
             _waypoints.Add(start); // duplicated as the first Catmull-Rom control point
             _waypoints.Add(start);
             AppendPathPoint(start);
-            _headS = 0f; // body starts bunched up at one spot and stretches out as it emerges
+            // Seed the whole body before the first scan, even when the crawl starts at rest.
+            _headS = _owner._length * _h;
+            AdvanceCrawl(0f, _headS);
         }
 
         private Vector2 ClampToRegion(Vector2 p)
@@ -863,9 +866,10 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
 
                 float f = r / (float)(TubeRings - 1);
                 // Blunt head, tapering tail, with segment ridges.
-                float profile = Mathf.Sqrt(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.08f, 0.92f, f))) * Mathf.Lerp(1f, 0.55f, f);
-                float ridge = 1f + 0.12f * Mathf.Sin(f * 40f - _clock * 8f);
-                float ringRadius = thickness * 0.5f * profile * ridge;
+                float profile = Mathf.Lerp(1f, 0.14f, f * f) * (0.72f + 0.28f * Mathf.SmoothStep(0f, 1f, f * 12f));
+                float contraction = 1f - 0.24f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(f * 12f - _clock * _owner._pulseFrequency)), 4f);
+                float ridge = 1f + 0.13f * Mathf.Sin(f * 48f);
+                float ringRadius = thickness * 0.5f * profile * ridge * contraction;
 
                 for (int k = 0; k < TubeSides; k++)
                 {

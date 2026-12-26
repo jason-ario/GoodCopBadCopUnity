@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Camera
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 4076935963012995229, guid: 35163c4fe2e254a4caaf7afedd496cf4, type: 3}
+  inspectInHand: 1
+  pickupScale: 1
   canBeHung: 0
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 0}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 1
   pickupAnimBool: HoldCamera
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
   icon: {fileID: 21300000, guid: b20334f99ef92ed41908c4b6adce640f, type: 3}
+  description: 

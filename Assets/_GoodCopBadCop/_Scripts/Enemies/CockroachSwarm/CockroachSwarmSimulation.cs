@@ -50,7 +50,7 @@ namespace GoodCopBadCop.CockroachSwarm
             for (uint bit = 1; add != 0 && bit != 0; bit <<= 1)
             {
                 if ((add & bit) == 0) continue;
-                Spawn(center, 1, 1.6f, unchecked(bit * 2654435761u), bit);
+                Spawn(center, 1, .32f, unchecked(bit * 2654435761u), bit);
                 add &= ~bit;
             }
             Survivors = mask;

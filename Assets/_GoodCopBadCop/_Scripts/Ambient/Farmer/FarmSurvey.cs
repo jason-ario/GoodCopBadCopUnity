@@ -6,6 +6,8 @@ namespace GoodCopBadCop.Ambient
     public enum FarmSite : byte { House, Trough, Garden, Well, Tank, Outlet, None }
     public enum FarmTap : byte { Well, Tank, Drain }
 
+    public enum FarmRabbit : byte { Waiting, Attacking, Defeated }
+
     [Serializable]
     public struct FarmSurvey : INetworkSerializeByMemcpy
     {
@@ -14,10 +16,29 @@ namespace GoodCopBadCop.Ambient
         public bool WellClosed, TankOpen, DrainOpen, Rinsed;
         public bool GiftDelivered;
 
+        public const int NestCount = 5;
+        public const int RoachCount = 5;
+        public byte DugNests;
+        public byte ActiveNest;
+        public int NestsFound => Unity.Mathematics.math.countbits((uint)DugNests);
+        public bool Dug(int index) => (DugNests & (1 << index)) != 0;
+
+        public bool Dig(int index)
+        {
+            if (!Interviewed || Roaches != 0 || (uint)index >= NestCount || Dug(index)) return false;
+            ActiveNest = (byte)index;
+            DugNests |= (byte)(1 << index);
+            // Distinct bits keep successive waves separate even if a client misses the empty frame.
+            Roaches = ((1u << RoachCount) - 1) << (index * RoachCount);
+            return true;
+        }
+
         public uint Roaches;
         public int ExposureSeed;
+        public FarmRabbit Rabbit;
         public int BugsLeft => Unity.Mathematics.math.countbits(Roaches);
-        public bool Complete => Samples == 7 && Roaches == 0;
+        public int RoachesKilled => DugNests == 0 ? 0 : RoachCount - BugsLeft;
+        public bool Complete => NestsFound == NestCount && Roaches == 0;
         // Saved retains its serialized value for older slots. The repair buys two nights.
         public static int MutationDay(FarmerDecision decision) => decision switch
         {
@@ -46,7 +67,6 @@ namespace GoodCopBadCop.Ambient
         public bool Record(FarmSite site)
         {
             if (!Interviewed || site > FarmSite.Garden || Sampled(site)) return false;
-            if (site == FarmSite.Garden) Roaches = (1u << 12) - 1;
             Samples |= (byte)(1 << (int)site);
             return true;
         }
@@ -86,11 +106,15 @@ namespace GoodCopBadCop.Ambient
             _ => 0f
         };
 
-        public FarmerDecision Decide(int vote) => !Complete ? FarmerDecision.Undecided : vote switch
+        public bool StartAmbush()
         {
-            0 => FarmerDecision.Evacuate,
-            1 => Restored ? FarmerDecision.Saved : FarmerDecision.Stay,
-            _ => FarmerDecision.Undecided
-        };
+            if (!Complete || Rabbit != FarmRabbit.Waiting) return false;
+            Rabbit = FarmRabbit.Attacking;
+            return true;
+        }
+
+        public bool ArrestOrdered, Cuffed;
+        public FarmStatus PendingOrder => Cuffed ? FarmStatus.Escorting :
+            ArrestOrdered ? FarmStatus.AwaitingCuffs : FarmStatus.AwaitingOrder;
     }
 }

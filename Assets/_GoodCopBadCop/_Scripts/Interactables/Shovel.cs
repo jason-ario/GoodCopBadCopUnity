@@ -7,6 +7,21 @@ using UnityEngine;
 /// </summary>
 public class Shovel : MeleeWeaponPickable
 {
+    protected override void PerformSwingHit()
+    {
+        // Both the item interaction and a normal swing resolve at the animated blade contact.
+        var farm = GoodCopBadCop.Ambient.FarmerEvacuation.Instance;
+        if (farm && farm.SurveyActive && Camera.main is Camera eye &&
+            Physics.Raycast(eye.transform.position, eye.transform.forward, out var hit, 3.6f,
+                Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Body", "Arms"), QueryTriggerInteraction.Collide) &&
+            hit.collider.TryGetComponent<GoodCopBadCop.Ambient.FarmNest>(out var nest) && nest.IsInteractable)
+        {
+            playerPickupController.PlayerAnimationController?.ScoopSoil(this);
+            farm.Dig(nest, this);
+            return;
+        }
+        base.PerformSwingHit();
+    }
 }
 
 /// <summary>

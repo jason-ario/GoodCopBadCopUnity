@@ -174,6 +174,7 @@ namespace GoodCopBadCop.Broadcast
 
         private void BindExpressions()
         {
+            GoodCopBadCop.Effects.ActorRimRenderer.Register(this);
             _skin = Face.GetComponentInChildren<SkinnedMeshRenderer>(true);
             // Build once per watcher. Keep the imported mesh shared by other instances untouched.
             _expressionMesh = Instantiate(_skin.sharedMesh);

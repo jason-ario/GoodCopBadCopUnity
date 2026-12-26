@@ -153,17 +153,16 @@ public class SupplyBoxDeliveryController : NetworkBehaviour
     {
         if (_activeBox == null || prefabs == null || prefabs.Count == 0) return;
 
-        Transform contentsParent = _activeBox.ContentsParent;
-
-        // Path from the box's NetworkObject root down to the contents transform, resolved
-        // independently on every client via PlaceInSlotFromServer/PlaceInSlotClientRpc below —
-        // see the comment on that call for why this replaces a plain server-only SetParent.
-        string contentsPath = GetRelativePath(_activeBoxNetObj.transform, contentsParent);
+        Transform contents = _activeBox.ContentsParent;
 
         foreach (GameObject prefab in prefabs)
         {
             if (prefab == null) continue;
 
+            // Small pickups can sit above the packing material. Replicate the actual
+            // slot path so restored boxes and late joiners use the same pose.
+            Transform contentsParent = contents.Find("Slot - " + prefab.name) ?? contents;
+            string contentsPath = GetRelativePath(_activeBoxNetObj.transform, contentsParent);
             GameObject instance = Instantiate(prefab, contentsParent.position, contentsParent.rotation);
             NetworkObject netObj = instance.GetComponent<NetworkObject>();
 

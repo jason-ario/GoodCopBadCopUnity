@@ -433,6 +433,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
     private void Awake()
     {
+        GoodCopBadCop.Effects.ActorRimRenderer.Register(bodyAnimator);
         _playerMovementController = GetComponent<PlayerMovementController>();
         _playerPickupController   = GetComponent<PlayerPickupController>();
         _playerHealth             = GetComponent<PlayerHealth>();
@@ -1184,7 +1185,7 @@ public class PlayerAnimationController : NetworkBehaviour
             // Swim Backward is an upright, reclined pose like treading water, so it gets the tread
             // treatment (no horizontal-swim body release / back offset / camera pitch); arms use swimBackArms* offsets.
             bool proxyForwardSwim = netIsSwimming.Value && !netSwimBackward.Value;
-            ApplyArmsWaterOffset(netInWater.Value, netIsSwimming.Value, netSwimBackward.Value);
+            ApplyFirstPersonArmsOffset(netInWater.Value, netIsSwimming.Value, netSwimBackward.Value);
             float proxyBodyKeep = UpdateSwimBodyRelease(netInWater.Value && proxyForwardSwim);
 
             // Apply layer weights from the owner (body layers fade out while swimming).
@@ -1242,7 +1243,7 @@ public class PlayerAnimationController : NetworkBehaviour
         // Swim Backward is reclined and upright like treading water: keep the horizontal-swim body pose
         // (release, back offset, camera pitch) off. The arms get their own chest-anchored swimBackArms* offsets.
         bool forwardSwim = isSwimming && !swimBackward;
-        ApplyArmsWaterOffset(inWater, isSwimming, swimBackward);
+        ApplyFirstPersonArmsOffset(inWater, isSwimming, swimBackward);
         float bodyKeep = UpdateSwimBodyRelease(inWater && forwardSwim);
         
         // Set the smoothed values to the animator
@@ -1355,13 +1356,23 @@ public class PlayerAnimationController : NetworkBehaviour
         _hipsBone.SetPositionAndRotation(pivot + q * (_hipsBone.position - pivot), q * _hipsBone.rotation);
     }
 
+    private Shovel _digShovel;
+    private float _digContact;
+
+    // Layer a short push and scoop over the existing shovel strike, starting at blade contact.
+    public void ScoopSoil(Shovel shovel)
+    {
+        _digShovel = shovel;
+        _digContact = Time.time;
+    }
+
     /// <summary>
     /// Re-poses the first-person arms rig while in water so the swim / tread clips (authored for a
     /// full body) read correctly from the camera: swimming rotates the rig around the eye (default
     /// 90° up), treading pushes it back so the shoulders leave the view. Weights blend smoothly and the
     /// authored local pose is restored exactly once both weights reach zero.
     /// </summary>
-    private void ApplyArmsWaterOffset(bool inWater, bool swimming, bool swimBackward)
+    private void ApplyFirstPersonArmsOffset(bool inWater, bool swimming, bool swimBackward)
     {
         if (armsAnimator == null) return;
         Transform arms = armsAnimator.transform;
@@ -1395,7 +1406,9 @@ public class PlayerAnimationController : NetworkBehaviour
         }
 
         const float Epsilon = 0.001f;
-        if (_swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
+        if (_digShovel && (inWater || !_digShovel.IsHeld || Time.time - _digContact >= .42f))
+            _digShovel = null;
+        if (!_digShovel && _swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
         {
             _swimArmsWeight = _swimBackArmsWeight = _treadArmsWeight = 0f;
             if (_armsWaterOffsetApplied)
@@ -1427,6 +1440,15 @@ public class PlayerAnimationController : NetworkBehaviour
         Vector3 swimPosOffset = swimArmsPositionOffset * _swimArmsWeight + swimBackArmsPositionOffset * _swimBackArmsWeight;
         bool anchorChest = anchorSwimArmsToChest && _armsChestBone != null && _armsRestChestCaptured;
         if (!anchorChest) offsetPos += swimPosOffset;
+
+        if (_digShovel)
+        {
+            float age = Time.time - _digContact;
+            float press = Mathf.Sin(Mathf.PI * Mathf.Clamp01(age / .16f));
+            float scoop = Mathf.Sin(Mathf.PI * Mathf.Clamp01((age - .09f) / .33f));
+            offsetPos += new Vector3(.067f * scoop, .07f * scoop - .046f * press, .115f * press - .072f * scoop);
+            offsetRot *= Quaternion.Euler(4 * press - 6 * scoop, 0, -8 * scoop);
+        }
 
         // Rotate around the view origin (eye), then translate in view space.
         arms.SetPositionAndRotation(

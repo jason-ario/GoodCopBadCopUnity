@@ -41,7 +41,7 @@ public class XRayCamera : MonoBehaviour
         public Vector4 Lesion;
     }
 
-    /// <summary>One scan mode of the machine (e.g. Skeletal, Deep Tissue, Organs).</summary>
+    /// <summary>One scan mode of the machine (e.g. Skeletal, Organs).</summary>
     [System.Serializable]
     public class Mode
     {
@@ -140,6 +140,26 @@ public class XRayCamera : MonoBehaviour
         ApplyRenderer();
         ApplyMode();
         RefreshTargets();
+    }
+
+    // The operator sees the monitor as a window. Follow its edges with an
+    // asymmetric frustum so sliding the carriage never shifts the anatomy.
+    public void AlignToScreen(Transform eye)
+    {
+        if (!_camera || !_screenRenderer || !eye || _previewMode) return;
+        Transform panel = _screenRenderer.transform;
+        Bounds bounds = _screenRenderer.localBounds;
+        Vector3 face = bounds.center - Vector3.forward * bounds.extents.z;
+        Vector3 center = Quaternion.Inverse(panel.rotation) * (panel.TransformPoint(face) - eye.position);
+        if (center.z <= _camera.nearClipPlane) return;
+
+        Vector3 half = Vector3.Scale(bounds.extents, panel.lossyScale);
+        float scale = _camera.nearClipPlane / center.z;
+        transform.SetPositionAndRotation(eye.position, panel.rotation);
+        _camera.projectionMatrix = Matrix4x4.Frustum(
+            (center.x - half.x) * scale, (center.x + half.x) * scale,
+            (center.y - half.y) * scale, (center.y + half.y) * scale,
+            _camera.nearClipPlane, _camera.farClipPlane);
     }
 
     /// <summary>Advances to the next mode in the list (wraps around).</summary>

@@ -37,10 +37,12 @@ namespace GoodCopBadCop.Enemies
         private double searchAt, leapAt, attackAt;
         private int solids;
         private bool struck, leftNext;
+        public float HealthMultiplier { get; set; } = 1f;
         private float hp;
 
         public override void OnNetworkSpawn()
         {
+            GoodCopBadCop.Effects.ActorRimRenderer.Register(this);
             body = GetComponent<CapsuleCollider>();
             pose = GetComponent<RabbitPose>();
             legs = GetComponent<LegsAnimator>();
@@ -48,7 +50,7 @@ namespace GoodCopBadCop.Enemies
             skin = GetComponentInChildren<SkinnedMeshRenderer>();
             solids = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Body", "Arms", "Water");
             home = transform.position;
-            hp = health;
+            hp = health * HealthMultiplier;
             if (IsServer)
             {
                 target = null;

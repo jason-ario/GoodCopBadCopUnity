@@ -26,6 +26,9 @@ namespace GoodCopBadCop.EnvironmentSystem
             public ScheduleEntry entry;
         }
 
+        [SerializeField] private CheckpointWeather checkpointWeather;
+        public CheckpointWeather CheckpointWeather => checkpointWeather;
+
         [SerializeField] private ScheduleEntry[] dayLoop;
 
         [Tooltip("One-off looks for specific days (e.g. Day 5 Lamp Day). Checked before the loop, so the loop's repeats are unaffected.")]

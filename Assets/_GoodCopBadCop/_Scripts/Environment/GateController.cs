@@ -130,6 +130,19 @@ public class GateController : Interactable, IMutantPassable, ILockable
         }
     }
 
+    private int _passages;
+
+    public void BeginPassage(Vector3 approach)
+    {
+        if (!IsServer || ++_passages != 1 || _gateOpen.Value) return;
+        ForceOpen(forwardMarker && Vector3.Dot(forwardMarker.forward, approach - transform.position) > 0f);
+    }
+
+    public void EndPassage()
+    {
+        if (IsServer && _passages > 0 && --_passages == 0) CloseGate();
+    }
+
     private void OpenForSuspect(SuspectCharacter suspect)
     {
         Vector3 toSuspect = suspect.transform.position - transform.position;
@@ -139,6 +152,7 @@ public class GateController : Interactable, IMutantPassable, ILockable
 
     public override void OnNetworkDespawn()
     {
+        _passages = 0;
         _gateOpen.OnValueChanged  -= OnGateStateChanged;
         _openedIn.OnValueChanged  -= OnOpenDirectionChanged;
         _isLocked.OnValueChanged  -= OnIsLockedChanged;
@@ -271,6 +285,11 @@ public class GateController : Interactable, IMutantPassable, ILockable
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void ToggleGateServerRpc(bool openedIn, ulong senderClientId)
     {
+        if (_passages > 0)
+        {
+            BroadcastGateStateClientRpc(_gateOpen.Value, _openedIn.Value, ulong.MaxValue);
+            return;
+        }
         // Server-authoritative lock check: reject and correct any client that predicted an open
         // while the gate is actually locked.
         if (IsLocked && !_gateOpen.Value)

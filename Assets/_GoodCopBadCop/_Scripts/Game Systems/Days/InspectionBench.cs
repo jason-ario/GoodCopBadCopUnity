@@ -32,7 +32,7 @@ public class InspectionBench : NetworkBehaviour
 
     private int Slot(ResidentBelonging item)
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < Tray.Count; i++)
             if (Tray.Available(i) && items[Tray.Item(i)] == item) return i;
         return -1;
     }
@@ -43,7 +43,11 @@ public class InspectionBench : NetworkBehaviour
     private Vector3 Home(ResidentBelonging item, int slot)
     {
         var box = item.GetComponent<BoxCollider>();
-        return places[slot].position + Vector3.up * (box.size.y * .5f - box.center.y);
+        // Keep the three authored lesson bays. Spread larger sets across the full liner.
+        Vector3 axis = (places[2].position - places[0].position) * .5f;
+        float pitch = Tray.Count switch { 5 => .42f, 4 => .51f, _ => axis.magnitude };
+        Vector3 point = places[1].position + axis.normalized * (slot - (Tray.Count - 1) * .5f) * pitch;
+        return point + Vector3.up * ((box.size.y * .5f - box.center.y) * box.transform.lossyScale.y);
     }
 
     public override void OnNetworkSpawn()
@@ -150,7 +154,7 @@ public class InspectionBench : NetworkBehaviour
 
     // The props arrive before the resident. Keep the close-up locked until they
     // clear its camera and reach the window.
-    public void DropOff()
+    public void DropOff(SuspectCharacter resident)
     {
         if (!IsServer || !InForce(Today) || Tray.Sequence != 0) return;
         if (_resume.Sequence != 0)
@@ -160,7 +164,10 @@ public class InspectionBench : NetworkBehaviour
             _resume = default;
             return;
         }
-        _tray.Value = Belongings.Draw(++_sequence, NeedsLesson(Today, _trained), categories.Length, Prohibited);
+        int score = resident && resident.IsInfected
+            ? SuspectRunRecords.Instance?.GetRecord(resident.Data)?.infectionScore ?? 0
+            : 0;
+        _tray.Value = Belongings.Draw(++_sequence, NeedsLesson(Today, _trained), categories.Length, Prohibited, score);
     }
 
     public void ArrivedAtWindow()
@@ -223,13 +230,16 @@ public class InspectionBench : NetworkBehaviour
         returns.SetInspectionVisible(visible);
         if (IsServer)
         {
-            for (int i = 0; i < 3; i++)
+            bool newVisit = old.Sequence != tray.Sequence;
+            // Clear every previous slot before reusing any pickup in a different bay.
+            for (int i = 0; i < old.Count; i++)
             {
-                bool newVisit = old.Sequence != tray.Sequence;
                 if ((old.Available(i) || old.IsReturned(i)) &&
                     (newVisit || (!tray.Available(i) && !tray.IsReturned(i))))
                     items[old.Item(i)].ReturnToStorage();
-
+            }
+            for (int i = 0; i < tray.Count; i++)
+            {
                 if (tray.IsReturned(i) && (newVisit || !old.IsReturned(i)))
                 {
                     var returned = items[tray.Item(i)];

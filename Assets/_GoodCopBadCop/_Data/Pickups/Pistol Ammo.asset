@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Pistol Ammo
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 983290770931281875, guid: c92958d9db0c59547bf818b3ac9f291a, type: 3}
+  inspectInHand: 1
+  pickupScale: 1
   canBeHung: 0
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 8300000, guid: 061f222fa28cc65408ecf4ce08528f0f, type: 3}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 0
   pickupAnimBool: HoldingBeer
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
   icon: {fileID: 21300000, guid: d5054b40aa881c94183f4e3dd4de2291, type: 3}
+  description: 

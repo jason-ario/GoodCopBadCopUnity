@@ -107,6 +107,7 @@ namespace GoodCopBadCop.Enemies
 
         public override void OnNetworkSpawn()
         {
+            GoodCopBadCop.Effects.ActorRimRenderer.Register(this);
             hp = health;
             animator = GetComponent<Animator>();
             animator.speed = 1;

@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Battery
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 6708014905591463952, guid: 9bed9c4ea5383764c82491a5d95582bd, type: 3}
+  inspectInHand: 1
+  pickupScale: 1.08
   canBeHung: 0
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 8300000, guid: 59eaaae55d8ef524db79d533f74a423a, type: 3}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 0
   pickupAnimBool: HoldingBeer
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
   icon: {fileID: 21300000, guid: f9ba7eaae9a08b344ac7fb03e4841303, type: 3}
+  description: 

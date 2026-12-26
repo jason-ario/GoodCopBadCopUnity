@@ -26,9 +26,18 @@ For AI-assisted project coding tasks:
 - Before implementing a mechanic, find a comparable working feature and inspect its scripts, prefabs, and scene wiring. Reuse or extend the existing system whenever it covers the requested behavior. Do not build a parallel controller, interaction mode, input path, or UI for it. If a new system is necessary, explain the specific gap first.
 - Keep physical tasks in first person. Use the existing pickup, carry, placement, throw, and deposit systems for world objects. Reserve `DiegeticViewController` for interactions that actually need a dedicated close-up, such as the fridge and tool locker.
 
+## Casual co-op design
+
+- Simple is always best. Give players a clear goal, familiar actions and immediate feedback that the whole team can follow.
+- Keep required tasks easy to understand and complete together. Complicated puzzles can stall the group and drive players away. Keep deeper puzzles and secrets optional.
+
 ## Art direction
 
+- Check level geometry for z-fighting and clipping before handoff. Remove duplicate faces, fit openings to their frames, and give mounted details real clearance. Inspect both sides and move past joins at shallow angles in Play Mode, including at typical viewing distances.
+
+- Start color choices from the game's deep pastel swatches in `Assets/_GoodCopBadCop/_Textures/color_palate.png` and the surrounding scene. Avoid defaulting to teal and yellow. Check the result under gameplay lighting.
 - Do not use AI-generated artwork for this project. Use only existing artwork for texture and decal sources. Procedural work, modeled geometry, gameplay code and shaders are fine.
+- For level dressing, find and use finished models first. Check the project’s asset packs before sourcing more. Reserve primitive shapes for blockouts, collision, and simple structural details. Check prop scale against characters and texture density from the player camera.
 
 ## Animation quality baseline
 

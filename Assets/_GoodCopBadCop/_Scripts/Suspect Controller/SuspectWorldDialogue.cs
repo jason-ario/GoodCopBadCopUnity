@@ -264,13 +264,14 @@ public class SuspectWorldDialogue : MonoBehaviour
     /// authoring <see cref="daySets"/> in the Inspector for scene-placed suspects; use this only
     /// for prefab instances spawned purely at runtime.
     /// </summary>
-    public void Configure(SpeakingInteraction speakingRef, Animator animatorRef, DaySet[] sets, bool startSittingNow = true, FLookAnimator lookAnimatorRef = null, SuspectData suspectDataRef = null)
+    public void Configure(SpeakingInteraction speakingRef, Animator animatorRef, DaySet[] sets, bool startSittingNow = true, FLookAnimator lookAnimatorRef = null, SuspectData suspectDataRef = null, float? cameraVerticalOffset = null)
     {
         UnsubscribeFromSpeaking();
         speaking = speakingRef;
         animator = animatorRef;
         daySets = sets;
         startSitting = startSittingNow;
+        if (cameraVerticalOffset.HasValue) dialogueCameraVerticalOffset = cameraVerticalOffset.Value;
         lookAnimator = lookAnimatorRef;
         if (suspectDataRef != null) suspectData = suspectDataRef;
         SubscribeToSpeaking();

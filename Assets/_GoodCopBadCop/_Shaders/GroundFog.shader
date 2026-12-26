@@ -88,6 +88,7 @@ Shader "GoodCopBadCop/GroundFog"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             // Shares Volumetric Fog 2's FogVoid globals (_VF2_FogVoid*), submitted by its FogVoidManager.
             #include "Assets/VolumetricFog2/Resources/Shaders/FogVoids.cginc"
 
@@ -354,6 +355,15 @@ Shader "GoodCopBadCop/GroundFog"
 
                     if (d > 0.001)
                     {
+                        // Reduce extinction, not just tint: long shallow rays otherwise
+                        // accumulate an opaque band even when the yard is lost in haze.
+                        // Leave nearby billows intact and reveal the volumetric pass behind them.
+                        if (_ApplySceneFog > 0.5)
+                        {
+                            float depth = max(dist * viewDot - _ProjectionParams.y, 0.0);
+                            float visibility = DistanceFogOcclusionFactor(depth);
+                            d *= smoothstep(0.34, 0.94, visibility);
+                        }
                         float sigma = d * _Density;
                         float stepT = exp(-sigma * stepLen);
 
@@ -361,16 +371,6 @@ Shader "GoodCopBadCop/GroundFog"
                         half3 lit = albedo * (_SelfLight + ambient + lightCol * lerp(0.35, 1.0, heightN));
                         // Unity distance fog is an unlit flat color; _Unlit lets the ground fog match it exactly.
                         lit = lerp(lit, albedo, _Unlit);
-
-                        // Blend into the scene's distance fog at this sample so far ground fog
-                        // dissolves into the haze instead of painting over it.
-                        #if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
-                        if (_ApplySceneFog > 0.5)
-                        {
-                            float fogIntensity = ComputeFogIntensity(ComputeFogFactorZ0ToFar(dist * viewDot));
-                            lit = lerp(unity_FogColor.rgb, lit, fogIntensity);
-                        }
-                        #endif
 
                         color += transmittance * (1.0 - stepT) * lit;
                         transmittance *= stepT;

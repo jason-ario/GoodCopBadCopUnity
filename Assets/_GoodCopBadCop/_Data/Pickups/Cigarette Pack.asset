@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Cigarette Pack
   m_EditorClassIdentifier: Assembly-CSharp::PickableItemData
   pickUpPrefab: {fileID: 8588566330704447938, guid: f40dff6140dd6eb4db7555cdd2799a16, type: 3}
+  inspectInHand: 1
+  pickupScale: 1.07
   canBeHung: 1
+  canBeThrown: 1
+  canBeStowed: 1
   hand: 1
+  gripSource: {fileID: 0}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripEulerAngles: {x: 0, y: 0, z: 0}
   pickupSound: {fileID: 8300000, guid: 26f6741cae414214fa007ad971b706a8, type: 3}
+  placementSound: {fileID: 0}
+  placementSoundVolume: 1
   usesTwoArms: 0
   pickupAnimBool: HoldingBeer
   cantUsePlacementBoard: 0
   useLeftIK: 0
   useRightIK: 0
   useAimIK: 0
+  clampArmPitchWhenHeld: 0
+  armPitchClampDown: 20
+  armPitchClampUp: 30
   icon: {fileID: 21300000, guid: c9b9b839ee797b244b737291d31c4e88, type: 3}
+  description: 

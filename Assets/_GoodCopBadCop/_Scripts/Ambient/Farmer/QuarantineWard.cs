@@ -1,0 +1,134 @@
+using System.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+// The five public beds mirror the board. The field intake bed is reserved for
+// the farmer, who is not a member of the booth roster.
+public sealed class QuarantineWard : MonoBehaviour
+{
+    public static QuarantineWard Instance { get; private set; }
+    public Transform intake, fieldBed;
+    public Transform[] beds;
+    public PickableItemData handcuffs;
+    public AudioClip latch;
+    readonly SuspectCharacter[] _patients = new SuspectCharacter[SuspectRunRecords.QuarantineSlotLimit];
+
+    public bool AtIntake(Vector3 point)
+    {
+        Vector3 delta = intake.InverseTransformPoint(point);
+        return Mathf.Abs(delta.x) < 1.85f && Mathf.Abs(delta.y) < 1.35f && Mathf.Abs(delta.z) < 2.6f;
+    }
+
+    void OnEnable()
+    {
+        Instance = this;
+        CampaignManager.OnDayChanged += DayChanged;
+    }
+
+    void OnDisable()
+    {
+        if (Instance == this) Instance = null;
+        CampaignManager.OnDayChanged -= DayChanged;
+        StopAllCoroutines();
+    }
+
+    IEnumerator Start()
+    {
+        while (!SuspectRunRecords.Instance || !CampaignManager.Instance ||
+               !CampaignManager.Instance.IsSpawned || CampaignManager.Instance.CurrentDay < 1)
+            yield return null;
+        Refresh();
+    }
+
+    void DayChanged(int day) => Refresh();
+
+    public void Refresh()
+    {
+        // Called after the checkpoint guards finish their walk, so a suspect
+        // never appears at the booth and in a bed at the same time.
+        var net = NetworkManager.Singleton;
+        var records = SuspectRunRecords.Instance;
+        if (!net || !net.IsServer || net.ShutdownInProgress || !records || !CampaignManager.Instance) return;
+        var active = records.GetActiveQuarantineRecords(CampaignManager.Instance.CurrentDay);
+        for (int i = 0; i < _patients.Length; i++)
+        {
+            var patient = _patients[i];
+            if (!patient || !patient.IsSpawned) continue;
+            int index = active.FindIndex(r => r.SuspectData == patient.Data);
+            if (index >= 0) active.RemoveAt(index);
+            else
+            {
+                _patients[i] = null;
+                patient.NetworkObject.Despawn();
+            }
+        }
+        foreach (var record in active)
+        {
+            if (!record.SuspectData || !record.SuspectData.CharacterPrefab) continue;
+            int index = System.Array.FindIndex(_patients, p => !p || !p.IsSpawned);
+            if (index < 0) break;
+            var seat = beds[index];
+            var patient = Instantiate(record.SuspectData.CharacterPrefab, seat.position, seat.rotation);
+            _patients[index] = patient;
+            SuspectController.Instance?.InjectLegacyDependencies(patient.gameObject);
+            if (patient.TryGetComponent<MutantEnemy>(out var enemy)) enemy.DisableAutoInit();
+            patient.NetworkObject.Spawn();
+            patient.AdmitToWard(record.quarantinedOnDay);
+        }
+    }
+
+    public static void Seat(SuspectCharacter patient, int day, bool farmer)
+    {
+        patient.StopNavigation();
+        if (patient.TryGetComponent<UnityEngine.AI.NavMeshAgent>(out var agent)) agent.enabled = false;
+        patient.SetDialogueInteractionDisabled(false);
+        if (patient.IsServer)
+        {
+            patient.SetInteractionLockedServer(false);
+            patient.SetImmuneToDamage(true);
+            patient.SetCanInteractNetworked(true);
+            patient.SetLocomotionState(false);
+            patient.SetAnimatorBool("Sitting", true);
+        }
+        patient.animator.SetBool("Sitting", true);
+        var dialogue = patient.GetComponent<SuspectWorldDialogue>();
+        if (!dialogue) dialogue = patient.gameObject.AddComponent<SuspectWorldDialogue>();
+        int variant = 0;
+        if (patient.Data)
+            foreach (char c in patient.Data.name) variant = (variant + c) % 3;
+        var greeting = farmer ? Loc.N("Did you shut the gate behind you? The cows know how to lift the latch.") :
+            variant == 0 ? Loc.N("Mind the wet floor. The radiator leaks.") :
+            variant == 1 ? Loc.N("They took my watch at the desk. Is it morning already?") :
+            Loc.N("Pull up a chair. I could use some company.");
+        var answer = farmer ? Loc.N("My hands stopped shaking. I still haven't forgiven you.") :
+            variant == 0 ? Loc.N("The fever broke last night. They brought me clean sheets this morning.") :
+            variant == 1 ? Loc.N("They check my temperature every hour. I could do it myself by now.") :
+            Loc.N("Better. The woman on nights smuggled me a real cup of tea.");
+        var dialogueToday = new SuspectWorldDialogue.DaySet
+        {
+            day = day,
+            greetingLine = greeting,
+            options = new[]
+            {
+                new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("How are you feeling?"), npcResponse = answer },
+                new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("When do they let you out?"),
+                    npcResponse = Loc.N("Two days under observation. That's what they told me when I came in.") }
+            }
+        };
+        var tomorrow = new SuspectWorldDialogue.DaySet
+        {
+            day = day + 1,
+            greetingLine = farmer ? Loc.N("You were right about the water. That's all I'll give you.") : Loc.N("One more night."),
+            options = new[]
+            {
+                dialogueToday.options[0],
+                new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("Where will you go tomorrow?"),
+                    npcResponse = farmer ? Loc.N("My sister has a spare room. She'd better have room for two cows.") :
+                        Loc.N("Home. I want to open a door from my side for a change.") }
+            }
+        };
+        dialogue.Configure(patient.Speaking, patient.animator, new[] { dialogueToday, tomorrow }, true,
+            patient.lookAnimator, patient.Data, cameraVerticalOffset: -.52f);
+        patient.SetWorldDialogue(dialogue);
+    }
+}

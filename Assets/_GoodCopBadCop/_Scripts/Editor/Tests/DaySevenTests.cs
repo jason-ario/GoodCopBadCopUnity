@@ -56,6 +56,62 @@ public class DaySevenTests
     }
 
     [Test]
+    public void InspectionDrawsUniqueItemsAndReservesFingerForAdvancedInfection()
+    {
+        var state = UnityEngine.Random.state;
+        try
+        {
+            UnityEngine.Random.InitState(685);
+            int finger = (int)PersonalEffect.HumanFinger;
+            int count = System.Enum.GetValues(typeof(PersonalEffect)).Length;
+            Assert.IsFalse(Belongings.DropsFinger(59, 0f));
+            Assert.IsTrue(Belongings.DropsFinger(60, .19f));
+            Assert.IsFalse(Belongings.DropsFinger(79, .2f));
+            Assert.IsFalse(Belongings.DropsFinger(80, 0f));
+            foreach (int score in new[] { 0, 59, 60, 79, 80 })
+            {
+                var sizes = new System.Collections.Generic.HashSet<int>();
+                int fingers = 0;
+                for (int n = 1; n <= 200; n++)
+                {
+                    var tray = Belongings.Draw(n, false, count, x => InspectionOrder.Prohibited(7, x), score);
+                    var items = Enumerable.Range(0, tray.Count).Select(tray.Item).ToArray();
+                    Assert.IsTrue(items.All(x => x >= 0 && x < count));
+                    CollectionAssert.AllItemsAreUnique(items);
+                    sizes.Add(tray.Count);
+                    if (items.Contains(finger)) fingers++;
+                }
+                CollectionAssert.AreEquivalent(new[] { 1, 2, 3, 4, 5 }, sizes);
+                if (score is 60 or 79) Assert.That(fingers, Is.InRange(1, 199));
+                else Assert.Zero(fingers);
+            }
+            var lesson = Belongings.Draw(1, true, count, x => InspectionOrder.Prohibited(7, x), 75);
+            Assert.AreEqual(3, lesson.Count);
+            CollectionAssert.DoesNotContain(new[] { lesson.First, lesson.Second, lesson.Third }, finger);
+        }
+        finally { UnityEngine.Random.state = state; }
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    [TestCase(5)]
+    public void EveryTraySizeSurvivesSaveAndResolvesOnlyPresentSlots(int size)
+    {
+        var tray = new Belongings { Sequence = 5, ItemCount = size, Fourth = 12, Fifth = 14, AtWindow = true };
+        Assert.IsFalse(tray.TrySteal(5, size));
+        for (int i = 0; i < size - 1; i++) Assert.IsTrue(tray.Decide(5, i, false, false));
+        Assert.IsTrue(tray.Pending);
+        var saved = UnityEngine.JsonUtility.FromJson<Belongings>(UnityEngine.JsonUtility.ToJson(tray));
+        Assert.AreEqual(size, saved.Count);
+        Assert.AreEqual(tray.Item(size - 1), saved.Item(size - 1));
+        Assert.IsTrue(saved.TrySteal(5, size - 1));
+        Assert.IsFalse(saved.Pending);
+        Assert.IsFalse(saved.Decide(5, size - 1, true, true));
+    }
+
+    [Test]
     public void OnlyReturnedSlotsStayOnTrayAfterResolution()
     {
         var tray = new Belongings { Sequence = 4, AtWindow = true };
@@ -108,6 +164,8 @@ public class DaySevenTests
         Assert.IsTrue(InspectionOrder.Prohibited(7, (int)PersonalEffect.Flashlight));
         Assert.IsTrue(InspectionOrder.Prohibited(7, (int)PersonalEffect.Cigarettes));
         Assert.IsFalse(InspectionOrder.Prohibited(7, (int)PersonalEffect.Wallet));
+        Assert.IsTrue(InspectionOrder.Prohibited(7, (int)PersonalEffect.HumanFinger));
+        Assert.IsTrue(InspectionOrder.Prohibited(8, (int)PersonalEffect.HumanFinger));
         for (int day = 7; day <= 20; day++)
         {
             var listed = new System.Collections.Generic.HashSet<InspectionCategory>();
@@ -153,7 +211,7 @@ public class DaySevenTests
             "Assets/DefaultNetworkPrefabs.asset").PrefabList.Select(entry => entry.Prefab).ToArray();
         foreach (string name in new[] { "Battery", "Camera", "Cigarette Pack", "Khinkali",
                      "Flashlight", "RedPencil", "PillBottle", "Pistol Ammo", "Vodka Bottle",
-                     "Wallet", "Wristwatch", "Family Photograph", "House Keys", "Pocket Knife" })
+                     "Wallet", "Wristwatch", "Family Photograph", "House Keys", "Pocket Knife", "Human Finger" })
         {
             var data = UnityEditor.AssetDatabase.LoadAssetAtPath<PickableItemData>(
                 root + "_Data/Pickups/" + name + ".asset");
@@ -167,6 +225,29 @@ public class DaySevenTests
                 Assert.IsTrue(System.Array.Exists(containers, c => c.parentContainerType == view &&
                     System.Array.Exists(c.ItemsHeld, item => item && item.ItemData == data.Grip)), $"{name} ({view})");
             }
+        }
+    }
+
+    [Test]
+    public void InspectingSmallEffectsDoesNotUseOrStealThem()
+    {
+        foreach (string name in new[] { "Battery", "Camera", "Cigarette Pack", "Khinkali",
+                     "RedPencil", "PillBottle", "Pistol Ammo", "Wallet", "Wristwatch",
+                     "Family Photograph", "House Keys", "Pocket Knife", "Human Finger" })
+        {
+            var data = UnityEditor.AssetDatabase.LoadAssetAtPath<PickableItemData>(
+                "Assets/_GoodCopBadCop/_Data/Pickups/" + name + ".asset");
+            Assert.IsTrue(data.inspectInHand, name);
+            var instance = UnityEngine.Object.Instantiate(data.PickUpPrefab);
+            try
+            {
+                data.ConfigurePickup(instance);
+                Assert.AreEqual(data.PickUpPrefab.transform.localScale * data.pickupScale, instance.transform.localScale);
+                var view = instance.GetComponent<HeldItemZoomable>();
+                Assert.IsNotNull(view, name);
+                Assert.IsFalse(view.InspectWhileZoomed, name);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(instance); }
         }
     }
 

@@ -7,24 +7,28 @@ using VolumetricFogAndMist2;
 namespace GoodCopBadCop.EnvironmentSystem
 {
     /// <summary>
-    /// Applies the current day preset to RenderSettings/VolumetricFog directly, with no
-    /// day/night lerping or blending. Whatever preset <see cref="IEnvironmentModel.CurrentPreset"/>
-    /// reports is applied as-is; night presets and day/night progress are intentionally ignored.
+    /// Applies the active shift or dusk preset directly, including local checkpoint effects.
     /// </summary>
     public sealed class EnvironmentRenderAdapter : IInitializable, IDisposable
     {
         private readonly IEnvironmentModel model;
         private readonly VolumetricFog volumetricFog;
+        private readonly CheckpointWeather weatherPrefab;
+        private CheckpointWeather weather;
         private DisposableBag disposables;
 
         public EnvironmentRenderAdapter(IEnvironmentModel model, VolumetricFog volumetricFog, EnvironmentSchedule schedule)
         {
             this.model = model;
             this.volumetricFog = volumetricFog;
+            weatherPrefab = schedule != null ? schedule.CheckpointWeather : null;
         }
 
         public void Initialize()
         {
+            if (weatherPrefab != null && !Application.isBatchMode)
+                weather = UnityEngine.Object.Instantiate(weatherPrefab);
+
             model.CurrentPreset
                 .Subscribe(preset => ApplyPreset(preset, instantGroundFog: false))
                 .AddTo(ref disposables);
@@ -36,6 +40,8 @@ namespace GoodCopBadCop.EnvironmentSystem
         {
             EnvironmentPreset.EditedInPlayMode -= OnPresetEdited;
             disposables.Dispose();
+            if (weather != null)
+                UnityEngine.Object.Destroy(weather.gameObject);
         }
 
         // Live-tweak support: re-apply the active preset when it is edited in the Inspector during Play Mode.
@@ -51,6 +57,10 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private void ApplyPreset(EnvironmentPreset dayPreset, bool instantGroundFog)
         {
+            if (weather != null)
+                weather.Apply(dayPreset != null ? dayPreset.airborneWeather : AirborneWeather.None,
+                    dayPreset != null ? dayPreset.snowfallMultiplier : 1f);
+
             if (dayPreset == null)
             {
                 return;

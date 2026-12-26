@@ -4,6 +4,8 @@ using VolumetricFogAndMist2;
 
 namespace GoodCopBadCop.EnvironmentSystem
 {
+    public enum AirborneWeather { None, Snow, Ash }
+
     [CreateAssetMenu(fileName = "EnvironmentPreset", menuName = "GoodCopBadCop/Environment Preset")]
     public class EnvironmentPreset : ScriptableObject
     {
@@ -11,6 +13,8 @@ namespace GoodCopBadCop.EnvironmentSystem
         public VolumetricFogProfile volumetricFogProfile;
         public Material Skybox;
         public float fogDensity;
+        public AirborneWeather airborneWeather;
+        [Range(1f, 3f)] public float snowfallMultiplier = 1f;
 
         [System.Serializable]
         public struct AmbientLighting
