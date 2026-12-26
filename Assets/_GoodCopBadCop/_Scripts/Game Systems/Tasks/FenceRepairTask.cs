@@ -98,6 +98,9 @@ public class FenceRepairTask : NetworkBehaviour, ISystemicThreat
     /// <summary>Number of fences broken this round (the round's target).</summary>
     public int TotalCount => _targetFenceCount.Value;
 
+    // Integrity includes mutant damage outside scheduled repair rounds.
+    internal IReadOnlyList<PerimiterFence> GuardTargets => _allFences;
+
     /// <summary>
     /// Number of authored fence segments currently broken in the world (damage state &gt; 0),
     /// whether or not they are tracked by an active repair round — e.g. segments a mutant broke

@@ -6,12 +6,14 @@ public partial class SoldierMutantResponder
 {
     // The player's humanoid clips use the NPC upper-body mask, preserving guard locomotion.
     // Replicate the pose so an arriving client also knows whether to display the rifle.
-    private enum WorkPose : byte { Rifle, Bag, Throw, Mop, Raise, Scrub, Release }
+    private enum WorkPose : byte { Rifle, Bag, Throw, Mop, Raise, Scrub, Release, Hammer, Strike }
     private readonly NetworkVariable<WorkPose> _workPose = new();
     private Vector3 _mopScale;
     private Transform _workHand, _rightHand, _rifleModel, _bagSocket;
     private Animator _workAnimator;
     private float _throwEnd;
+    private Transform _hammer;
+    private float _swingStart;
 
     private void BindWorkPose()
     {
@@ -46,6 +48,10 @@ public partial class SoldierMutantResponder
     private void ApplyWorkPose(WorkPose previous, WorkPose pose)
     {
         if (_rifleModel != null) _rifleModel.gameObject.SetActive(pose == WorkPose.Rifle);
+        bool hammer = pose is WorkPose.Hammer or WorkPose.Strike;
+        if (hammer && !_hammer) BindHammer();
+        if (_hammer) _hammer.gameObject.SetActive(hammer);
+        if (pose == WorkPose.Strike) _swingStart = Time.time;
         if (pose == WorkPose.Release || (pose == WorkPose.Raise && previous == WorkPose.Mop)) return;
         if (_workAnimator == null || !_workAnimator.isActiveAndEnabled) return;
         const string layer = "Upper Body Gestures";
@@ -57,6 +63,8 @@ public partial class SoldierMutantResponder
             WorkPose.Throw => "Guard Throw Trash Bag",
             WorkPose.Mop or WorkPose.Raise => "Guard Holding Mop",
             WorkPose.Scrub => "Guard Using Mop",
+            WorkPose.Hammer => "Guard Holding Hammer",
+            WorkPose.Strike => "Guard Swing Hammer",
             _ => "Empty"
         };
         _workAnimator.CrossFadeInFixedTime(layer + "." + clip, 0.14f, index);
@@ -65,6 +73,11 @@ public partial class SoldierMutantResponder
     private void EquipWorkTool()
     {
         _workFocus.Value = WorkPosition(_work);
+        if (_duty == Duty.Fence)
+        {
+            _workPose.Value = WorkPose.Hammer;
+            return;
+        }
         if (_duty == Duty.Trash)
         {
             _workPose.Value = WorkPose.Bag;
@@ -80,6 +93,26 @@ public partial class SoldierMutantResponder
         if (_mop != null) return;
         _mop = SpawnTool<Mop>(transform.position + Vector3.up);
         if (_mop != null) _mopScale = _mop.transform.localScale;
+    }
+
+    // Each observer uses the existing hammer mesh. No pickup, durability or
+    // melee hitbox is spawned for a guard's cosmetic tool.
+    private void BindHammer()
+    {
+        if (!_rightHand || ItemDatabase.Instance == null) return;
+        foreach (var item in ItemDatabase.Instance.allItems)
+        {
+            if (!item || !item.PickUpPrefab || !item.PickUpPrefab.TryGetComponent<HammerPickable>(out var source)) continue;
+            var tool = new GameObject("Guard hammer", typeof(MeshFilter), typeof(MeshRenderer));
+            tool.GetComponent<MeshFilter>().sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
+            tool.GetComponent<MeshRenderer>().sharedMaterials = source.GetComponent<MeshRenderer>().sharedMaterials;
+            _hammer = tool.transform;
+            _hammer.localScale = source.transform.localScale;
+            _hammer.SetParent(_rightHand, true);
+            _hammer.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.left);
+            _hammer.position = _rightHand.position + _rightHand.rotation * PalmOffset + _hammer.up * .28f;
+            return;
+        }
     }
 
     private void AttachBag()
@@ -175,6 +208,14 @@ public partial class SoldierMutantResponder
         if (aiming || _aimWeight > 0f)
             AimRifle(aiming, target, yaw);
         if (!working) SupportRifle();
+        if (pose == WorkPose.Strike && _hammer)
+        {
+            float impact = Mathf.InverseLerp(.1f, .3f, Time.time - _swingStart);
+            Quaternion face = Quaternion.LookRotation(transform.forward, transform.up) * Quaternion.Euler(24, 0, 0);
+            var rotation = face * Quaternion.Inverse(_hammer.localRotation);
+            Hold(_rightArm, _rightElbow, _rightHand, target - face * new Vector3(0, .52f, .16f),
+                rotation, Mathf.SmoothStep(0, 1, impact));
+        }
         if (pose != WorkPose.Mop && !reaching) return;
         Vector3 front = _workHand.position + _workHand.rotation * PalmOffset;
         Vector3 rear = _rightHand.position + _rightHand.rotation * PalmOffset;
@@ -251,7 +292,7 @@ public partial class SoldierMutantResponder
             bool right = _side < 0;
             float goal = pose switch
             {
-                WorkPose.Bag or WorkPose.Throw => right ? 1f : .34f,
+                WorkPose.Bag or WorkPose.Throw or WorkPose.Hammer or WorkPose.Strike => right ? 1f : .34f,
                 WorkPose.Release => .08f,
                 WorkPose.Rifle => right ? .93f : .82f,
                 _ => 1f

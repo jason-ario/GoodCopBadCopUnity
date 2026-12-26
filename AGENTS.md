@@ -47,6 +47,12 @@ For AI-assisted project coding tasks:
 - Keep supporting feet planted on uneven terrain while allowing deliberate steps, pivots and airborne motion. Reuse IK and Legs Animator where appropriate for the rig.
 - Review motion at gameplay speed from the player's view and a side angle when practical. Check for sliding, floating, clipping, joint pops and abrupt transitions in Play Mode.
 
+## UI consistency
+
+- Keep new and revised screens visually consistent with the rest of the game. Inspect the closest existing UI in Play Mode and its prefab before designing. Use the end-of-shift report, pause menu and main menu as references for textured panels and buttons.
+- Reuse the game's textures, fonts, colors, spacing, icons and interaction states. Use the same icon for the same task or resource across screens. Check the relevant HUD first, including Checkpoint Integrity for maintenance tasks.
+- Compare the finished screen with its reference in Play Mode. Check readability, hover, controller focus, disabled and selected states at gameplay size.
+
 ## Player interactions and station text
 
 - Check comparable gameplay features before adding new UI or interaction code. For close-up panels, follow the fridge and tool locker pattern with `DiegeticViewController`, a saved Cinemachine view camera, and the shared Back button, input, HUD and control handling.

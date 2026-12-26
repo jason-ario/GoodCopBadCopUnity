@@ -527,7 +527,7 @@ public partial class SoldierMutantResponder : NetworkBehaviour
         _currentTarget = null;
         _agent.stoppingDistance = 0.15f;
         _agent.isStopped = false;
-        _agent.SetDestination(_inYard ? _yardSide : _approach ?? _postPosition);
+        _agent.SetDestination(ReturnPoint);
         _retryAt = Time.time + 1f;
         _state = State.Returning;
     }
@@ -543,8 +543,8 @@ public partial class SoldierMutantResponder : NetworkBehaviour
         }
 
         if (_agent.pathPending) return;
-        Vector3 destination = _inYard ? _yardSide : _approach ?? _postPosition;
-        if ((_deploying || _hasCrossing) && (destination - transform.position).sqrMagnitude > 0.36f)
+        Vector3 destination = ReturnPoint;
+        if ((_deploying || _crossings.Count > 0) && (destination - transform.position).sqrMagnitude > 0.36f)
         {
             if (_agent.velocity.sqrMagnitude > 0.01f)
                 FaceDirection(transform.position + _agent.velocity);
@@ -557,7 +557,7 @@ public partial class SoldierMutantResponder : NetworkBehaviour
         if (_agent.remainingDistance <= _agent.stoppingDistance + 0.2f &&
             _agent.velocity.sqrMagnitude < 0.02f)
         {
-            if (_inYard)
+            if (_region > 0)
             {
                 StartWorkCrossing();
                 return;
@@ -583,7 +583,7 @@ public partial class SoldierMutantResponder : NetworkBehaviour
         }
     }
 
-    private IEnumerator CrossShiftGate(bool workTrip = false)
+    private IEnumerator CrossShiftGate(int regionStep = 0)
     {
         // Walk the short unbaked doorway without adding a public path through the locked gate.
         _agent.enabled = false;
@@ -606,11 +606,11 @@ public partial class SoldierMutantResponder : NetworkBehaviour
         if (!IsAlive) yield break;
         FinishGatePassage();
         _agent.enabled = true;
-        if (workTrip)
+        if (regionStep != 0)
         {
-            _inYard = !_inYard;
-            _approach = _inYard ? null : _homeVia;
-            if (_inYard && Available(_work))
+            _region += regionStep;
+            _approach = _region == 0 ? _homeVia : null;
+            if (_state == State.Working && Available(_work))
             {
                 StartWorkWalk();
                 yield break;

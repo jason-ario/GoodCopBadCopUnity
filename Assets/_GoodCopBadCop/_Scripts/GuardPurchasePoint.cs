@@ -8,11 +8,12 @@ public class GuardPurchasePoint : Interactable
 {
     [Header("Purchase Settings")]
     [Tooltip("Cost in coupons to purchase a guard.")]
-    [SerializeField] private int _guardPrice = 50;
+    [SerializeField] private int _guardPrice = 20;
 
     [SerializeField, Min(1)] private int _riflePrice = 30;
     [SerializeField, Min(1)] private int _trashPrice = 20;
     [SerializeField, Min(1)] private int _graffitiPrice = 20;
+    [SerializeField, Min(1)] private int _fencePrice = 20;
     [SerializeField, Min(1)] private int _armorPrice = 25;
 
     // The checkpoint fences split the baked NavMesh into separate lanes.
@@ -57,24 +58,29 @@ public class GuardPurchasePoint : Interactable
     [SerializeField] private string _guardPointId;
 
     [System.Flags]
-    public enum Gear : byte { None = 0, Rifle = 1, Armor = 2, TrashTraining = 4, GraffitiTraining = 8 }
-    public enum Duty : byte { Security, Trash, Graffiti }
+    public enum Gear : byte { None = 0, Rifle = 1, Armor = 2, TrashTraining = 4, GraffitiTraining = 8, FenceTraining = 16 }
+    public enum Duty : byte { Security, Trash, Graffiti, Fence }
 
     private readonly NetworkVariable<Duty> _duty = new();
     public Duty Assignment => _duty.Value;
 
-    public static bool IsTrained(Gear gear, Duty duty) => duty switch
+    // Security is the default between jobs. Only maintenance needs training.
+    private static Gear TrainingFor(Duty duty) => duty switch
     {
-        Duty.Security => true,
-        Duty.Trash => (gear & Gear.TrashTraining) != 0,
-        Duty.Graffiti => (gear & Gear.GraffitiTraining) != 0,
-        _ => false
+        Duty.Trash => Gear.TrashTraining,
+        Duty.Graffiti => Gear.GraffitiTraining,
+        Duty.Fence => Gear.FenceTraining,
+        _ => Gear.None
     };
+
+    public static bool IsTrained(Gear gear, Duty duty) =>
+        duty == Duty.Security || (gear & TrainingFor(duty)) != 0;
 
     public int TrainingPrice(Duty duty) => duty switch
     {
         Duty.Trash => _trashPrice,
         Duty.Graffiti => _graffitiPrice,
+        Duty.Fence => _fencePrice,
         _ => 0
     };
 
@@ -222,7 +228,7 @@ public class GuardPurchasePoint : Interactable
             int price = TrainingPrice(duty);
             if (price <= 0 || GlobalHostVariables.Instance == null ||
                 !GlobalHostVariables.Instance.SubtractMoney(price)) return;
-            _gear.Value |= duty == Duty.Trash ? Gear.TrashTraining : Gear.GraffitiTraining;
+            _gear.Value |= TrainingFor(duty);
         }
         _duty.Value = duty;
         PersistState();
@@ -319,6 +325,18 @@ public class GuardPurchasePoint : Interactable
         return true;
     }
 
+    internal static bool TryGetShiftPassage(out Vector3 yard, out Vector3 perimeter, out GateStartShiftController gate)
+    {
+        yard = perimeter = default;
+        gate = FindAnyObjectByType<GateStartShiftController>();
+        if (gate == null) return false;
+        var frame = gate.transform;
+        var center = frame.position - frame.forward;
+        yard = center + frame.right * 1.55f;
+        perimeter = center - frame.right * 1.55f;
+        return true;
+    }
+
     internal bool TryGetWorkPassage(out Vector3 start, out Vector3 end,
         out GateStartShiftController gate, out Vector3? via)
     {
@@ -326,15 +344,7 @@ public class GuardPurchasePoint : Interactable
         gate = null;
         via = null;
         if (_throughShiftGate)
-        {
-            gate = FindAnyObjectByType<GateStartShiftController>();
-            if (gate == null) return false;
-            var frame = gate.transform;
-            var center = frame.position - frame.forward;
-            start = center - frame.right * 1.55f;
-            end = center + frame.right * 1.55f;
-            return true;
-        }
+            return TryGetShiftPassage(out end, out start, out gate);
         if (_approachOffset == Vector3.zero) return false;
         var entrance = FindAnyObjectByType<CheckpointGateController>();
         if (entrance == null) return false;

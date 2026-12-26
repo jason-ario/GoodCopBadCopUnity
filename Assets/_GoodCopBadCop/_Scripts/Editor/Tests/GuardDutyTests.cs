@@ -14,6 +14,9 @@ public class GuardDutyTests
     [TestCase(Gear.GraffitiTraining, Duty.Trash, false)]
     [TestCase(Gear.GraffitiTraining, Duty.Graffiti, true)]
     [TestCase(Gear.TrashTraining | Gear.GraffitiTraining, Duty.Security, true)]
+    [TestCase(Gear.GraffitiTraining | Gear.TrashTraining, Duty.Fence, false)]
+    [TestCase(Gear.FenceTraining, Duty.Fence, true)]
+    [TestCase(Gear.FenceTraining, Duty.Graffiti, false)]
     [TestCase((Gear)255, (Duty)255, false)]
     public void OnlyTrainedDutiesAreFree(Gear gear, Duty duty, bool expected)
     {
@@ -29,12 +32,12 @@ public class GuardDutyTests
     }
 
     [Test]
-    public void GuardSavePreservesBothTrainingUpgradesAndCurrentAssignment()
+    public void GuardSavePreservesTrainingUpgradesAndCurrentAssignment()
     {
         var saved = new GuardPurchasePointSaveEntry
         {
-            Equipment = (int)(Gear.TrashTraining | Gear.GraffitiTraining | Gear.Rifle),
-            Assignment = (int)Duty.Graffiti
+            Equipment = (int)(Gear.TrashTraining | Gear.GraffitiTraining | Gear.FenceTraining | Gear.Rifle),
+            Assignment = (int)Duty.Fence
         };
         var restored = JsonUtility.FromJson<GuardPurchasePointSaveEntry>(JsonUtility.ToJson(saved));
         Assert.AreEqual(saved.Equipment, restored.Equipment);
@@ -48,6 +51,7 @@ public class GuardDutyTests
             "Assets/_GoodCopBadCop/_Prefabs/Guards/Guard Purchase Point.prefab").GetComponent<GuardPurchasePoint>();
         Assert.Zero(post.TrainingPrice(Duty.Security));
         Assert.Positive(post.TrainingPrice(Duty.Trash));
+        Assert.Positive(post.TrainingPrice(Duty.Fence));
         Assert.Positive(post.TrainingPrice(Duty.Graffiti));
         Assert.Zero(post.TrainingPrice((Duty)255));
     }
