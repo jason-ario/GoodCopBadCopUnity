@@ -192,6 +192,30 @@ Shader "GoodCopBadCop/GroundFog"
             }
 
             // ── Fog density ───────────────────────────────────────────────
+            // Match the unrotated FogVoids.cginc shape. Its fully cleared core
+            // is convex, so both ends must be inside the SAME void. A ray
+            // through a doorway or between two voids still needs the full march.
+            float VoidRadiusSquared(float3 samplePos, float3 center, float4 size)
+            {
+                float3 delta = samplePos - center;
+                float3 d = delta * delta * size.xyz;
+                return lerp(max(d.x, max(d.y, d.z)), d.x + d.y + d.z, size.w);
+            }
+
+            bool FullyCleared(float3 first, float3 last)
+            {
+                if (_FogVoidStrength < 1.0) return false;
+                for (int i = 0; i < _VF2_FogVoidCount; i++)
+                {
+                    float4 center = _VF2_FogVoidPositions[i];
+                    float4 size = _VF2_FogVoidSizes[i];
+                    float radius = max(VoidRadiusSquared(first, center.xyz, size),
+                                       VoidRadiusSquared(last, center.xyz, size));
+                    if ((1.0 - radius) * center.w >= 1.0) return true;
+                }
+                return false;
+            }
+
             float4 SampleInteraction(float3 p)
             {
                 float size = max(_GroundFogInteractionParams.z, 0.001);
@@ -295,6 +319,7 @@ Shader "GoodCopBadCop/GroundFog"
                 float startDist = tNear * rayLen;
                 float endDist = min(min(tFar * rayLen, sceneDist), maxDist);
                 if (endDist <= startDist) return 0;
+                [branch] if (FullyCleared(camWS + dirWS * startDist, camWS + dirWS * endDist)) return 0;
 
                 int steps = (int)_Steps;
                 float span = endDist - startDist;
@@ -332,6 +357,15 @@ Shader "GoodCopBadCop/GroundFog"
                 {
                     if (dist >= endDist) break;
 
+                    // Visibility only decreases along this ray. Beyond the
+                    // zero end of the extinction ramp no sample can contribute.
+                    float visibility = 1.0;
+                    if (_ApplySceneFog > 0.5)
+                    {
+                        visibility = DistanceFogOcclusionFactor(max(dist * viewDot - _ProjectionParams.y, 0.0));
+                        if (visibility <= 0.34) break;
+                    }
+
                     float3 p = camWS + dirWS * dist;
                     float tRay = dist / rayLen;
                     float3 pOS = camOS + rayOS * tRay;
@@ -358,12 +392,7 @@ Shader "GoodCopBadCop/GroundFog"
                         // Reduce extinction, not just tint: long shallow rays otherwise
                         // accumulate an opaque band even when the yard is lost in haze.
                         // Leave nearby billows intact and reveal the volumetric pass behind them.
-                        if (_ApplySceneFog > 0.5)
-                        {
-                            float depth = max(dist * viewDot - _ProjectionParams.y, 0.0);
-                            float visibility = DistanceFogOcclusionFactor(depth);
-                            d *= smoothstep(0.34, 0.94, visibility);
-                        }
+                        d *= smoothstep(0.34, 0.94, visibility);
                         float sigma = d * _Density;
                         float stepT = exp(-sigma * stepLen);
 

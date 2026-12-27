@@ -37,6 +37,9 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
     [Tooltip("Avoid offscreen colour passes and prefer simpler meshes in dense fog. Disable for comparison with the authored LODs.")]
     [SerializeField] private bool optimizeDistantTrees = true;
 
+    [Tooltip("World-space camera volumes fully enclosed by opaque level geometry. Leave stairs, windows and entrances outside.")]
+    [SerializeField] private Bounds[] enclosedInteriors = System.Array.Empty<Bounds>();
+
     [Header("Rendering")]
     [Tooltip("Light probe mode for the instanced draws. The scene has no baked probes, so BlendProbes resolves to the ambient probe like the terrain did.")]
     [SerializeField] private LightProbeUsage lightProbeUsage = LightProbeUsage.BlendProbes;
@@ -131,6 +134,8 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
 
     private Terrain _helperTerrain;
     private TerrainData _helperData;
+    private readonly Stack<(bool heightmap, bool foliage)> _terrainVisibility = new();
+    private (bool heightmap, bool foliage) _outsideVisibility;
 
     public int TreeCount => _treeCount;
     public int LastFrameDrawCalls { get; private set; }
@@ -151,11 +156,14 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         _terrain.treeDistance = 0f;
         _tookOverTerrain = true;
         RenderPipelineManager.beginCameraRendering += HandleBeginCameraRendering;
+        RenderPipelineManager.endCameraRendering += HandleEndCameraRendering;
     }
 
     private void OnDisable()
     {
         RenderPipelineManager.beginCameraRendering -= HandleBeginCameraRendering;
+        RenderPipelineManager.endCameraRendering -= HandleEndCameraRendering;
+        while (_terrainVisibility.Count > 0) RestoreTerrainVisibility();
 
         if (_tookOverTerrain && _terrain != null)
         {
@@ -476,8 +484,50 @@ public class TerrainTreeInstancedRenderer : MonoBehaviour
         }
     }
 
+    private bool IsEnclosed(Camera cam)
+    {
+        if (cam.cameraType != CameraType.Game) return false;
+        Vector3 position = cam.transform.position;
+        foreach (Bounds interior in enclosedInteriors)
+            if (interior.Contains(position)) return true;
+        return false;
+    }
+
+    // Terrain draw flags are shared across cameras. Scope them to this render,
+    // including nested cameras, without touching terrain physics or tree colliders.
+    private void SetTerrainVisibility(bool heightmap, bool foliage)
+    {
+        if (_terrain && _terrain.drawHeightmap != heightmap) _terrain.drawHeightmap = heightmap;
+        if (_helperTerrain && _helperTerrain.drawTreesAndFoliage != foliage)
+            _helperTerrain.drawTreesAndFoliage = foliage;
+    }
+
+    private void RestoreTerrainVisibility()
+    {
+        var previous = _terrainVisibility.Pop();
+        SetTerrainVisibility(previous.heightmap, previous.foliage);
+    }
+
+    private void HandleEndCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (_terrainVisibility.Count > 0) RestoreTerrainVisibility();
+    }
+
     private void HandleBeginCameraRendering(ScriptableRenderContext context, Camera cam)
     {
+        bool enclosed = IsEnclosed(cam);
+        if (enclosed || _terrainVisibility.Count > 0)
+        {
+            _terrainVisibility.Push((_terrain.drawHeightmap, _helperTerrain && _helperTerrain.drawTreesAndFoliage));
+            if (_terrainVisibility.Count == 1) _outsideVisibility = _terrainVisibility.Peek();
+            if (enclosed)
+            {
+                SetTerrainVisibility(false, false);
+                LastFrameDrawCalls = LastFrameInstances = 0;
+                return;
+            }
+            SetTerrainVisibility(_outsideVisibility.heightmap, _outsideVisibility.foliage);
+        }
         if (_treeCount == 0) return;
         if (cam.cameraType != CameraType.Game && cam.cameraType != CameraType.SceneView) return;
 

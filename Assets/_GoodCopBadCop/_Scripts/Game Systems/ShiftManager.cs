@@ -563,6 +563,7 @@ public partial class ShiftManager : NetworkBehaviour
         Debug.Log($"[ShiftManager] Day set to {_currentDay} ({_startDate.AddDays(_currentDay - 1):dd MMMM yyyy})");
 
         CurrentPhase = DayPhase.PreShift;
+        if (IsServer) SuspectController.Instance?.SetBusStopLocked(day == 1);
 
         // Lock the booth door immediately if the new day requires it, instead of waiting for
         // OpenWindowSequence (which only runs once the player presses the "open window" button
@@ -753,6 +754,7 @@ public partial class ShiftManager : NetworkBehaviour
         _suspectsComplete = state.SuspectsComplete;
         _clockOutEnabledThisCycle = state.ClockOutEnabled;
         CurrentPhase = (DayPhase)Mathf.Clamp(state.Phase, (int)DayPhase.PreShift, (int)DayPhase.PostShift);
+        SuspectController.Instance?.SetBusStopLocked(_currentDay == 1 && CurrentPhase == DayPhase.PreShift);
 
         // Day 1's Dusk is the end of a scripted sequence (Alexei cutscene → Vlad's closing line →
         // end-of-shift setup) whose world effects no snapshot owns. Rebuild them around the task
@@ -1133,6 +1135,7 @@ public partial class ShiftManager : NetworkBehaviour
         if (CampaignManager.Instance?.ActiveDay is MegaphoneBriefingDay { BriefingInProgress: true }) return;
 
         shiftStarted.Value = true;
+        SuspectController.Instance?.SetBusStopLocked(false);
         StartShiftClientRpc();
     }
 

@@ -40,6 +40,12 @@ For AI-assisted project coding tasks:
 - Do not use AI-generated artwork for this project. Use only existing artwork for texture and decal sources. Procedural work, modeled geometry, gameplay code and shaders are fine.
 - For level dressing, find and use finished models first. Check the project’s asset packs before sourcing more. Reserve primitive shapes for blockouts, collision, and simple structural details. Check prop scale against characters and texture density from the player camera.
 
+## Terrain and vegetation instancing
+
+- For every level-design pass, check new and revised terrain, grass, trees, bushes, rocks and other repeated scenery for GPU instancing. Keep Terrain **Draw Instanced** enabled. Use Terrain's **Paint Trees** tool for repeated decorative meshes, including grass patches, so `Assets/_GoodCopBadCop/_Scripts/Environment/TerrainTreeInstancedRenderer.cs` batches them in Play Mode.
+- Keep compatible prototypes out of `terrainDrawnPrototypes`, which bypasses instancing. Where individual GameObjects are needed for gameplay or placement, reuse shared meshes and instancing-compatible materials. Preserve collisions, interaction, density, wind, shadows and authored LODs.
+- Before handoff, verify instanced draws in Play Mode with the Frame Debugger or renderer counters. Compare draw calls and gameplay views up close and at distance. Report any exceptions or checks that could not be run.
+
 ## Animation quality baseline
 
 - Use the polished Rabbit Monster as the minimum quality reference for all new and revised animations. See `Assets/_GoodCopBadCop/_Scripts/Enemies/RabbitPose.cs` and `Assets/_GoodCopBadCop/_Prefabs/Monsters/Rabbit Monster.prefab`. Adapt the timing and personality to the subject.

@@ -1,6 +1,6 @@
 # Campaign audit
 
-Last reviewed 2026-12-26 against Main.unity and gameplay source at `6a6923508` with local work in progress.
+Day 1 bus stop gate reviewed 2026-12-27 in Main.unity and gameplay source at `3c6464dfe` with local changes. Full inventory last reviewed 2026-12-26 at `6a6923508`.
 
 **8 authored days, 5 partial days, 2 basic shifts.** Main has 15 registered days. Day 9 is the next gap in the main storyline.
 
@@ -14,7 +14,7 @@ Count a day once when its main playable event and supporting mechanics are imple
 
 | Day | State | Implemented content |
 | --- | --- | --- |
-| 1 | Authored | Vlad and booth tutorial, documents, verdicts, soldier encounter, mutant attack and cleanup |
+| 1 | Authored | Bus stop gate unlocks at first clock-in. Vlad and booth tutorial, documents, verdicts, soldier encounter, mutant attack and cleanup |
 | 2 | Authored | UV and mutation checks, disposition chart, mail, tool locker, dead animal investigation and first-kill Ocho encounter |
 | 3 | Authored | Vitals, full mutant, Vlad aftermath, cleanup, HQ outage call and fuse box repair |
 | 4 | Authored | Replacement voice, mail delivery and Ocho breach. Both demo-ending flags are off. |
@@ -55,6 +55,8 @@ Dates below are local calendar dates with Git evidence of the features together.
 On 2026-12-26, the available Codex project history covered December 17–26 inclusive. Three newly authored days in ten calendar days gives **2.1 game days per week**. The four-week window from November 29 through December 26 has three confirmed Codex milestones, a lower bound of **0.75 per week** because earlier attribution is incomplete. Count only days with Codex implementation evidence. Git authorship alone cannot identify the tool or establish exclusive use. Recalculate over a rolling 28 days as coverage improves.
 
 ## Verification and follow-up
+
+- 2026-12-27, Unity 6000.7.1f1 Main, offline host. Gate (12) rejected interaction before Day 1 clock-in and opened after TryStartShift. Setting Day 2 directly left it unlocked before work. Save restore and remote clients remain untested.
 
 - 2026-12-26 source review only. Prior Codex sessions report Day 6 studio and Day 8 mission walkthroughs, Day 7 bakery footage and a host plus two clients for item inspection. No full campaign sign-off recorded here.
 - Verify Days 1–8 in sequence, including save/resume, late join, clock-out and next-day transitions. Check each farmer route through Days 13 and 15.

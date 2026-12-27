@@ -279,6 +279,9 @@ namespace GoodCopBadCop.EnvironmentSystem
                 RestoreVolumetricProfile(preset);
         }
 
+        private VolumetricFogProfile _lastBaseProfile;
+        private float _lastBlend, _lastPoweredBlend;
+
         private void ApplyBlendedVolumetricFog(EnvironmentPreset preset)
         {
             if (_volumetricFog == null)
@@ -286,6 +289,12 @@ namespace GoodCopBadCop.EnvironmentSystem
 
             VolumetricFogProfile baseProfile = preset != null ? preset.volumetricFogProfile : _volumetricFog.profile;
             if (baseProfile == null || baseProfile == _lerpVolumetricProfile)
+                return;
+
+            // Lerp and material rebuilding allocate. Only repeat them for a
+            // transition, changed weather, or another system replacing our fog.
+            if (_isOverridingVolumetricProfile && _volumetricFog.profile == _lerpVolumetricProfile &&
+                baseProfile == _lastBaseProfile && _blend == _lastBlend && _poweredBlend == _lastPoweredBlend)
                 return;
 
             VolumetricFogProfile targetProfile = ResolveTargetVolumetricProfile(baseProfile);
@@ -296,6 +305,9 @@ namespace GoodCopBadCop.EnvironmentSystem
                 _lerpVolumetricProfile = ScriptableObject.CreateInstance<VolumetricFogProfile>();
 
             _lerpVolumetricProfile.Lerp(baseProfile, targetProfile, _blend);
+            _lastBaseProfile = baseProfile;
+            _lastBlend = _blend;
+            _lastPoweredBlend = _poweredBlend;
 
             _volumetricFog.profile = _lerpVolumetricProfile;
             _volumetricFog.UpdateMaterialPropertiesNow();

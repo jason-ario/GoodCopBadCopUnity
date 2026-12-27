@@ -1612,6 +1612,13 @@ public partial class SuspectController : NetworkBehaviour
         departing.Remove(thisCharacter);
     }
 
+    public void SetBusStopLocked(bool locked)
+    {
+        if (!IsServer || !pedestrianGate) return;
+        if (locked) pedestrianGate.Lock();
+        else pedestrianGate.Unlock();
+    }
+
     // The fixed lane crosses an opening in the baked perimeter. Keep the walk on the
     // authored path, independent of other NPCs' NavMesh destinations and booth state.
     private IEnumerator WalkPassedExit(SuspectCharacter walker, GateController boothGate)

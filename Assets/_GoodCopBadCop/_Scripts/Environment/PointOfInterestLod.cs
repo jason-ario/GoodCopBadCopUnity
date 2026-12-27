@@ -79,6 +79,7 @@ namespace GoodCopBadCop.Rendering
 
         private readonly List<Renderer> _renderers = new List<Renderer>();
         private readonly List<bool> _culledByUs = new List<bool>();
+        private readonly List<int> _mobile = new List<int>();
         private readonly List<Behaviour> _effects = new List<Behaviour>();
         private readonly List<Behaviour> _suspended = new List<Behaviour>();
         private readonly List<LineRenderer> _lines = new List<LineRenderer>();
@@ -149,12 +150,17 @@ namespace GoodCopBadCop.Rendering
         {
             _renderers.Clear();
             _culledByUs.Clear();
+            _mobile.Clear();
 
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
             {
                 if (Excluded(r.transform)) continue;
                 if (r is MeshRenderer || r is SkinnedMeshRenderer)
                 {
+                    // PickableObject requires a Rigidbody. Keep following carried items,
+                    // actors and physics props even while the fixed scenery sleeps.
+                    if (r is SkinnedMeshRenderer || r.GetComponentInParent<Rigidbody>(true))
+                        _mobile.Add(_renderers.Count);
                     TrackMesh(r);
                     // Only authored meshes define the static footprint.
                     if (_hasLocationBounds) _locationBounds.Encapsulate(r.bounds);
@@ -193,6 +199,7 @@ namespace GoodCopBadCop.Rendering
         public void RegisterRenderer(MeshRenderer mesh)
         {
             if (!mesh || Excluded(mesh.transform) || _renderers.Contains(mesh)) return;
+            _mobile.Add(_renderers.Count);
             TrackMesh(mesh);
             _nextEvaluateTime = 0f;
         }
@@ -287,20 +294,39 @@ namespace GoodCopBadCop.Rendering
             float fogSqr = fogDistance * fogDistance;
             float smallSqr = _smallPropSize * _smallPropSize;
             float silhouetteSqr = _silhouetteSize * _silhouetteSize;
+            bool wasCulled = IsWholeLocationCulled;
             bool wholeCulled = EvaluateWholeLocation(camPos);
             float wholeSqr = _wholeCullDistance * _wholeCullDistance;
 
-            int culled = 0;
-            for (int i = 0; i < _renderers.Count; i++)
+            // The first far pass hides all fixed geometry, including inactive
+            // children that might be enabled by an event while we're away.
+            bool mobileOnly = wasCulled && wholeCulled;
+            int count = mobileOnly ? _mobile.Count : _renderers.Count;
+            int culled = mobileOnly ? CulledCount : 0;
+            int nextMobile = 0;
+            for (int j = 0; j < count; j++)
             {
+                int i = mobileOnly ? _mobile[j] : j;
+                bool mobile = mobileOnly || (nextMobile < _mobile.Count && _mobile[nextMobile] == i);
+                if (mobile) nextMobile++;
                 Renderer r = _renderers[i];
                 if (r == null)
                 {
+                    if (mobileOnly && _culledByUs[i]) culled--;
+                    _culledByUs[i] = false;
+                    continue;
+                }
+                if (mobileOnly && _culledByUs[i]) culled--;
+
+                if (wholeCulled && !mobile)
+                {
+                    if (!_culledByUs[i]) r.forceRenderingOff = true;
+                    _culledByUs[i] = true;
+                    culled++;
                     continue;
                 }
 
-                // Inactive objects keep their last state; they are re-judged once active again.
-                if (!r.gameObject.activeInHierarchy)
+                if (!wholeCulled && !r.gameObject.activeInHierarchy)
                 {
                     if (_culledByUs[i]) culled++;
                     continue;

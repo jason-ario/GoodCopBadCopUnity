@@ -243,7 +243,7 @@ public abstract class Interactable : NetworkBehaviour, IInteractable
     /// <summary>True while the reticle is on this object (last hover-driven <see cref="Highlight"/> call).</summary>
     private bool _hovered;
     private Color _beforeHover;
-    protected virtual bool WhiteHoverOutline => false;
+    protected virtual bool WhiteHoverOutline => true;
 
     /// <summary>True while the overlay-pulse style is currently written onto the HighlightEffect.</summary>
     private bool _overlayStyleApplied;

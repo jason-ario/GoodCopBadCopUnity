@@ -22,11 +22,12 @@ namespace GoodCopBadCop.Broadcast
         [SerializeField] private Bounds boothBounds;
         public GameObject LiveSign;
         public MutantEnemy OperatorPrefab;
+        private GoodCopBadCop.Rendering.PointOfInterestLod _lod;
         private void Awake()
         {
             // DistrictRadio is a separate root from the terrain-side radio station POI.
-            if (!GetComponentInParent<GoodCopBadCop.Rendering.PointOfInterestLod>())
-                gameObject.AddComponent<GoodCopBadCop.Rendering.PointOfInterestLod>();
+            _lod = GetComponentInParent<GoodCopBadCop.Rendering.PointOfInterestLod>();
+            if (!_lod) _lod = gameObject.AddComponent<GoodCopBadCop.Rendering.PointOfInterestLod>();
 #if UNITY_EDITOR
             // Builds strip the EditorOnly model. In Play Mode the server owns the real operator.
             var preview = Seat ? Seat.Find("Operator preview") : null;
@@ -163,7 +164,7 @@ namespace GoodCopBadCop.Broadcast
         {
             var shift = ShiftManager.Instance;
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
-            if (_state.Audible) Flicker(shift.NetworkManager.ServerTime.Time);
+            if (_state.Audible && !_lod.IsWholeLocationCulled) Flicker(shift.NetworkManager.ServerTime.Time);
             bool near = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - Seat.position).sqrMagnitude < 196;
             _monitor.Listen(near && !DiegeticViewController.IsAnyViewActive, false, _state, shift.NetworkManager.ServerTime.Time);
