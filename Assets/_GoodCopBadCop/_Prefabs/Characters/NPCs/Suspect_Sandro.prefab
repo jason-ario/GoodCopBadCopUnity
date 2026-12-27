@@ -1,5 +1,54 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3228732661590472075
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1634329905955044548}
+  - component: {fileID: 2896534223138752359}
+  m_Layer: 0
+  m_Name: Split Jaw
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1634329905955044548
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3228732661590472075}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 384397027698119876}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2896534223138752359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3228732661590472075}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3e05454a8df23451aa9e78f737510943, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SplitJawAnomaly
+  reportDisplayName:
+  _face: {fileID: 2252012816710678067}
+  _intact: {fileID: 4493585093827132993, guid: 3f3f8ac0135d84445b177115bb9efddb, type: 3}
+  _split: {fileID: 4300000, guid: e81ea1b26c0b74268b1e96649760845b, type: 2}
+  _tissue: {fileID: 2100000, guid: ab40a7726102a4554a2c63f9abb045d9, type: 2}
 --- !u!1001 &455605573297447986
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -696,6 +745,14 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5350706457408493353, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+      propertyPath: _mutationAnomalies.Array.size
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 5350706457408493353, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+      propertyPath: '_mutationAnomalies.Array.data[5]'
+      value:
+      objectReference: {fileID: 2896534223138752359}
     - target: {fileID: 5463161838283403662, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       propertyPath: 'parentBones.Array.data[0]'
       value: 
@@ -1372,6 +1429,9 @@ PrefabInstance:
     m_RemovedGameObjects:
     - {fileID: 3978332136205611955, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
     m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 218149521530335478, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1634329905955044548}
     - targetCorrespondingSourceObject: {fileID: 4336777762912871368, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8216071435142821635}
@@ -1380,6 +1440,11 @@ PrefabInstance:
       addedObject: {fileID: 6651732618676262974}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+--- !u!4 &384397027698119876 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 218149521530335478, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}
+  m_PrefabInstance: {fileID: 455605573297447986}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &1481563459939686149 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1359296294328365879, guid: 3eeff3dda4d3aa5489d2bd461760f99d, type: 3}

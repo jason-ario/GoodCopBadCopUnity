@@ -53,8 +53,11 @@ public class NotShowingInCameraAnomaly : SupernaturalAnomaly
     private void BeginCapture(ScriptableRenderContext context, Camera camera)
     {
         if (!suspect || capturing || cameraService.IsVisibleInCapture(suspect)) return;
-        var pickup = camera.GetComponentInParent<CameraPickup>();
-        if (!pickup || !pickup.IsCaptureCamera(camera)) return;
+        if (!camera.TryGetComponent<LowFPSSecurityCamera>(out _))
+        {
+            var pickup = camera.GetComponentInParent<CameraPickup>();
+            if (!pickup || !pickup.IsCaptureCamera(camera)) return;
+        }
 
         capturing = camera;
         suspect.GetComponentsInChildren(false, renderers);
@@ -87,7 +90,7 @@ public class NotShowingInCameraAnomaly : SupernaturalAnomaly
             return false;
         }
 
-        suspect = suspect != null ? suspect : GetComponentInParent<SuspectCharacter>();
+        suspect = suspect != null ? suspect : GetComponentInParent<SuspectCharacter>(true);
         if (suspect == null)
         {
             Debug.LogWarning($"[NotShowingInCameraAnomaly] No {nameof(SuspectCharacter)} found in parents of '{gameObject.name}'.", this);

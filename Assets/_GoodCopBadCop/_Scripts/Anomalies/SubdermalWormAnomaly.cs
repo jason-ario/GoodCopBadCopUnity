@@ -30,15 +30,15 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
     [SerializeField] private float _maxReach = 0.25f;
 
     [Header("Worm Shape (hips-to-head units)")]
-    [SerializeField] private float _length = 0.34f;
-    [SerializeField] private float _bulgeHeight = 0.012f;
+    [SerializeField] private float _length = 0.18f;
+    [SerializeField] private float _bulgeHeight = 0.0058f;
     [Tooltip("Width of the ridge (Gaussian sigma).")]
-    [SerializeField] private float _bulgeWidth = 0.014f;
+    [SerializeField] private float _bulgeWidth = 0.0086f;
     [Tooltip("How far in or out of the measured skin surface the ridge still applies. Covers small differences between the measured surface and the animated mesh.")]
-    [SerializeField] private float _depthTolerance = 0.05f;
+    [SerializeField] private float _depthTolerance = 0.039f;
     [Tooltip("How far beneath the skin the X-ray worm sits.")]
     [SerializeField] private float _xRayDepth = 0.012f;
-    [SerializeField] private float _xRayThickness = 0.073f;
+    [SerializeField] private float _xRayThickness = 0.026f;
 
     [Header("Motion")]
     [Tooltip("Crawl speed in hips-to-head units per second (modulated by a stop-and-go noise).")]
@@ -48,21 +48,21 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
     [Tooltip("Chance that the next waypoint crosses to the other side of the region.")]
     [SerializeField, Range(0f, 1f)] private float _crossFaceBias = 0.7f;
     [Tooltip("Side-to-side snaking of the body, hips-to-head units.")]
-    [SerializeField] private float _wiggleAmplitude = 0.034f;
+    [SerializeField] private float _wiggleAmplitude = 0.016f;
     [SerializeField] private float _wiggleFrequency = 5f;
     [Tooltip("Peristaltic wave travelling down the body.")]
     [SerializeField] private float _pulseFrequency = 3.5f;
     [SerializeField, Range(0f, 1f)] private float _pulseAmount = 0.35f;
-    [SerializeField] private float _fadeDuration = 1.5f;
+    [SerializeField] private float _fadeDuration = 0.48f;
 
     [Header("Look")]
     [Tooltip("Multiplied into the skin albedo over the bulge (bruised, stretched skin).")]
-    [SerializeField] private Color _bruiseTint = new Color(0.62f, 0.42f, 0.5f, 1f);
-    [SerializeField, Range(0f, 1f)] private float _bruiseStrength = 0.75f;
+    [SerializeField, ColorUsage(false, true)] private Color _bruiseTint = new Color(1.61f, 0.52f, 0.41f, 1f);
+    [SerializeField, Range(0f, 1f)] private float _bruiseStrength = 0.94f;
     [Tooltip("How strongly the ridge bends the skin's shading normal (per pixel). This is what makes the bulge read under toon lighting on low-poly meshes.")]
-    [SerializeField, Range(0f, 8f)] private float _bumpStrength = 3f;
+    [SerializeField, Range(0f, 8f)] private float _bumpStrength = 1.02f;
     [Tooltip("Darkening along the flanks of the ridge, where the skin folds in beside the worm.")]
-    [SerializeField, Range(0f, 1f)] private float _creaseStrength = 0.35f;
+    [SerializeField, Range(0f, 1f)] private float _creaseStrength = 0.5f;
     [SerializeField] private Color _xRayColor = new Color(1f, 0.84f, 0.29f, 1f);
 
     [Header("Overrides (optional)")]
@@ -134,15 +134,19 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         _points ??= new Vector4[Segments * MaxWorms];
         _sides ??= new Vector4[Segments * MaxWorms];
         _bounds ??= new Vector4[MaxWorms];
-        var skin = BakeSkin(root, out var exposed);
+        // Prefer a readable cheek on exposed faces. A second worm still uses the
+        // seeded body path. Masks and unsupported skin shaders keep the original scan.
+        float cheekSide = (seed & 2) == 0 ? -1f : 1f;
+        var skin = BakeSkin(root, out var exposed, cheekSide, out float cheekDepth);
+        bool onFace = cheekDepth > 0f && available.Contains(0);
         while (_count < desired && available.Count > 0)
         {
-            int index = random.Next(available.Count);
+            int index = onFace && _count == 0 ? available.IndexOf(0) : random.Next(available.Count);
             var region = Regions[available[index]];
             available.RemoveAt(index);
             var worm = _worms[_count] ??= new Worm(this);
             worm.Begin(root, Joint(region.Start), Joint(region.End), region.End == Bone.Head,
-                region.Radius, skin, exposed, random.Next());
+                region.Radius, skin, exposed, random.Next(), cheekSide, onFace && _count == 0 ? cheekDepth : 0f);
             _count++;
         }
         _active = _count > 0;
@@ -196,8 +200,12 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
 
     // Bake once per activation. Ordinary Lit meshes can still locate a parasite in
     // the scanner, even though only Character Shader supports the raised skin effect.
-    private List<Vector3> BakeSkin(Transform root, out List<Vector3> exposed)
+    private List<Vector3> BakeSkin(Transform root, out List<Vector3> exposed, float side, out float depth)
     {
+        var head = _animator.GetBoneTransform(Bone.Head);
+        var toHead = Matrix4x4.TRS(head.position, head.rotation, Vector3.one * _h).inverse;
+        var triangles = new List<int>();
+        depth = 0f;
         var skin = new List<Vector3>();
         exposed = new List<Vector3>();
         var verts = new List<Vector3>();
@@ -211,7 +219,8 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
             {
                 if (r is not SkinnedMeshRenderer smr || !smr.enabled || !smr.gameObject.activeInHierarchy ||
                     smr.sharedMesh == null || smr.gameObject.layer == hidden) continue;
-                foreach (var mat in smr.sharedMaterials)
+                var materials = smr.sharedMaterials;
+                foreach (var mat in materials)
                 {
                     if (mat == null || !mat.shader.name.Contains(CharacterShaderName)) continue;
                     _targets.Add(smr);
@@ -223,6 +232,17 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
                 baked.GetVertices(verts);
                 var matrix = smr.transform.localToWorldMatrix;
                 bool isSkin = _targets.Contains(smr);
+                if (isSkin)
+                {
+                    // Measure once, before creating the X-ray proxy. Skip other submeshes
+                    // such as teeth and clothing, even when the renderer is shared.
+                    for (int i = 0; i < Mathf.Min(materials.Length, baked.subMeshCount); i++)
+                    {
+                        if (!materials[i] || !materials[i].shader.name.Contains(CharacterShaderName)) continue;
+                        baked.GetTriangles(triangles, i);
+                        depth = Mathf.Max(depth, CheekDepth(verts, triangles, toHead * matrix, side));
+                    }
+                }
                 foreach (var vertex in verts)
                 {
                     var point = matrix.MultiplyPoint3x4(vertex);
@@ -233,6 +253,48 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         }
         finally { SafeDestroy(baked); }
         return skin;
+    }
+
+    // Intersect a short ray with the posed skin in head space. This works on
+    // sparse faces even when there is no vertex at the center of the cheek.
+    private static float CheekDepth(List<Vector3> vertices, List<int> triangles, Matrix4x4 toHead, float side)
+    {
+        var target = new Vector3(.067f * side, .046f, 0f);
+        float front = 0f;
+        for (int i = 0; i < triangles.Count; i += 3)
+        {
+            var a = toHead.MultiplyPoint3x4(vertices[triangles[i]]);
+            var b = toHead.MultiplyPoint3x4(vertices[triangles[i + 1]]) - a;
+            var c = toHead.MultiplyPoint3x4(vertices[triangles[i + 2]]) - a;
+            float det = b.x * c.y - c.x * b.y;
+            if (Mathf.Abs(det) < 1e-8f) continue;
+            var d = target - a;
+            float u = (d.x * c.y - d.y * c.x) / det;
+            float v = (b.x * d.y - b.y * d.x) / det;
+            if (u < 0 || v < 0 || u + v > 1) continue;
+            float z = a.z + b.z * u + c.z * v;
+            if (z > .065f && z < .3f) front = Mathf.Max(front, z);
+        }
+        return front;
+    }
+
+    // Same delayed sideways motion and blunt, segmented silhouette as the checkpoint close-up.
+    public static Vector2 CheekOffset(float clock, float fraction)
+    {
+        float age = clock - .22f * fraction;
+        float travel = .5f - .5f * Mathf.Cos(age * 2.12f);
+        return new Vector2(.013f * Mathf.Sin(age * 4.5f - fraction * 3.85f)
+            + .004f * Mathf.Sin(age * 6f - 1.3f * fraction), .033f * travel - .054f * fraction);
+    }
+
+    public static float SegmentScale(int index, float clock)
+    {
+        float swell = .5f + .5f * Mathf.Cos(13f * clock + 6f * index / (Segments - 1));
+        return index switch
+        {
+            0 => 1.12f, 1 => .72f, 2 => .90f + .23f * swell, 3 => .76f,
+            4 => .86f + .26f * swell, 5 => .65f, 6 => .84f + .13f * swell, _ => .13f
+        };
     }
 
     // ── Per frame ────────────────────────────────────────────────────────────
@@ -339,6 +401,7 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         private Transform _start, _end;
         private float _arc;
         private float _clock;
+        private float _cheekSide, _cheekDepth;
         // Rest frame, captured at activation (world space at that moment).
         private Vector3 _restOrigin, _restAxis, _restForward;
         private Matrix4x4 _startRestInverse, _endRestInverse;
@@ -377,7 +440,7 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         }
 
         public void Begin(Transform root, Transform start, Transform end, bool head,
-            float radius, List<Vector3> skin, List<Vector3> exposed, int seed)
+            float radius, List<Vector3> skin, List<Vector3> exposed, int seed, float cheekSide, float cheekDepth)
         {
             _start = start;
             _end = end;
@@ -387,7 +450,17 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
             _restAxis = dir.normalized;
             _rng = new System.Random(seed);
             _noiseSeed = Rand01() * 1000f;
+            _cheekSide = cheekSide;
+            _cheekDepth = cheekDepth;
             _clock = 0f;
+            if (cheekDepth > 0f)
+            {
+                _clock = Rand01() * 6f;
+                EnsureXRayWorm(root);
+                _xRayWorm.name = "Subdermal Worm (X-ray) " + end.name;
+                UpdateXRayWorm(_owner._length * _h);
+                return;
+            }
             var rig = _owner._animator.transform;
             Vector3 forward = Vector3.ProjectOnPlane(rig.forward, _restAxis);
             if (forward.sqrMagnitude < .01f) forward = Vector3.ProjectOnPlane(rig.up, _restAxis);
@@ -775,8 +848,12 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         {
             _clock += dt;
             float wormLength = _owner._length * _h;
-            AdvanceCrawl(dt, wormLength);
-            StepGeometry(wormLength);
+            if (_cheekDepth > 0f) UpdateXRayWorm(wormLength);
+            else
+            {
+                AdvanceCrawl(dt, wormLength);
+                StepGeometry(wormLength);
+            }
             int offset = index * Segments;
             var bounds = new Bounds();
             for (int i = 0; i < Segments; i++)
@@ -785,9 +862,10 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
                 SampleBody(f, wormLength, out Vector3 p, out _, out Vector3 ray);
                 if (i == 0) bounds.center = p;
                 else bounds.Encapsulate(p);
-                float taper = Mathf.Sqrt(Mathf.Sin(Mathf.PI * (0.15f + 0.7f * f)));
-                float wave = 1f - _owner._pulseAmount * 0.5f * (1f + Mathf.Sin(_clock * _owner._pulseFrequency - i * 1.1f));
-                _owner._points[offset + i] = new Vector4(p.x, p.y, p.z, taper * wave);
+                float swell = SegmentScale(i, _clock);
+                if (_cheekDepth == 0f)
+                    swell *= 1f - _owner._pulseAmount * .5f * (1f + Mathf.Sin(_clock * _owner._pulseFrequency - i * 1.1f));
+                _owner._points[offset + i] = new Vector4(p.x, p.y, p.z, swell);
                 _owner._sides[offset + i] = new Vector4(ray.x, ray.y, ray.z, 0f);
             }
 
@@ -820,6 +898,16 @@ public class SubdermalWormAnomaly : InternalAnomaly, ISeededAnomaly
         /// <summary>World point, skin normal and outward ray for body point f (0 = head, 1 = tail).</summary>
         private void SampleBody(float f, float wormLength, out Vector3 position, out Vector3 normal, out Vector3 ray)
         {
+            if (_cheekDepth > 0f)
+            {
+                Vector2 offset = CheekOffset(_clock, f);
+                var local = new Vector3(_cheekSide * (.067f - offset.x), .061f + offset.y * 1.12f,
+                    _cheekDepth + .42f * offset.x);
+                position = _end.position + _end.rotation * (local * _h);
+                normal = ray = _end.rotation * new Vector3(.39f * _cheekSide, 0f, .92f);
+                return;
+            }
+
             float s = _headS - f * wormLength;
             Vector2 p = SamplePath(s);
 

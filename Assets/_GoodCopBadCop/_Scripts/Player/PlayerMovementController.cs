@@ -227,10 +227,9 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
     /// <summary>
     /// Raw physics ground check result for this frame, unaffected by the jump
     /// animation suppression window that <see cref="IsGrounded"/> applies.
-    /// Used to drive the animator's "Grounded" parameter so the Fall/Land
-    /// transitions react the instant the player actually touches the ground.
     /// </summary>
     public bool RawGrounded { get; private set; }
+    public bool GroundedForAnimation => _isUnderwater ? RawGrounded : _fall.GroundedForAnimation;
 
     /// <summary>
     /// Current vertical look pitch in degrees, clamped to [-maxLookAngle, maxLookAngle].
@@ -749,6 +748,7 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
 
         bool landed = (flags & CollisionFlags.Below) != 0;
         int damage = _fall.RecordMove(before, transform.position.y, landed);
+        _fall.UpdateAnimationGrounding(RawGrounded, landed, displacement.y, _characterController.stepOffset);
         if (damage > 0 && _playerHealth)
             _playerHealth.TakeDamage(damage, EffectKeys.HazardDamage);
         return flags;

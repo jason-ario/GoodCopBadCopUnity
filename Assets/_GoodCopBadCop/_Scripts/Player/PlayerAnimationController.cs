@@ -1226,7 +1226,7 @@ public class PlayerAnimationController : NetworkBehaviour
         armsAnimator.SetBool("IsRunning", isRunning);
         armsAnimator.SetFloat(RunAnimSpeedHash, armsRunAnimSpeed);
 
-        bool grounded = _playerMovementController.RawGrounded;
+        bool grounded = _playerMovementController.GroundedForAnimation;
         netGrounded.Value = grounded;
         bodyAnimator.SetBool("Grounded", grounded);
         armsAnimator.SetBool("Grounded", grounded);

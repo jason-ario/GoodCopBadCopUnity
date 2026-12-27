@@ -16,6 +16,9 @@ public class LowFPSSecurityCamera : MonoBehaviour
     [Tooltip("If enabled, skip CCTV render when the current frame already exceeded this unscaled delta time.")]
     public float heavyFrameThresholdMs = 20f;
 
+    [Min(0f)] public float maxViewingDistance = 8f;
+
+    private readonly Plane[] _viewPlanes = new Plane[6];
     private Camera _cam;
     private Coroutine _routine;
 
@@ -41,37 +44,38 @@ public class LowFPSSecurityCamera : MonoBehaviour
         }
     }
 
+    private bool CanSeeMonitor()
+    {
+        if (!onlyRenderWhenVisible || !monitorRenderer) return true;
+        if (!monitorRenderer.isVisible || monitorRenderer.forceRenderingOff) return false;
+
+        // Scene view, shadow passes and other feeds can also mark the screen visible.
+        var viewer = Camera.main;
+        if (!viewer) return false;
+        var bounds = monitorRenderer.bounds;
+        if (maxViewingDistance > 0f &&
+            bounds.SqrDistance(viewer.transform.position) > maxViewingDistance * maxViewingDistance)
+            return false;
+
+        GeometryUtility.CalculateFrustumPlanes(viewer, _viewPlanes);
+        return GeometryUtility.TestPlanesAABB(_viewPlanes, bounds);
+    }
+
     private IEnumerator RenderRoutine()
     {
         if (startOffsetSeconds > 0f)
             yield return new WaitForSecondsRealtime(startOffsetSeconds);
 
-        float interval = 1f / updatesPerSecond;
-
+        var interval = new WaitForSecondsRealtime(1f / Mathf.Max(0.1f, updatesPerSecond));
+        var endOfFrame = new WaitForEndOfFrame();
         while (true)
         {
-            // Wait until the next scheduled update.
-            yield return new WaitForSecondsRealtime(interval);
+            yield return endOfFrame;
+            if (CanSeeMonitor() && (!skipRenderIfFrameIsHeavy ||
+                Time.unscaledDeltaTime * 1000f <= heavyFrameThresholdMs))
+                _cam.Render();
 
-            if (onlyRenderWhenVisible && monitorRenderer != null && !monitorRenderer.isVisible)
-                continue;
-
-            if (skipRenderIfFrameIsHeavy)
-            {
-                float frameMs = Time.unscaledDeltaTime * 1000f;
-                if (frameMs > heavyFrameThresholdMs)
-                    continue;
-            }
-
-            // Push the render to the next frame so it doesn't bunch up
-            // with the frame that just finished doing gameplay work.
-            yield return null;
-
-            // Optionally wait until the end of that next frame, which can
-            // make timing a little more stable in some projects.
-            yield return new WaitForEndOfFrame();
-
-            _cam.Render();
+            yield return interval;
         }
     }
 

@@ -14,6 +14,16 @@ public struct PlayerFall
     // Start reaching out before a damaging impact, but ignore stairs and ordinary hops.
     public bool LongFall => _distance >= 2f;
 
+    public bool GroundedForAnimation { get; private set; }
+
+    // A tread edge can miss the ground probe even as the capsule steps up.
+    // Carry existing support across one step, but never through jump takeoff.
+    public void UpdateAnimationGrounding(bool probed, bool landed, float requestedY, float stepOffset)
+    {
+        GroundedForAnimation = landed || (requestedY <= 0f &&
+            (probed || (GroundedForAnimation && DropDistance <= stepOffset)));
+    }
+
     // Only count movement performed by the capsule. Teleports and scripted relocations
     // between moves must not turn the next step into a damaging fall.
     public int RecordMove(float before, float after, bool landed)

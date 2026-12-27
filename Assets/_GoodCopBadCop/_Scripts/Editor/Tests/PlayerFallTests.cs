@@ -50,6 +50,41 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
+        public void MissedProbesOnStairAscentKeepWalkingUntilARealDrop()
+        {
+            var fall = new PlayerFall();
+            fall.RecordMove(0, 0, true);
+            fall.UpdateAnimationGrounding(false, true, -0.03f, 0.3f);
+            for (int step = 0; step < 12; step++)
+            {
+                float start = step * 0.2f;
+                fall.RecordMove(start, start + 0.25f, false);
+                fall.UpdateAnimationGrounding(false, false, -0.03f, 0.3f);
+                Assert.IsTrue(fall.GroundedForAnimation);
+                fall.RecordMove(start + 0.25f, start + 0.2f, false);
+                fall.UpdateAnimationGrounding(false, false, -0.03f, 0.3f);
+                Assert.IsTrue(fall.GroundedForAnimation);
+            }
+
+            fall.RecordMove(2.4f, 2f, false);
+            fall.UpdateAnimationGrounding(false, false, -0.4f, 0.3f);
+            Assert.IsFalse(fall.GroundedForAnimation);
+        }
+
+        [Test]
+        public void JumpLosesSupportImmediatelyAndStaysAirborneAtApex()
+        {
+            var fall = new PlayerFall();
+            fall.UpdateAnimationGrounding(true, true, -0.03f, 0.3f);
+            fall.RecordMove(0, 0.1f, false);
+            fall.UpdateAnimationGrounding(true, false, 0.1f, 0.3f);
+            Assert.IsFalse(fall.GroundedForAnimation);
+            fall.RecordMove(0.1f, 0.08f, false);
+            fall.UpdateAnimationGrounding(false, false, -0.02f, 0.3f);
+            Assert.IsFalse(fall.GroundedForAnimation);
+        }
+
+        [Test]
         public void RisingStartsAnotherArc()
         {
             var fall = new PlayerFall();
