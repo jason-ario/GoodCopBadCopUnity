@@ -83,7 +83,7 @@ public class SplitJawTests
             var props = new MaterialPropertyBlock();
             props.SetFloat("_BlackEyesStrength", 1f);
             props.SetFloat("_LesionStrength", .82f);
-            props.SetFloat("_UVLightCount", 1f);
+            props.SetInteger("_UVLightCount", 1);
             face.SetPropertyBlock(props);
             jaw.ActivateWithSeed(13);
             Assert.AreSame(copy, face.sharedMaterial);
@@ -98,7 +98,7 @@ public class SplitJawTests
             Assert.AreSame(copy, face.sharedMaterial);
             Assert.AreEqual(.6f, props.GetFloat("_BlackEyesStrength"));
             Assert.AreEqual(.82f, props.GetFloat("_LesionStrength"));
-            Assert.AreEqual(1f, props.GetFloat("_UVLightCount"));
+            Assert.AreEqual(1, props.GetInteger("_UVLightCount"));
         }
         finally
         {

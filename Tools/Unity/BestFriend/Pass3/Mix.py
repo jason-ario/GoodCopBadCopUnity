@@ -30,9 +30,15 @@ def fx(pattern,time,peak,length=1,filters='anull'):
     insert(time,data,1)
 # All times use the guide's clock. The 60 Hz capture used a 16/900 s tick.
 fx('*bunker*.wav',0,.048,46.72)
-shot=(335-299-16)*16/900  # time elapsed since the live barrel started firing
-# This is the AudioSource clip referenced by the live machine, including its
-# own first transient and tail. Attenuate as we turn away from the glass.
+shot=.3200  # Fallback for this cut when run without the frame folder.
+if len(sys.argv)>1:
+    log=(Path(sys.argv[1])/'live.txt').read_text().splitlines()
+    first=next(line for line in log if line.startswith('0 | '))
+    assert 'guns True | sound True' in first and 'Shot Up' in first
+    shot=float(first.split('sound True (')[1].split(')')[0])
+print('Machine clip starts at',shot,'s')
+# This is the AudioSource clip referenced by the live machine, resuming mid-burst
+# at the playhead in the take log. Attenuate as we turn away from the glass.
 gun=load(next(assets.glob('*50-caliber-mg.wav')),'highpass=f=68,equalizer=f=2100:t=q:w=.71:g=-4,lowpass=f=6900')
 gun=gun[round(shot*rate):]
 gun[:96]*=np.linspace(0,1,96)[:,None]
@@ -40,7 +46,7 @@ clock=np.arange(len(gun))/rate
 envelope=np.interp(clock,[0,.031,.13,.49,.59,1.10,1.44,1.72,2.25,3.1],[.186,.168,.091,.129,.065,.067,.058,.024,.009,0])
 insert(0,gun*envelope[:,None]/max(.001,np.max(abs(gun))),1)
 fx('Close Window.wav',.046,.033,.31,'atrim=start=0.49')
-fx('*fleshgibbet*.wav',.039,.104,.54)
+fx('*fleshgibbet*.wav',.039,.046,.31)
 for j,start in enumerate([1.53,3.79,13.42,22.50,26.05,30.14,43.34]):
     fx('*horror-whoosh*.mp3',start,.153 if j==0 else .088,.77,'atempo=1.31')
 for t in [3.97,4.24,4.51,13.60,13.86,14.16]:

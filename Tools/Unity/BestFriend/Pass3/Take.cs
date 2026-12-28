@@ -260,6 +260,11 @@ public class CheckpointTake
             }
             r.sharedMaterials=mats;
         }
+        // The hair shares the jacket atlas. Grade only the capture copy of the hair.
+        var hair=nini.root.Find("Sphere/Surface").GetComponent<MeshRenderer>();
+        var ashBlonde=new Material(hair.sharedMaterial);garbage.Add(ashBlonde);
+        ashBlonde.SetColor("_BaseColor",new Color(.87f,.864f,.855f,1));
+        hair.sharedMaterial=ashBlonde;
         foreach(var a in cast){a.Pose(V.zero,0,0);basis[a]=Quaternion.Inverse(a.Bone(B.Head).rotation);}
         redBase=red.position;
     }
@@ -296,7 +301,7 @@ public class CheckpointTake
         a.root.gameObject.SetActive(true);
         a.Pose(pos,yaw,clock,mix,second,seat);
     }
-    static void Fingers(Actor a,bool right,V dir,V inward,float curl,bool index=false,float weight=1f){
+    static void Fingers(Actor a,bool right,V dir,V inward,float curl,bool index=false,float weight=1f,float spread=.061f){
         var start=right?B.RightIndexProximal:B.LeftIndexProximal;
         dir.Normalize();
         inward=V.ProjectOnPlane(inward,dir).normalized;
@@ -305,7 +310,7 @@ public class CheckpointTake
             var mid=a.Bone(start+i*3+1);
             var tip=a.Bone(start+i*3+2);
             if(!joint||!mid||!tip)continue;
-            var forward=(dir+V.Cross(inward,dir)*((right?1:-1)*(1.5f-i)*.061f)).normalized;
+            var forward=(dir+V.Cross(inward,dir)*((right?1:-1)*(1.5f-i)*spread)).normalized;
             var j0=joint.localRotation;var j1=mid.localRotation;var j2=tip.localRotation;
             float bend=i==0&&index?0:curl*(.94f+i*.031f);
             var aim=V.Slerp(forward,inward,bend);
@@ -318,14 +323,14 @@ public class CheckpointTake
             tip.localRotation=Quaternion.Slerp(j2,tip.localRotation,weight);
         }
     }
-    static void Hand(Actor a,bool right,V target,V dir,V across,V inward,float curl,bool index=false,float w=1){
+    static void Hand(Actor a,bool right,V target,V dir,V across,V inward,float curl,bool index=false,float w=1,float spread=.061f){
         if(w<=.001f)return;
         a.Reach(right,target,w);
         var h=a.Bone(right?B.RightHand:B.LeftHand);
         var from=h.rotation;
         Direct(a,right,dir,across);
         h.rotation=Quaternion.Slerp(from,h.rotation,w);
-        Fingers(a,right,dir,inward,curl,index,w);
+        Fingers(a,right,dir,inward,curl,index,w,spread);
     }
     readonly Dictionary<Renderer,Material[]> old=new();
     readonly Dictionary<Actor,Quaternion> basis=new();
@@ -763,73 +768,8 @@ public class CheckpointTake
         surface.SetPropertyBlock(worm);
     }
 
-    Mesh speaking;
-    // Part the four inner-lip triangles on the actual Giorgi skin, then replace
-    // those faces by the lining between their moving upper and lower edges.
-    // Vowel timing comes from the isolated opening performance.
-    void Talk(){
-        if(f<51||f>=117){
-            if(speaking&&g.root.gameObject.activeSelf){
-                var source=skins.Single(k=>k.Key.transform.IsChildOf(g.root)&&k.Key.name=="Cube.003");
-                source.Key.transform.Find("Surface").GetComponent<MeshFilter>().sharedMesh=source.Value;
-            }
-            return;
-        }
-        var pair=skins.Single(k=>k.Key.transform.IsChildOf(g.root)&&k.Key.name=="Cube.003");
-        var m=pair.Value;var surface=pair.Key.transform.Find("Surface").GetComponent<MeshFilter>();
-        if(!speaking){
-            speaking=Object.Instantiate(m);garbage.Add(speaking);
-            var source=m.GetTriangles(1);var keep=new List<int>();
-            bool Inside(int i)=>i>=3111&&i<=3115||i==3117;
-            for(int i=0;i<source.Length;i+=3)
-                if(!Inside(source[i])||!Inside(source[i+1])||!Inside(source[i+2])){
-                    keep.Add(source[i]);keep.Add(source[i+1]);keep.Add(source[i+2]);
-                }
-            if(source.Length-keep.Count!=12)throw new InvalidOperationException("Unexpected speech topology");
-            speaking.SetTriangles(keep,1);
-        }
-        var mouth=.36f*P(59,63,64,67)+.52f*P(65,70,71,74)+.61f*P(73,76,77,79)+
-             .75f*P(78,81.8f,83.5f,87)+.84f*P(86,91,92,95.5f)+P(95,98,99.5f,102)+.26f*P(101,104,105,110);
-        float round=P(78,81,84,91)+.74f*P(88,92,93,96);
-        jaw.gameObject.SetActive(true);
-        jaw.SetPositionAndRotation(g.Bone(B.Head).position,Axis(g));
-        var matrix=jaw.worldToLocalMatrix*surface.transform.localToWorldMatrix;
-        var inv=matrix.inverse;
-        var p=m.vertices;
-        for(int i=0;i<p.Length;i++){
-            var a=matrix.MultiplyPoint3x4(p[i]);
-            if(a.z<.082f||Abs(a.x)>.086f||a.y>.046f||a.y<-.092f)continue;
-            float d=Ease(.08f,.146f,a.z)*(1-Ease(.037f,.087f,Abs(a.x)));
-            float lip=(1-Ease(.008f,.044f,Abs(a.y-.006f)))*d;
-            float drop=(1-Ease(.001f,.009f,a.y))*d;
-            if(i==3111||i==3112)drop=.64f;
-            if(i==3114||i==3115||i==3117)drop=0;
-            a.y+=mouth*(-.0132f*drop+.0022f*lip*(1-drop));
-            a.z+=.006f*lip*round-.004f*drop*mouth;
-            a.x*=1-.21f*lip*round+.06f*lip*mouth;
-            p[i]=inv.MultiplyPoint3x4(a);
-        }
-        speaking.vertices=p;speaking.normals=m.normals;surface.sharedMesh=speaking;
-        V Lip(int i)=>matrix.MultiplyPoint3x4(p[i]);
-        var pts=new List<V>();var idx=new List<int>();var cols=new List<Color>();
-        int[] top={3115,3117,3114},bottom={3112,3113,3111};
-        var dark=new Color(.225f,.067f,.052f,0);
-        for(int j=0;j<=5;j++){
-            float v=new[]{0,.065f,.248f,.32f,.81f,1}[j];
-            for(int i=0;i<3;i++){
-                var pos=V.Lerp(Lip(top[i]),Lip(bottom[i]),v);
-                pos.z-=.0017f*Sin(PI*v);
-                pts.Add(pos);
-                var tooth=new Color(.74f,.67f,.58f,.18f);
-                var gum=new Color(.36f,.121f,.102f,.12f);
-                cols.Add(j==0||j==5?gum:j==1||j==2?Color.Lerp(dark,tooth,Ease(.13f,.8f,mouth)*(i==1?1:.34f)):dark);
-                int n=3*j+i;
-                if(i>0&&j>0)idx.AddRange(new[]{n-4,n-1,n,n-4,n,n-3});
-            }
-        }
-        palate.Clear();palate.SetVertices(pts);palate.SetColors(cols);palate.SetTriangles(idx,0);palate.RecalculateNormals();
-    }
     void Crew(float t,bool intro=false){
+        chair.SetActive(true);partnerChair.SetActive(true);
         chair.transform.position=chairBase+V.left*.78f;
         partnerChair.transform.position=chairBase+V.right*.78f;
         Show(g,new V(1.04f,.91f,-12.14f),0,t*.65f,0,0,true);
@@ -857,6 +797,15 @@ public class CheckpointTake
             }
             Hand(partner,right,rest,V.forward,V.left*k,V.down,.16f);
         }
+        // He tries to hide his jaw with the near hand. Let it fall before
+        // “both” so nothing competes with the actual split.
+        if(f>=679){
+            float guard=P(703,738,756,792);
+            float slip=P(751,764,767,789);
+            var close=partner.Head+new V(-.240f-.042f*slip,-.226f+.11f*guard-.047f*slip,-.113f+.027f*slip);
+            Hand(partner,false,close,new V(.10f,.32f-.095f*slip,1),new V(-.04f,.94f,-.38f),
+                 new V(.89f,-.09f,-.45f),.248f+.086f*slip,false,guard,.012f);
+        }
         if(intro){
             float accent=P(78,83,86,98);
             Hand(g,true,g.Head+new V(.273f-.031f*accent,-.22f+.02f*Sin(7*t)+.024f*accent,.267f+.047f*accent),
@@ -868,8 +817,9 @@ public class CheckpointTake
     void Hook(float t){
         Crew(t,true);
         float swivel=E(47,64),settle=E(60,86);
-        var origin=new V(1.655f,2.452f,-12.625f);
-        var at=new V(1.719f,2.266f,-9.63f);
+        var retreat=Ease(-8,42,f);
+        var origin=V.Lerp(new V(1.777f,2.539f,-11.57f),new V(1.66f,2.549f,-12.66f),retreat);
+        var at=V.Lerp(new V(1.829f,2.344f,-9.63f),new V(1.72f,2.20f,-9.63f),retreat);
         var end=new V(1.20f,2.04f,-10.91f);
         var eye=V.Lerp(origin,end,E(42,67));
         var focus=g.Head-V.up*.132f;
@@ -878,7 +828,81 @@ public class CheckpointTake
         var bearing=Quaternion.Slerp(initial,reverse,swivel)*V.forward;
         cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(bearing,V.up));
         // Already pulling away from the first impact when the clip starts.
-        cam.fieldOfView=38+26*E(-13,44)-21*settle-2.3f*E(84,116);
+        cam.fieldOfView=34+30*E(-9,44)-21*settle-2.3f*E(84,116);
+    }
+    Transform hare,skull;
+    readonly Transform[] ears=new Transform[2];
+    // A hanging hare in profile. Rings run from the hind feet down to the ears.
+    void BuildHare(){
+        Transform Joint(Transform parent,string name,float x,float y,float z){
+            var tr=Node(name).transform;tr.SetParent(parent,false);
+            tr.localPosition=new V(x,y,z)*.001f;return tr;
+        }
+        hare=Joint(stage.transform,"Hocks",0,0,0);
+        skull=Joint(hare,"Neck",-2,-279,0);
+        Material Fur(string hex,float shine=.03f){
+            var m=new Material(Shader.Find("Universal Render Pipeline/Lit"));garbage.Add(m);
+            ColorUtility.TryParseHtmlString("#"+hex,out var color);
+            m.SetColor("_BaseColor",color);m.SetFloat("_Smoothness",shine);return m;
+        }
+        var coat=Fur("68635D");var bib=Fur("B6ADA0");var tips=Fur("3E3530");
+        var lining=Fur("794440");var eye=Fur("130F10",.8f);var glint=Fur("A39B8B");
+        void Part(Transform parent,Material mat,params (float x,float y,float z,float rx,float rz)[] rings){
+            var part=Joint(parent,"Fur",0,0,0);
+            var mesh=new Mesh();garbage.Add(mesh);
+            var verts=new List<V>();var tri=new List<int>();
+            const int sides=12;
+            foreach(var r in rings)for(int i=0;i<sides;i++){
+                float angle=i*PI*2/sides;
+                verts.Add(.001f*new V(r.x+r.rx*Cos(angle),r.y,r.z+r.rz*Sin(angle)));
+            }
+            for(int k=0;k<rings.Length-1;k++)for(int i=0;i<sides;i++){
+                int a=k*sides+i,b=k*sides+(i+1)%sides;
+                tri.AddRange(new[]{a,b,a+sides,b,b+sides,a+sides});
+            }
+            mesh.SetVertices(verts);mesh.SetTriangles(tri,0);mesh.RecalculateNormals();
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            part.gameObject.AddComponent<MeshRenderer>().sharedMaterial=mat;
+        }
+        // Narrow waist, broad haunches, and a pale belly.
+        Part(hare,coat,(0,-76,0,0,0),(4,-96,0,39,34),(0,-132,0,64,56),(-3,-165,0,62,53),
+            (-5,-211,0,48,43),(0,-244,0,51,44),(5,-269,0,42,38),(7,-296,0,0,0));
+        Part(hare,bib,(40,-105,0,0,0),(48,-140,0,17,36),(40,-171,0,18,37),(31,-213,0,15,31),(38,-249,0,14,33),(12,-293,0,0,0));
+        Part(hare,bib,(-32,-67,0,0,0),(-46,-88,0,23,21),(-50,-102,0,24,22),(-40,-126,0,0,0));
+        Part(skull,coat,(10,27,0,0,0),(14,6,0,44,37),(17,-21,0,62,51),
+             (27,-53,0,68,48),(22,-72,0,51,36),(0,-86,0,24,24),(0,-91,0,0,0));
+        Part(skull,bib,(53,-19,0,0,0),(69,-33,0,26,30),(80,-48,0,25,29),(72,-63,0,21,22),(55,-72,0,0,0));
+        Part(skull,tips,(101,-39,0,0,0),(104,-45,0,7,13),(103,-54,0,5,7),(98,-57,0,0,0));
+        for(int j=0;j<2;j++){
+            int s=2*j-1;
+            Part(hare,coat,(3,86,s*16,0,0),(8,74,s*16,16,15),(0,20,s*14,14,13),(0,-38,s*15,13,12),
+                 (13,-77,s*23,18,16),(4,-109,s*35,32,25),(-1,-139,s*38,39,26),(-6,-177,s*37,29,21),(-10,-202,s*25,0,0));
+            Part(hare,bib,(3,91,s*16,0,0),(6,84,s*16,15,14),(9,69,s*16,17,16),(0,53,s*15,0,0));
+            int dx=j*16;
+            Part(hare,coat,(9,-201,33*s,0,0),(23,-236,35*s,23,18),(82+dx,-261,29*s,15,13),
+                (99+dx,-291,s*29,12,11),(107+dx,-307,s*32,0,0));
+            Part(hare,bib,(96+dx,-283,s*30,0,0),(102+dx,-294,s*30,12,12),(109+dx,-313,s*31,10,10),(111+dx,-318,s*32,0,0));
+            Part(skull,tips,(40,-32,45*s,0,0),(40,-36,45*s,10,7),(39,-43,45*s,14,9),(38,-50,45*s,11,8),(38,-55,45*s,0,0));
+            Part(skull,eye,(40,-34,49*s,0,0),(39,-39,49*s,10,7),(39,-43,49*s,12,8),(38,-49,49*s,9,6),(38,-53,49*s,0,0));
+            Part(skull,glint,(42,-39,56*s,0,0),(42,-41,56*s,2,2),(42,-43,56*s,0,0));
+            var ear=ears[j]=Joint(skull,"Ear",-15+j*24,-63,s*19);
+            Part(ear,coat,(0,13,0,0,0),(0,-15,0,11,8),(-6,-66,0,21,9),(-6,-99,0,18,7),(-3,-126,0,9,4),(0,-134,0,0,0));
+            Part(ear,lining,(0,-9,-7,0,0),(-5,-58,-8,13,3),(-5,-91,-7,12,3),(-3,-117,-5,0,0));
+            Part(ear,tips,(-4,-109,0,0,0),(-4,-117,0,14,7),(0,-135,0,7,5),(4,-142,0,0,0));
+        }
+    }
+    void Reveal(Actor a,float n){
+        if(n<480||n>754)return;
+        if(!hare)BuildHare();
+        hare.gameObject.SetActive(true);
+        float rise=Ease(508,589,n),lower=Ease(615,706,n);
+        float settle=Ease(575,621,n);
+        var grip=a.Head+new V(-.39f+.116f*rise-.083f*lower,-.85f+.944f*rise-.026f*settle-1.13f*lower,-.32f-.056f*rise);
+        float sway=-14*Beat(n,515,553,556,588)+8*Beat(n,555,591,596,623)-3*Beat(n,599,627,636,664)-9*lower;
+        Hand(a,true,grip+new V(-.080f,.001f,-.082f),new V(.9f,.01f,.48f),V.up,V.left,.67f,false,Beat(n,480,525,707,741),.007f);
+        hare.SetPositionAndRotation(grip,Quaternion.Euler(-6,14,-3+sway));
+        skull.localRotation=Quaternion.Euler(0,-12,-13+4*settle-.65f*sway);
+        for(int j=0;j<2;j++)ears[j].localRotation=Quaternion.Euler(3*j,0,-17+j*26-6*settle+.46f*sway);
     }
     void Visitor(Actor a,float t,float start,float end){
         float e=t-start;
@@ -926,7 +950,12 @@ public class CheckpointTake
             Hand(a,true,a.Head+new V(-.214f,-.47f+.017f*h,-.319f),
                 new V(.17f,.45f,-1),V.left,V.up,.21f,false,braced);
         }else{
-            float open=wide*(.926f+.065f*Sin(e*7))-.33f*swallow;
+            float n=t/Sample;
+            float lean=Beat(n,488,580,630,700);
+            float open=wide*(.926f+.065f*Sin(e*7))-.11f*swallow;
+            a.Turn(B.Spine,3*lean,-4*lean,0);
+            a.Turn(B.Head,4*lean,3*lean,-6*lean);
+            a.Turn(B.RightShoulder,-9*lean,4*lean,-6*lean);
             Bite(a,open);
             foreach(bool right in new[]{true,false}){
                 float s=right?-1:1;
@@ -935,17 +964,16 @@ public class CheckpointTake
                 var p=a.Head+new V((.20f+.01f*deny)*s,-.416f+.081f*Ease(2.42f,3.27f,e)+.018f*s,
                        -.247f-.027f*s-.014f*Sin(e*8.4f));
                 Hand(a,right,p,new V(-s*.616f,.94f,.03f*s),V.forward,V.right*(-s),.289f+.056f*deny,false,conceal);
-                // One open hand stays up while the player weighs the verdict.
-                if(right)Hand(a,true,a.Head+new V(-.338f+.012f*h,-.396f+.061f*h,-.413f),
-                    new V(-.27f,.93f,-.43f),V.right,V.forward,.15f,false,appeal);
+                // The carrying arm settles below the counter for the vote.
             }
         }
+        if(!woman)Reveal(a,t/Sample);
         if(e<1.4f)Crew(t);
         // Straight push from the two chairs to the window. The lens then holds
         // a fixed horizon while each clue and the decision get a different size.
-        float enter=Ease(-.072f,.997f,e),vote=Ease(end-.73f,end+.17f,t);
+        float enter=Ease(-.072f,.997f,e),vote=Ease(end-(woman?.39f:.57f),end+.21f,t);
         float detail=woman?Beat(e,.78f,1.77f,2.80f,3.71f):Beat(e,.69f,1.57f,2.14f,3.23f);
-        float again=woman?Beat(e,4.61f,5.9f,6.25f,7.21f):Beat(e,4.42f,5.82f,6.91f,7.65f);
+        float again=woman?Beat(e,4.61f,5.77f,6.69f,7.21f):Beat(e,4.42f,5.82f,6.91f,7.65f);
         float tight=detail+again;
         float decision=Ease(end-.12f,end+2.2f,t);
         var eye=V.Lerp(new V(1.82f,2.56f,-14.89f),new V(1.82f,2.24f,-11.80f),enter);
@@ -953,9 +981,13 @@ public class CheckpointTake
         eye=V.Lerp(eye,new V(1.82f,2.155f,-12.16f),vote);
         var center=V.Lerp(new V(1.82f,1.91f,-9.30f),a.Head-V.up*Lerp(.205f,woman?.067f:.104f,tight),w);
         center.x=Lerp(1.82f,center.x,.33f)+.016f*(woman?1:0)*detail;
-        center.y=Lerp(1.88f,center.y,enter);
+        center.y=Lerp(1.88f,center.y,enter)+.058f*again*(woman?1:0);
         center=V.Lerp(center,new V(1.82f,1.91f,-9.55f),vote);
         float lens=Lerp(68,36-(woman?18.6f:16.45f)*detail-(woman?13.4f:16.1f)*again,enter);
+        if(!woman){
+            center+=new V(-.126f,-.067f,0)*again*(1-vote);
+            lens+=10.2f*again;
+        }
         See(eye,center,Lerp(lens,45.7f-2.55f*decision,vote));
         // The light rises from the corresponding stamp, following the three spoken choices.
         if(t>end-.2f){
@@ -965,9 +997,33 @@ public class CheckpointTake
             float intensity=pass+yellow+redLight;
             if(intensity>.001f){
                 var color=(pass*new V(.33f,1,.41f)+yellow*new V(1,.68f,.24f)+redLight*new V(1,.08f,.035f))/intensity;
-                Lit(glow,new V(1.82f+.34f*(redLight-pass),1.7f,-10.18f),.30f*intensity,color.x,color.y,color.z);
+                Lit(glow,new V(1.82f+.34f*(redLight-pass),1.7f,-10.18f),.30f*intensity*(woman?1:1-.91f*pass),color.x,color.y,color.z);
             }
         }
+    }
+    // Pose the baked head in its own axes, preserving Misha's skin UVs and the worm.
+    void NarrowEyes(){
+        float amount=E(1340,1382)+.19f*P(1371,1387,1390,1401);
+        if(amount<=0 || !partner.root.gameObject.activeInHierarchy)return;
+        var skin=skins.Single(p=>p.Key.transform.IsChildOf(partner.root)&&p.Key.name=="Cube.004");
+        var m=skin.Value;
+        var toHead=Matrix4x4.TRS(partner.Bone(B.Head).position,Axis(partner),V.one).inverse*
+                   skin.Key.transform.Find("Surface").localToWorldMatrix;
+        var back=toHead.inverse;
+        var v=m.vertices;
+        for(int i=0;i<v.Length;i++){
+            var p=toHead.MultiplyPoint3x4(v[i]);
+            float x=Abs(p.x+.001f);
+            if(p.z<.132f||x<.012f||x>.096f||p.y<.079f||p.y>.156f)continue;
+            float inner=1-Ease(.02f,.09f,x);
+            float lid=Ease(.099f,.113f,p.y)*(1-Ease(.126f,.149f,p.y));
+            float lower=Ease(.083f,.095f,p.y)*(1-Ease(.096f,.103f,p.y));
+            float k=.43f*amount*(p.x>0?.94f:1f);
+            p.y+=k*(lower*.0036f-lid*(.0047f+.0095f*inner));
+            p.x-=k*Sign(p.x)*.003f*lid*inner;
+            v[i]=back.MultiplyPoint3x4(p);
+        }
+        m.vertices=v;
     }
     void Friend(float t){
         Crew(t);g.root.gameObject.SetActive(false);
@@ -999,9 +1055,186 @@ public class CheckpointTake
         }
         See(eye,focus,lens);
     }
+    // The result inserts use output frame numbers, including the two thinking beats.
+    void Outcome(int i){
+        float t=i/60f;
+        stage.transform.Find("Distant grey").position=new V(1.8f,2,-2.32f);
+        f=30*t;
+        foreach(var a in cast)a.root.gameObject.SetActive(false);
+        if(hare)hare.gameObject.SetActive(false);
+        jaw.gameObject.SetActive(false);biting=null;red.position=redBase;
+        foreach(var face in faces.Values)face.SetPropertyBlock(null);
+        chair.SetActive(false);partnerChair.SetActive(false);
+        glow.enabled=gateLight.enabled=false;
+        if(i>=2664){
+            float push=(i-2664)/60f;
+            Lit(key,new V(1.66f,2.12f,-11.18f),.058f,1,.94f,.88f);
+            See(new V(1.84f,2.51f-.18f*push,-12.37f+.28f*push),new V(1.84f,1.34f,-10.875f),54-4*push);
+            return;
+        }
+        int kind=i<2022?0:i<2257?1:2;
+        int start=kind==0?1817:kind==1?2022:2257;
+        float e=(i-start)/60f;
+        if(i<start+39 || i>=2413){
+            bool finish=i>=2413;
+            float v=finish?Ease(2412,2484,i):Ease(-4,44,i-start);
+            float x=1.54f+.30f*kind;
+            var spot=new V(x,1.46f,-10.875f);
+            var color=kind==0?new V(.24f,1,.32f):kind==1?new V(1,.62f,.08f):new V(1,.05f,.027f);
+            Lit(glow,spot+new V(.05f,.17f,-.21f),(finish?.014f:.085f)*(1.35f-v*.46f),color.x,color.y,color.z);
+            Lit(key,spot+new V(-.15f,.41f,-.32f),finish?.010f:.046f,1,.9f,.76f);
+            var eye=spot+new V((kind-1)*(.144f-.123f*v),.53f-.15f*v,-.63f+.15f*v);
+            if(finish){
+                chair.SetActive(true);chair.transform.position=chairBase+new V(-.15f,0,.36f);
+                Show(g,new V(1.67f,.96f,-11.78f),8,t*.7f,0,0,true);
+                g.Turn(B.Spine,23,4,0);
+                float reach=Ease(2415,2451,i);
+                float close=Ease(2442,2468,i);
+                float lift=Ease(2468,2494,i);
+                red.position=redBase+V.up*(.039f*lift);
+                var center=red.GetComponent<MeshRenderer>().bounds.center;
+                var wrist=center+V.Lerp(new V(-.079f,.258f,-.4495f),new V(-.045f,.037f,-.139f),reach);
+                var direction=V.Lerp(new V(.43f,-.44f,.88f),new V(.56f,-.07f,.83f),reach);
+                Hand(g,true,wrist,direction,V.up,V.left,.16f+.59f*close,false,1,.054f-.044f*close);
+                // Oppose the thumb against the near side of the handle before the fingers close.
+                var thumb=g.Bone(B.RightThumbProximal);
+                var knuckle=g.Bone(B.RightThumbIntermediate);
+                var tip=g.Bone(B.RightThumbDistal);
+                float oppose=Ease(2423,2444,i);
+                thumb.rotation=Quaternion.Slerp(Quaternion.identity,
+                    Quaternion.FromToRotation(knuckle.position-thumb.position,new V(-.62f,-.01f,.84f)),oppose)*thumb.rotation;
+                knuckle.rotation=Quaternion.Slerp(Quaternion.identity,
+                    Quaternion.FromToRotation(tip.position-knuckle.position,new V(-.20f+.25f*close,-.15f,1)),oppose)*knuckle.rotation;
+                See(spot+new V(.78f-.11f*v,.40f-.10f*v,-.24f+.36f*v),spot+new V(-.015f,-.127f,-.023f),41-3*v);
+            }else See(eye,spot-V.up*(.171f-.045f*v),42-3*v);
+            return;
+        }
+        float u=Clamp01((e-.65f)/(kind==0?2.76f:kind==1?3.26f:1.95f));
+        if(kind==0){
+            // The civilians face the checkpoint. Misha is already inside, directly behind them.
+            float notice=Ease(.12f,.54f,u),shock=Ease(.56f,.80f,u);
+            Show(sandro,new V(1.37f,-.11f,-8.98f),164,t*.56f);
+            Show(nini,new V(2.28f,-.11f,-8.92f),195,t*.54f);
+            Show(partner,new V(1.82f,-.11f,-8.04f),180,t*.78f,1,t*.64f);
+            sandro.Turn(B.Head,-4,-48*notice,4*notice);
+            nini.Turn(B.Head,3,56*Ease(.28f,.7f,u),-5*shock);
+            sandro.Turn(B.Spine,-12*shock,-17*notice,9*shock);
+            nini.Turn(B.Spine,-7*shock,25*notice,-11*shock);
+            partner.Turn(B.Spine,4+13*shock,0,0);
+            partner.Turn(B.Head,4-13*shock,16*(1-notice),-8+11*shock);
+            Bite(partner,Ease(.40f,.71f,u)*(.93f+.06f*Sin(t*7)));
+            Worm(partner,t,.7f);
+            Lit(key,new V(1.76f,3,-9.23f),.88f,1,.89f,.79f);
+            var focus=partner.Head-V.up*(.70f-.50f*u);
+            See(new V(1.83f,2.64f-.28f*u,-10.47f+1.09f*u),focus,73-33*u);
+        }else if(kind==1){
+            Show(partner,new V(1.8f,-.11f,-4.18f),180,t*.78f,1,t*.65f);
+            partner.Turn(B.Head,-7+9*u,10-13*u,6*Sin(u*PI));
+            float reach=Ease(.03f,.44f,u);
+            Hand(partner,true,partner.Head+new V(-.192f,-.20f-.13f*u,-.52f),V.up,V.right,V.back,.22f,false,reach);
+            Lit(key,new V(1.5f,2.87f,-5.31f),.52f,1,.94f,.78f);
+            float reveal=Ease(-.06f,.31f,u);
+            var eye=V.Lerp(new V(1.7f,3.78f,-7.95f),new V(1.68f,2.88f-.20f*u,-6.68f+.72f*u),reveal);
+            var focus=V.Lerp(new V(1.8f,3.25f,-4.71f),partner.Head-V.up*(.54f-.20f*u),reveal);
+            See(eye,focus,59-10*reveal-6*u);
+        }else{
+            Crew(t);
+            Lit(key,new V(1.42f,2.63f,-10.7f),.37f,1,.85f,.73f);
+
+            See(new V(3.09f-.36f*u,2.20f,-11.65f+.18f*u),g.Head-V.up*(.50f-.18f*u),48-10*u);
+        }
+    }
+
+    Transform carriage;
+    GameObject scannerRig;
+    XRaySwivelController swivel;
+    XRayCamera scanner;
+    Camera feed;
+    void ScanNini(float n){
+        if(n<990||n>=1168){
+            if(scannerRig)scannerRig.SetActive(false);
+            return;
+        }
+        if(!carriage){
+            var control=Object.FindAnyObjectByType<XRayJoystickController>(FindObjectsInactive.Include);
+            var mount=(Transform)new SerializedObject(control).FindProperty("_monitorTransform").objectReferenceValue;
+            var holder=Node("Operator view");
+            holder.SetActive(false);
+            scannerRig=holder;
+            var machine=Object.Instantiate(mount.parent,holder.transform,true);
+            carriage=machine.GetChild(mount.GetSiblingIndex());
+            swivel=machine.GetComponentInChildren<XRaySwivelController>(true);
+            foreach(var b in machine.GetComponentsInChildren<Behaviour>(true))
+                if(!(b is XRayCamera||b is UniversalAdditionalCameraData||b==swivel))b.enabled=false;
+            foreach(var r in machine.GetComponentsInChildren<Renderer>(true))
+                r.forceRenderingOff=r.GetComponentInParent<XRayJoystickController>()!=null;
+            foreach(var c in machine.GetComponentsInChildren<Collider>(true))c.enabled=false;
+            carriage.localScale=mount.lossyScale;
+            carriage.rotation=mount.rotation;
+            foreach(var r in carriage.GetComponentsInChildren<Renderer>(true))r.forceRenderingOff=false;
+
+            scanner=carriage.GetComponentInChildren<XRayCamera>(true);
+            feed=scanner.GetComponent<Camera>();feed.enabled=false;
+            var config=new SerializedObject(scanner);
+            var anatomy=(XRayAnatomy)config.FindProperty("_anatomy").objectReferenceValue;
+            var texture=new RenderTexture(1920,1500,24);garbage.Add(texture);
+            config.FindProperty("_targetTexture").objectReferenceValue=texture;
+            config.ApplyModifiedPropertiesWithoutUndo();
+            holder.SetActive(true);
+            scanner.SetMode(scanner.Modes.ToList().FindIndex(x=>x.Name=="Organs"));
+            var panel=scanner.ScreenRenderer;
+            var mat=new Material(panel.sharedMaterial);garbage.Add(mat);
+            mat.SetFloat("_Brightness",.68f);mat.SetFloat("_GlowStrength",.12f);
+            mat.SetTexture("_MainTex",texture);panel.sharedMaterial=mat;
+            // Shot actors have only their Animator, no network suspect. Use the game's
+            // exact rest-pose fit on this rig, then submit it to the normal URP pass.
+            var type=typeof(XRayAnatomy).GetNestedType("Fit",System.Reflection.BindingFlags.NonPublic);
+            var fit=Activator.CreateInstance(type,nini.anim,anatomy,DisplacedOrgansAnomaly.Layout.Healthy);
+            void Supply(IReadOnlyList<XRayCamera.Target> list,string name){
+                var targets=(List<XRayCamera.Target>)list;targets.Clear();
+                if(name!=null)targets.AddRange((List<XRayCamera.Target>)type.GetField(name).GetValue(fit));
+            }
+            Supply(scanner.SkeletonTargets,"Bones");Supply(scanner.OrganTargets,"Organs");
+            Supply(scanner.BodyTargets,null);Supply(scanner.ParasiteTargets,null);
+            foreach(var r in nini.root.GetComponentsInChildren<MeshRenderer>().Where(r=>r.name=="Surface"))
+                ((List<XRayCamera.Target>)scanner.BodyTargets).Add(new XRayCamera.Target{
+                    Renderer=r,SubMeshCount=r.sharedMaterials.Length,Color=Color.white});
+        }
+        float slide=Beat(n,993,1055,1133,1167);
+        float zoom=Beat(n,1040,1103,1126,1153);
+        var panelCenter=scanner.ScreenRenderer.bounds.center;
+        float wide=Beat(n,991,1028,1043,1088);
+        cam.transform.position+=new V(.1f,-.075f,-.56f)*wide;
+        var eye=cam.transform.position;
+        var head=nini.Head;
+        var focus=head+new V(.012f,-.015f+.058f*zoom,0);
+        var window=V.Lerp(eye,focus,(-10.35f-eye.z)/(focus.z-eye.z));
+        carriage.position+=window+new V(.27f,1.12f,0)*(1-slide)-panelCenter;
+        var view=Beat(n,991,1030,1055,1100);
+        cam.fieldOfView=Lerp(cam.fieldOfView,48,view);
+        cam.fieldOfView=Lerp(Lerp(cam.fieldOfView,43,Beat(n,1129,1153,1154,1167)),19,zoom);
+        cam.transform.rotation=Quaternion.Slerp(cam.transform.rotation,Quaternion.LookRotation(focus-eye),slide);
+        swivel.SendMessage("LateUpdate");
+        scanner.SetMode(n<1090?0:1);
+        scanner.AlignToScreen(cam.transform);
+        var targets=(List<XRayCamera.Target>)scanner.ParasiteTargets;
+        targets.Clear();
+        var axis=Axis(nini);var root=nini.Bone(B.Head).position;
+        for(int j=0;j<24;j++){
+            float u=j/23f;
+            float t=Ease(1054,1125,n)-.46f*u;
+            var initial=V.Lerp(points[j/3],points[Min(7,j/3+1)],(j%3)/3f);
+            var path=new V(-.065f-.044f*Sin(PI*t)+.006f*Sin(12*t+.15f*n),.065f+.093f*t,.114f-.027f*t);
+            var position=V.Lerp(initial,root+axis*path,Ease(0,.28f,t+.46f*u));
+            float r=.013f*(1-.4f*u*u)*SubdermalWormAnomaly.SegmentScale(j/3,n*Sample);
+            targets.Add(new XRayCamera.Target{Joint=stage.transform,Mesh=Resources.GetBuiltinResource<Mesh>("Sphere.fbx"),
+                Local=Matrix4x4.TRS(position,Quaternion.identity,V.one*r),SubMeshCount=1,Color=new Color(1,.84f,.29f)});
+        }
+    }
     void Shot(float t){
         f=t*30;
         foreach(var a in cast)a.root.gameObject.SetActive(false);
+        if(hare)hare.gameObject.SetActive(false);
         jaw.gameObject.SetActive(false);biting=null;red.position=redBase;
         foreach(var face in faces.Values)face.SetPropertyBlock(null);
         chair.SetActive(true);partnerChair.SetActive(true);
@@ -1020,7 +1253,7 @@ public class CheckpointTake
     }
     public static string PrepareSnow(){
         var scope=Scope();
-        if(!QuickPlaySession.IsActive)throw new InvalidOperationException("Use a dedicated offline Quick Play session.");
+        if(!IsSet())throw new InvalidOperationException("Use a dedicated offline Quick Play session.");
         var service=scope.Container.Resolve<IEnvironmentService>();
         var model=scope.Container.Resolve<IEnvironmentModel>();
         var morning=Asset<EnvironmentPreset>("_Data/Environments/Snowy - Day.asset");
@@ -1033,10 +1266,14 @@ public class CheckpointTake
     }
     public static string Master(int width,int first,int last,int step,string folder)=>Offline(width,first,last,step,folder,true);
     public static string Render(int width,int first,int last,int step,string folder)=>Offline(width,first,last,step,folder,false);
-    static string Offline(int width,int first,int last,int step,string folder,bool master){
+    public static string Outcomes(int width,int first,int last,string folder){
+        if(first<1817||(last>2494 && (first<2664 || last>2723))||first>last)throw new ArgumentOutOfRangeException();
+        return Offline(width,first,last,1,folder,true,true);
+    }
+    static string Offline(int width,int first,int last,int step,string folder,bool master,bool outcomes=false){
         var model=Scope().Container.Resolve<IEnvironmentModel>();
         var preset=model.CurrentPreset.CurrentValue;
-        if(!QuickPlaySession.IsActive||!Scope().Container.Resolve<IEnvironmentService>().IsPresetLocked||
+        if(!IsSet()||!Scope().Container.Resolve<IEnvironmentService>().IsPresetLocked||
             !preset||preset.name!="Snowy - Day"||preset.airborneWeather!=AirborneWeather.Snow)
             throw new InvalidOperationException("Use PrepareSnow in a dedicated offline Quick Play session first.");
         // A second camera in a bunker can have a local fog override. Refresh the
@@ -1045,7 +1282,7 @@ public class CheckpointTake
         if(RenderSettings.skybox!=preset.Skybox)
             throw new InvalidOperationException("The active sky does not match the selected environment.");
         var take=new CheckpointTake();
-        var frames=take.Run(width,first,last,step,folder,false,master);
+        var frames=take.Run(width,first,last,step,folder,false,master,outcomes);
         while(frames.MoveNext()){}
         return $"{first}-{last} | {preset.name} | {RenderSettings.skybox?.name}";
     }
@@ -1085,7 +1322,7 @@ public class CheckpointTake
         machine.StartCoroutine(take.Run(width,0,219,1,folder,true,true));
         return "Recording active at "+folder;
     }
-    IEnumerator Run(int width,int first,int last,int step,string folder,bool live,bool master){
+    IEnumerator Run(int width,int first,int last,int step,string folder,bool live,bool master,bool outcomes=false){
         var saveRate=Time.captureDeltaTime;
         var log=Path.Combine(folder,"live.txt");
         void Note(string value)=>File.AppendAllText(log,value+"\n");
@@ -1103,13 +1340,15 @@ public class CheckpointTake
             r.transform.parent?.name=="Line035" && r.name=="Light" ||
             xray && r.transform.IsChildOf(xray.transform)||r.name.StartsWith("RollingShutter") && V.Distance(r.bounds.center,mark)<4)).ToArray();
         var ash=Object.FindObjectsByType<MeshRenderer>().Where(r=>r.enabled&&!r.forceRenderingOff&&r.sharedMaterial&&r.sharedMaterial.shader.name.Contains("VolumetricFog")).ToArray();
+        var mist=Object.FindObjectsByType<MeshRenderer>().Where(r=>r.enabled&&!r.forceRenderingOff&&r.sharedMaterial&&r.sharedMaterial.shader.name.StartsWith("VolumetricLights/")).ToArray();
+        float previousFog=RenderSettings.fogDensity;
         var asyncShaders=ShaderUtil.allowAsyncCompilation;
         var labels=Object.FindObjectsByType<Canvas>().Where(c=>c.name=="InkLabel"&&c.enabled).ToArray();
         // Keep the original window but tame the reflection of the extra film lights.
         var glass=Object.FindObjectsByType<Renderer>().First(r=>r.name=="Normal Glass" && r.transform.parent?.name=="Breakable Glass");
         var previousGlass=new MaterialPropertyBlock();glass.GetPropertyBlock(previousGlass);
         var boothGlass=new MaterialPropertyBlock();glass.GetPropertyBlock(boothGlass);
-        boothGlass.SetColor("_BaseColor",new Color(.126f,.149f,.183f,.068f));
+        boothGlass.SetColor("_BaseColor",new Color(.126f,.149f,.183f,.023f));
         boothGlass.SetColor("_SpecularColor",new Color(.0042f,.0035f,.0018f,1));
         // The game glass writes depth before its particle pass. Draw our copy last
         // so the actual flurries behind the window survive the depth test.
@@ -1128,6 +1367,8 @@ public class CheckpointTake
             foreach(var c in labels)c.enabled=false;
             foreach(var r in ash)r.forceRenderingOff=true;
             Setup(width);White();
+            RenderSettings.fogDensity=previousFog*.31f;
+            foreach(var r in mist)if(r.name.Contains("Spot"))r.forceRenderingOff=true;
 
             // Reduce the runtime flurries on the capture copy to keep the faces clear.
             var flakes=Object.Instantiate(emitter,stage.transform);
@@ -1161,10 +1402,19 @@ public class CheckpointTake
             for(int i=first;i<=last;i+=step){
                 if(live){
                     if(i>0)yield return null;
+                    // Sample the original game objects. No capture-only suppression of hit particles.
+                    if(i==0||i==45||i==85||i==145||i==210){
+                        var bursts=Object.FindObjectsByType<AutoDestroy>().Where(o=>o.transform.Find("Gut")).ToArray();
+                        int active=bursts.Sum(o=>o.transform.Find("Gut").GetComponentsInChildren<ParticleSystem>(true)
+                            .Count(p=>p.gameObject.activeInHierarchy || p.particleCount>0));
+                        int spray=bursts.Sum(o=>o.GetComponentsInChildren<ParticleSystem>().Sum(p=>p.particleCount));
+                        Note($"Hits {i} | bursts {bursts.Length} | active chunks {active} | spray particles {spray}");
+                    }
                     if(i==18)Note(string.Join(" , ",deployed.GetComponentsInChildren<Transform>(true).Where(a=>a.name.StartsWith("WFX_")).Select(a=>a.position.ToString())));
                     Note($"{i} | {Time.frameCount} | shield {shield.activeInHierarchy} | guns {deployed.activeInHierarchy} | sound {shots.isPlaying} ({shots.time:F4}) | {suspect.animator.GetCurrentAnimatorClipInfo(0).FirstOrDefault().clip?.name} | {suspect.animator.GetBoneTransform(B.Head).position}");
                 }
-                if(master)Shot(i*Sample);else Shot(i/30f);
+                if(outcomes)Outcome(i);else if(master)Shot(i*Sample);else Shot(i/30f);
+                if(master&&!outcomes)ScanNini(i);
                 if(master){
                     var p=cam.transform.position;var q=cam.transform.rotation;
                     positions.AppendLine(FormattableString.Invariant($"{i},{p.x:R},{p.y:R},{p.z:R},{q.x:R},{q.y:R},{q.z:R},{q.w:R},{cam.fieldOfView:R}"));
@@ -1200,7 +1450,9 @@ public class CheckpointTake
                     pair.Key.BakeMesh(pair.Value);
                     pair.Value.RecalculateBounds();
                 }
-                OpenFace();Talk();cam.Render();RenderTexture.active=rt;
+                NarrowEyes();OpenFace();
+                if(feed&&scannerRig.activeInHierarchy)feed.Render();
+                cam.Render();RenderTexture.active=rt;
                 flakes.SetParticles(copy,count);
                 read.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0,false);
                 File.WriteAllBytes(Path.Combine(folder,i.ToString("D4")+".jpg"),read.EncodeToJPG(97));
@@ -1218,6 +1470,8 @@ public class CheckpointTake
             foreach(var r in hide)r.forceRenderingOff=false;
             foreach(var r in ash)if(r)r.forceRenderingOff=false;
             foreach(var c in labels)c.enabled=true;
+            RenderSettings.fogDensity=previousFog;
+            foreach(var r in mist)if(r)r.forceRenderingOff=false;
             ShaderUtil.allowAsyncCompilation=asyncShaders;
             RenderTexture.active=prev;
             foreach(var a in cast)if(a!=null&&a.graph.IsValid())a.graph.Destroy();

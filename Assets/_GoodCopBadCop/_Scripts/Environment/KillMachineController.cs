@@ -133,6 +133,8 @@ public class KillMachineController : MonoBehaviour
         {
             Vector3 point = GetRandomBodyPoint(bones, renderers) + UnityEngine.Random.insideUnitSphere * bodyHitJitter;
             GameObject fx = Instantiate(bodyHitParticlePrefab, point, UnityEngine.Random.rotation);
+            // Head_Explosion groups the solid fragments under Gut. Keep its spray and droplets.
+            fx.transform.Find("Gut")?.gameObject.SetActive(false);
             fx.transform.localScale *= UnityEngine.Random.Range(bodyHitScale.x, bodyHitScale.y);
             if (fx.GetComponentInChildren<AutoDestroy>() == null)
                 fx.AddComponent<AutoDestroy>();

@@ -8,7 +8,7 @@ fonts=Path('/System/Library/Fonts/Supplemental')
 def ease(t):
     t=max(0,min(t,1))
     return t*t*(3-2*t)
-def render(folder):
+def render(folder, samples=1):
     capsule=Image.open(art/'SteamCapsule.jpg').convert('RGB')
     logo=Image.open(art/'SteamLogo.png').convert('RGBA').resize((540,165),Image.Resampling.LANCZOS)
     bold=ImageFont.truetype(str(fonts/'Arial Bold.ttf'),76)
@@ -17,7 +17,8 @@ def render(folder):
     y,x=np.ogrid[:2560,:1440]
     glow=np.exp(-((y-730)**2+(x-520)**2)/850000)
     bg=Image.fromarray(np.uint8(np.array([8,17,32])+glow[:,:,None]*[32,76,105]))
-    for i in range(42):
+    for frame_index in range(42*samples):
+        i=frame_index/samples
         frame=bg.copy()
         p=ImageDraw.Draw(frame)
         pan=ease((i-5)/23)
@@ -45,13 +46,13 @@ def render(folder):
         py=round((top+h*.51)*(1-t)+(cy+60)*t)
         if clicked:
             r=round(28+134*ease((i-27)/12))
-            p.ellipse((cx-r,py-r,cx+r,py+r),outline='white',width=max(0,14-(i-27)))
+            p.ellipse((cx-r,py-r,cx+r,py+r),outline='white',width=max(0,round(14-(i-27))))
         scale=.81 if pressed else 1
         pts=[(cx+round(u*scale),py+round(v*scale)) for u,v in [(0,0),(13,184),(54,144),(88,214),(129,194),(94,126),(154,121),(0,0)]]
         p.polygon(pts,'white')
         p.line(pts,'#091017',12,joint='curve')
         p.text((720,2070),'PLAY NOW' if i<16 else 'ON STEAM',font=title,anchor='mm',fill='#ffdc34' if i>=16 else 'white',stroke_width=12,stroke_fill='#040710')
-        frame.save(folder/f'{1206+i:04}.jpg',quality=97)
+        frame.save(folder/f'{1206+frame_index:04}.jpg',quality=97)
 if __name__=='__main__':
     import sys
     render(Path(sys.argv[1]))

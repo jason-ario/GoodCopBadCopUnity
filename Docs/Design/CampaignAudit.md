@@ -56,6 +56,8 @@ On 2026-12-26, the available Codex project history covered December 17–26 incl
 
 ## Verification and follow-up
 
+- 2026-12-27, Main, offline Quick Play with no save slot. Applying progression through Day 2 unlocked Split Jaw as the sixth Physical checkbox. Toggling it set bit 5 independently of Documentation. Sandro, Nini, Lasha and Chichiko kept Black Eyes through jaw changes with the worm and UV effects active. This check used direct progression and anomaly activation. It did not cover a full campaign, save restore or a remote client.
+
 - 2026-12-27, Unity 6000.7.1f1 Main, offline host. Gate (12) rejected interaction before Day 1 clock-in and opened after TryStartShift. Setting Day 2 directly left it unlocked before work. Save restore and remote clients remain untested.
 
 - 2026-12-26 source review only. Prior Codex sessions report Day 6 studio and Day 8 mission walkthroughs, Day 7 bakery footage and a host plus two clients for item inspection. No full campaign sign-off recorded here.
