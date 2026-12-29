@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Phone Play · Good Cop Bad Cop</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none}
+body{margin:0;background:#0c1119;color:#fff5df;font:16px system-ui;overscroll-behavior:none}
+main,#screen{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
+#screen{background:black;touch-action:manipulation}
+#tools{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw;gap:6px;white-space:nowrap;background:#101722dd;padding:6px;border-radius:16px}
+#tools button{min-height:44px;font-size:14px;padding:10px 8px;background:#344354;color:white}
+@media(max-width:430px){#tools button{font-size:12px;padding:9px 6px}}
+#tools #full{background:#ffb192;color:#18202e}
+#tools #end{background:#842f38;color:white}
+main{overflow:auto;display:grid;place-items:center;background:radial-gradient(at top,#314556,#101722)}
+form{width:min(86vw,340px);padding:20px}
+strong{font-size:12px;letter-spacing:.17em;color:#ffb192}
+h1{margin:6px 0}p{line-height:1.4;color:#c2d2df}
+button,input{border:0;border-radius:12px;font:600 16px system-ui;padding:12px}
+form>*:is(input,button){width:100%;margin:4px 0}
+input{background:#17202c;color:white;letter-spacing:.18em;-webkit-user-select:text;touch-action:auto}
+button{background:#ffb192;color:#1d2331}
+
+#notice{position:fixed;top:6px;left:50%;transform:translateX(-50%);border-radius:12px;
+  color:white;background:#121927dd;padding:8px 16px;text-align:center}
+[hidden]{display:none!important}
+</style>
+<img id="screen" hidden alt="">
+<div id="tools" hidden>
+  <button id="sound">Mute</button><button id="quality">720p</button><button id="fit">Fill</button><button id="full">Full screen</button>
+  <button id="end">End session</button>
+</div>
+<main id="ended" hidden><div><strong>GOOD COP BAD COP</strong><h1>Session ended</h1><p>You can close this tab.</p></div></main>
+<div id="notice" hidden></div>
+<main id="home"><form>
+<strong>GOOD COP BAD COP</strong><h1>Phone Play</h1>
+<p id="hint">Enter the code shown in Unity. Press a controller button after connecting.</p>
+<input required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" aria-label="Pairing code">
+<button>Connect to game</button>
+</form></main>
+<script>
+const $ = id => document.getElementById(id)
+let token, seq=0, previous='', sent=0, inflight=0, frameTime=0
+let received=0, lastAck=0, decoding=false, pendingImage, imageUrl
+let fast=false
+let ending=false, ended=false
+let ctx, gain, nextAudio=0, hideTimer, tip='', muted=false
+let lastClock=-1, clockSince=0, retryAt=0
+function toolbar(){
+  $('tools').hidden=false
+  clearTimeout(hideTimer)
+  hideTimer=setTimeout(()=>{$('tools').hidden=true;tip=''},5000)
+}
+$('screen').onclick=()=>{restoreAudio();toolbar()}
+$('end').onclick=async()=>{
+  if(ending||!window.confirm('End Phone Play and stop the game in Unity? Unsaved progress will be lost.'))return
+  ending=true
+  $('end').disabled=true
+  try{
+    const response=await post('end')
+    if(!response.ok)throw Error()
+  }catch{
+    ending=false
+    $('end').disabled=false
+    tip='Could not confirm shutdown. Check the connection and retry.'
+    toolbar()
+    return
+  }
+  ended=true
+  token=null
+  clearTimeout(hideTimer)
+  $('tools').hidden=$('screen').hidden=$('notice').hidden=true
+  $('ended').hidden=false
+  if(ctx){ctx.onstatechange=null;ctx.close().catch(()=>{});ctx=null}
+  if(imageUrl)URL.revokeObjectURL(imageUrl)
+}
+$('quality').onclick=()=>{
+  fast=!fast
+  $('quality').textContent=fast?'540p':'720p'
+  previous=''
+  tip=fast?'540p · Lower bandwidth':'720p · Higher detail'
+  toolbar()
+}
+$('fit').onclick=()=>{
+  const fill=$('screen').style.objectFit!=='cover'
+  $('screen').style.objectFit=fill?'cover':'contain'
+  $('fit').textContent=fill?'Fit':'Fill'
+  toolbar()
+}
+function audioStateChanged(){
+  nextAudio=0
+  lastClock=-1
+  $('sound').textContent=ctx.state==='running'&&!muted?'Mute':'Sound on'
+  if(ctx.state==='interrupted')restoreAudio()
+}
+function resumeAudio(){
+  try{
+    if(!ctx||ctx.state==='closed'){
+      nextAudio=0
+      lastClock=-1
+      ctx=new AudioContext({latencyHint:'interactive'})
+      gain=ctx.createGain()
+      gain.gain.value=muted?0:1
+      gain.connect(ctx.destination)
+      ctx.onstatechange=audioStateChanged
+    }
+    ctx.resume().catch(()=>{$('sound').textContent='Sound on'})
+  }catch{$('sound').textContent='Sound unavailable'}
+}
+$('sound').onclick=()=>{
+  muted=ctx?.state==='running'&&!muted
+  resumeAudio()
+  if(gain){
+    gain.gain.value=muted?0:1
+    $('sound').textContent=muted?'Sound on':'Mute'
+  }
+  toolbar()
+}
+function schedule(samples,rate){
+  if(!ctx||!samples.length||document.hidden||muted)return
+  // Safari can interrupt audio without a visibility change, or leave a
+  // "running" context with a frozen clock after the audio route changes.
+  const wall=performance.now()
+  if(ctx.state!=='running'){
+    if(wall>=retryAt){retryAt=wall+1500;restoreAudio()}
+    return
+  }
+  const now=ctx.currentTime
+  if(now!==lastClock){lastClock=now;clockSince=wall}
+  else if(wall-clockSince>1500){
+    ctx.onstatechange=null
+    ctx.close().catch(()=>{})
+    ctx=null
+    resumeAudio()
+    return
+  }
+  if(nextAudio<=now)nextAudio=now+.045
+  if(nextAudio-now>.12)return
+  const buffer=ctx.createBuffer(2,samples.length/2,rate)
+  for(let c=0;c<2;c++){
+    const channel=buffer.getChannelData(c)
+    for(let i=0;i<channel.length;i++)channel[i]=samples[2*i+c]/32768
+  }
+  const source=ctx.createBufferSource()
+  source.buffer=buffer
+  source.connect(gain)
+  source.start(nextAudio)
+  nextAudio+=buffer.duration
+}
+async function audioLoop(){
+  while(!ended){
+    try{
+      const r=await post('audio')
+      if(!r.ok)throw Error()
+      schedule(new Int16Array(await r.arrayBuffer()),Number(r.headers.get('X-Sample-Rate')))
+    }catch{await new Promise(resolve=>setTimeout(resolve,500))}
+  }
+}
+function screenHint(){
+  tip='In Safari, tap Share → Add to Home Screen → Open as Web App.'
+  toolbar()
+}
+// Video-only fullscreen on iPhone captures the gamepad. Keep the page in control.
+$('full').onclick=async()=>{
+  restoreAudio()
+  const root=document.documentElement
+  try{
+    if(document.fullscreenElement)return await document.exitFullscreen()
+    if(document.webkitFullscreenElement)return await document.webkitExitFullscreen()
+    if(document.fullscreenEnabled && root.requestFullscreen)return await root.requestFullscreen()
+    if(document.webkitFullscreenEnabled && root.webkitRequestFullscreen)return await root.webkitRequestFullscreen()
+  }catch{}
+  if(navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches){
+    $('tools').hidden=true
+  }else screenHint()
+}
+function restoreAudio(){
+  if(!ctx||document.hidden||muted)return
+  if(ctx.state!=='running'){nextAudio=0;resumeAudio()}
+}
+function screenChanged(){
+  $('full').textContent=document.fullscreenElement||document.webkitFullscreenElement?'Exit full screen':'Full screen'
+  restoreAudio()
+}
+document.onfullscreenchange=document.onwebkitfullscreenchange=screenChanged
+window.onpageshow=window.onfocus=restoreAudio
+$('screen').onload=()=>{
+  frameTime=performance.now()
+  finishImage()
+}
+$('screen').onerror=finishImage
+function finishImage(){
+  decoding=false
+  if(pendingImage)display(pendingImage)
+}
+function display(blob){
+  if(ended)return
+  if(decoding){pendingImage=blob;return}
+  pendingImage=null
+  decoding=true
+  if(imageUrl)URL.revokeObjectURL(imageUrl)
+  imageUrl=URL.createObjectURL(blob)
+  $('screen').src=imageUrl
+}
+function post(path,headers={}) {
+  return fetch('/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,...headers}})
+}
+function send(data){
+  inflight++
+  lastAck=received
+  post('pad',{'X-Pad':++seq+','+data,'X-Frame':String(received),'X-Quality':fast?'fast':'hd'}).then(r=>{if(r.status===403&&!ending) location.reload()})
+    .catch(()=>{}).finally(()=>inflight--)
+}
+function poll(now){
+  if(ended)return
+  requestAnimationFrame(poll)
+  if(document.hidden||ending)return
+  let pad
+  try {pad=Array.from(navigator.getGamepads()).find(p=>p?.connected)} catch {}
+  const msg=tip||(now-frameTime>2000?'Waiting for Game view…':pad?'':navigator.getGamepads?'Press a button on your controller':'Controller access unavailable. Check HTTPS in Safari.')
+  $('notice').hidden=!msg
+  if($('notice').textContent!==msg)$('notice').textContent=msg
+  const button=i=>pad?.buttons[i]?.value||0
+  let mask=0
+  for(let i=0;i<16;i++)if(button(i)>.5)mask|=1<<i
+  const values=[0,1,2,3].map(i=>pad?.axes[i]||0)
+  const data=[mask,...[...values,button(6),button(7)].map(v=>Math.round(v*1000))].join(',')
+  if(inflight<3 && (received!==lastAck || data!==previous || now-sent>100)){
+    send(data);sent=now;previous=data
+  }
+}
+document.onvisibilitychange=()=>{
+  previous="";
+  if(!document.hidden){restoreAudio();return}
+  if(token)send('0,0,0,0,0,0,0')
+}
+async function frames(){
+  while(!ended){
+    try{
+      const r=await post('frame')
+      if(!r.ok)throw Error()
+      const blob=await r.blob()
+      if(!blob.size)continue
+      display(blob)
+    }catch{await new Promise(resolve=>setTimeout(resolve,500))}
+  }
+}
+// Each signed little-endian length precedes a JPEG (+) or rate and PCM16 (-).
+// The HTTP stream can split a header or payload at any byte.
+function packetReader(onPacket){
+  const header=new Uint8Array(4)
+  let used=0, payload, length
+  return chunk=>{
+    let offset=0
+    while(offset<chunk.length){
+      const dst=payload||header
+      const size=Math.min(dst.length-used,chunk.length-offset)
+      dst.set(chunk.subarray(offset,offset+size),used)
+      offset+=size
+      used+=size
+      if(used!==dst.length)continue
+      used=0
+      if(!payload){
+        length=new DataView(header.buffer).getInt32(0,true)
+        if(!length||Math.abs(length)>8388608)throw Error('Invalid media size')
+        payload=new Uint8Array(Math.abs(length))
+      }else{
+        onPacket(payload,length<0)
+        payload=null
+      }
+    }
+  }
+}
+async function stream(){
+  const controller=new AbortController()
+  let lastMedia=performance.now()
+  const watchdog=setInterval(()=>{
+    if(!document.hidden && performance.now()-lastMedia>2500)controller.abort()
+  },1000)
+  try{
+    const r=await fetch('/stream',{method:'POST',signal:controller.signal,
+      headers:{Authorization:'Bearer '+token}})
+    if(!r.ok)throw Error()
+    const reader=r.body.getReader()
+    const read=packetReader((data,audio)=>{
+      lastMedia=performance.now()
+      if(audio){
+        schedule(new Int16Array(data.buffer,4),new DataView(data.buffer).getUint32(0,true))
+      }else{
+        received++
+        display(new Blob([data],{type:'image/jpeg'}))
+      }
+    })
+    while(!ended){
+      const {done,value}=await reader.read()
+      if(done)break
+      read(value)
+    }
+  }catch{}finally{
+    clearInterval(watchdog)
+    controller.abort()
+  }
+  // Retain compatibility with Safari versions that buffer streaming responses.
+  frames();audioLoop()
+}
+document.querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  resumeAudio()
+  try{
+    const r=await post('pair',{'X-Pin':document.querySelector('input').value})
+    if(!r.ok){
+      $('hint').textContent=r.status===409?'Session busy. Wait two seconds and retry.':r.status===429?'Too many attempts. Restart Phone Play.':'Check the code in Unity.'
+      return
+    }
+    token=await r.text()
+    $('home').hidden=true;$('screen').hidden=false
+    toolbar();requestAnimationFrame(poll);stream()
+  } catch {$('hint').textContent='Check Wi-Fi and the address shown in Unity.'}
+}
+</script>
+</html>

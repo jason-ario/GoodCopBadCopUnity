@@ -68,21 +68,28 @@ public class DebugStartPointWindow : EditorWindow
     [NonSerialized] private GUIStyle _statusStyle;
     [NonSerialized] private GUIStyle _sectionHeaderStyle;
 
+    protected virtual DebugStartPoint Selected { get => DebugStartPointPrefs.Selected; set => DebugStartPointPrefs.Selected = value; }
+    protected virtual int StartDay { get => DebugStartPointPrefs.Day; set => DebugStartPointPrefs.Day = value; }
+    protected virtual DebugDayStartMode StartMode { get => DebugStartPointPrefs.DayMode; set => DebugStartPointPrefs.DayMode = value; }
+
     [MenuItem("Good Cop Bad Cop/Game Start Point")]
     public static void ShowWindow()
     {
-        var window = GetWindow<DebugStartPointWindow>("Start Point");
+        var window = Resources.FindObjectsOfTypeAll<DebugStartPointWindow>()
+            .FirstOrDefault(w => w.GetType() == typeof(DebugStartPointWindow));
+        if (!window) window = CreateWindow<DebugStartPointWindow>("Start Point");
+        window.Focus();
         window.minSize = new Vector2(400f, 420f);
     }
 
-    private void OnEnable()
+    protected virtual void OnEnable()
     {
         wantsMouseMove = true;
         RefreshDays();
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
 
-    private void OnDisable()
+    protected void OnDisable()
     {
         EditorApplication.playModeStateChanged -= OnPlayModeChanged;
     }
@@ -133,12 +140,12 @@ public class DebugStartPointWindow : EditorWindow
         _sectionHeaderStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 12 };
     }
 
-    private void OnGUI()
+    protected virtual void OnGUI()
     {
         EnsureStyles();
         if (_days == null) RefreshDays();
 
-        var selected = DebugStartPointPrefs.Selected;
+        var selected = Selected;
 
         EditorGUILayout.Space(4f);
         DrawPlayButton(selected);
@@ -205,7 +212,7 @@ public class DebugStartPointWindow : EditorWindow
             EditorGUILayout.Space(2f);
 
             // --- Day dropdown with prev/next stepping ---
-            int currentDay = DebugStartPointPrefs.Day;
+            int currentDay = StartDay;
             int index = Array.IndexOf(_days, currentDay);
             if (index < 0) index = 0;
 
@@ -230,14 +237,14 @@ public class DebugStartPointWindow : EditorWindow
             }
 
             if (_days[index] != currentDay)
-                DebugStartPointPrefs.Day = _days[index];
+                StartDay = _days[index];
 
             // --- Mode dropdown ---
-            DebugDayStartMode mode = DebugStartPointPrefs.DayMode;
+            DebugDayStartMode mode = StartMode;
             int modeIndex = Math.Max(0, Array.FindIndex(Modes, m => m.Mode == mode));
             int newModeIndex = EditorGUILayout.Popup("Start In", modeIndex, Modes.Select(m => m.Label).ToArray());
             if (newModeIndex != modeIndex)
-                DebugStartPointPrefs.DayMode = Modes[newModeIndex].Mode;
+                StartMode = Modes[newModeIndex].Mode;
 
             EditorGUILayout.LabelField(Modes[newModeIndex].Description, EditorStyles.wordWrappedMiniLabel);
 
@@ -246,13 +253,13 @@ public class DebugStartPointWindow : EditorWindow
             // --- Activate ---
             if (active) GUI.backgroundColor = SelectedColor;
             string buttonLabel = active
-                ? $"Active: {FormatDay(DebugStartPointPrefs.Day)} — {Modes[newModeIndex].Label}"
-                : $"Use {FormatDay(DebugStartPointPrefs.Day)} — {Modes[newModeIndex].Label}";
+                ? $"Active: {FormatDay(StartDay)} — {Modes[newModeIndex].Label}"
+                : $"Use {FormatDay(StartDay)} — {Modes[newModeIndex].Label}";
             bool pressed = GUILayout.Toggle(active, buttonLabel, "Button", GUILayout.Height(28f));
             GUI.backgroundColor = prevBg;
 
             if (pressed != active)
-                DebugStartPointPrefs.Selected = pressed ? DebugStartPoint.CustomDay : DebugStartPoint.None;
+                Selected = pressed ? DebugStartPoint.CustomDay : DebugStartPoint.None;
         }
     }
 
@@ -326,7 +333,7 @@ public class DebugStartPointWindow : EditorWindow
             GUILayout.Space(14f);
             bool pressed = GUILayout.Toggle(isSelected, label, "Button", GUILayout.Height(24f));
             if (pressed != isSelected)
-                DebugStartPointPrefs.Selected = pressed ? point : DebugStartPoint.None;
+                Selected = pressed ? point : DebugStartPoint.None;
         }
 
         GUI.backgroundColor = prevColor;
@@ -336,7 +343,7 @@ public class DebugStartPointWindow : EditorWindow
     // Play button (top) + Footer
     // ---------------------------------------------------------------------
 
-    private void DrawPlayButton(DebugStartPoint selected)
+    protected virtual void DrawPlayButton(DebugStartPoint selected)
     {
         bool isPlaying = EditorApplication.isPlaying;
         bool enabled = !EditorApplication.isCompiling && !(EditorApplication.isPlayingOrWillChangePlaymode && !isPlaying);
@@ -361,20 +368,20 @@ public class DebugStartPointWindow : EditorWindow
         using (new EditorGUI.DisabledScope(selected == DebugStartPoint.None))
         {
             if (GUILayout.Button("Clear (Normal Start)", GUILayout.Height(26f)))
-                DebugStartPointPrefs.Selected = DebugStartPoint.None;
+                Selected = DebugStartPoint.None;
         }
         EditorGUILayout.Space(4f);
     }
 
     // ---------------------------------------------------------------------
 
-    private static string GetSelectionLabel(DebugStartPoint point)
+    protected string GetSelectionLabel(DebugStartPoint point)
     {
         if (point == DebugStartPoint.CustomDay)
         {
-            DebugDayStartMode mode = DebugStartPointPrefs.DayMode;
+            DebugDayStartMode mode = StartMode;
             string modeLabel = Modes.FirstOrDefault(m => m.Mode == mode).Label ?? mode.ToString();
-            return $"{FormatDay(DebugStartPointPrefs.Day)} — {modeLabel}";
+            return $"{FormatDay(StartDay)} — {modeLabel}";
         }
 
         foreach (var (p, day, label) in Entries)

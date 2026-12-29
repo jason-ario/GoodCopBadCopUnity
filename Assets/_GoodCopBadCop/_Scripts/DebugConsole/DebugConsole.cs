@@ -1,3 +1,6 @@
+#if UNITY_EDITOR
+using GoodCopBadCop.PhonePlay;
+#endif
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -86,7 +89,14 @@ public class DebugConsole : MonoBehaviour
 #if UNITY_EDITOR
         // The "Game Start Point" editor window jumps straight into gameplay — the main menu
         // screen must never be shown, same as cutsceneMode.
-        hideMainMenu |= DebugStartPointPrefs.Selected != DebugStartPoint.None;
+        // Phone Play uses the normal boot flow without changing the saved editor start point.
+        if (PhonePlayStream.IsActive)
+        {
+            skipMainMenu = skipLobby = skipInitialShiftTransition = cutsceneMode = false;
+            skipToBoothReady = skipToDay1Booth = skipToAfterShift = autoStart = false;
+            hideMainMenu = PhonePlayStream.StartPoint != DebugStartPoint.None;
+        }
+        else hideMainMenu |= DebugStartPointPrefs.Selected != DebugStartPoint.None;
 
         // The "Quick Play" window also skips straight to gameplay. Clear every serialized skip
         // flag on this runtime instance so ShiftManager/PlayerTutorialUI don't run their own
@@ -113,6 +123,7 @@ public class DebugConsole : MonoBehaviour
     private async void Start()
     {
 #if UNITY_EDITOR
+
         // Editor-only "Good Cop Bad Cop > Quick Play" window: highest priority. Spawns the player
         // at the scene's Quick Play marker with no campaign/day activation at all.
         if (QuickPlaySession.IsActive)
@@ -124,7 +135,7 @@ public class DebugConsole : MonoBehaviour
         // Editor-only override set by the "Good Cop Bad Cop > Game Start Point" window.
         // Takes priority over every other skip flag below — it bootstraps a host session
         // and jumps straight to the chosen point, skipping the main menu and lobby flow.
-        var editorStartPoint = DebugStartPointPrefs.Selected;
+        var editorStartPoint = PhonePlayStream.IsActive ? PhonePlayStream.StartPoint : DebugStartPointPrefs.Selected;
         if (editorStartPoint != DebugStartPoint.None)
         {
             ApplyEditorDebugStartPoint(editorStartPoint);
@@ -460,8 +471,8 @@ public class DebugConsole : MonoBehaviour
                 break;
             case DebugStartPoint.CustomDay:
             {
-                int day = DebugStartPointPrefs.Day;
-                DebugDayStartMode mode = DebugStartPointPrefs.DayMode;
+                int day = PhonePlayStream.IsActive ? PhonePlayStream.StartDay : DebugStartPointPrefs.Day;
+                DebugDayStartMode mode = PhonePlayStream.IsActive ? PhonePlayStream.StartMode : DebugStartPointPrefs.DayMode;
                 Debug.Log($"[DebugConsole] Game Start Point — Day {day} ({mode}).");
                 EnsureGameStartedThen(() => StartOnDay(day, mode));
                 break;
@@ -770,6 +781,10 @@ public class DebugConsole : MonoBehaviour
                     StartCoroutine(UnlockTutorialGatedItemsAfterDelay());
                 break;
         }
+
+        // Direct playtest starts skip the earnings from the first four shifts.
+        if (day == 5 && GlobalHostVariables.Instance && GlobalHostVariables.Instance.IsServer)
+            GlobalHostVariables.Instance.SetMoney(100);
     }
 
     /// <summary>
