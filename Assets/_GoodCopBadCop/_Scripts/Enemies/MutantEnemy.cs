@@ -1449,13 +1449,16 @@ public partial class MutantEnemy : NetworkBehaviour
                     // committing to a NavMesh route — this must happen every tick (not just when
                     // _fenceTarget is null in Update()) so a freshly-detected fence redirects the
                     // agent immediately instead of first routing the long way around via NavMesh.
-                    if (_fenceTarget == null)
+                    if (_fenceTarget == null && Time.time >= _fenceRecheckAllowedTime)
                         _fenceTarget = FindBlockingFenceTowardTarget(aggroTarget.position)
                                        ?? FindBlockingFenceAlongPath();
-                    else if (IsInsideYard())
+                    else if (_fenceTarget != null && (!_fenceTarget.IsSpawned || _fenceTarget.IsPassableByMutant || IsInsideYard()))
                     {
-                        // Inside the yard — fences no longer matter; head for the aggro target.
+                        // Breach mode skips Update's aggro logic. Release a broken panel here
+                        // and allow time to cross the opening before acquiring another one.
                         _fenceTarget = null;
+                        _fenceRecheckAllowedTime = Time.time + FenceRecheckGraceSeconds;
+                        _forceRepathUntilTime = _fenceRecheckAllowedTime;
                         _agent.stoppingDistance = data.stoppingDistance;
                         InvalidateDestination();
                     }
@@ -2186,6 +2189,9 @@ public partial class MutantEnemy : NetworkBehaviour
         Vector3 self = transform.position;
         Collider fenceCollider = GetSolidFenceCollider(fence);
         Vector3 contact = fenceCollider != null ? fenceCollider.ClosestPoint(self) : fence.transform.position;
+        // The tall panel collider preserves the mutant's hillside elevation. Sample the
+        // NavMesh at the fence base so the approach stays valid as the mutant climbs.
+        contact.y = fence.transform.position.y;
 
         // Direction from the fence back toward the mutant — i.e. "our" side of the fence.
         Vector3 away = self - contact;
