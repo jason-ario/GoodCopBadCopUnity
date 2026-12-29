@@ -554,6 +554,14 @@ public class PlayerAnimationController : NetworkBehaviour
                     _leftBootRest, _rightBootRest);
                 return;
             }
+            var clock = TimecardMachine.OperatedBy(OwnerClientId);
+            if (clock)
+            {
+                UpdateAnimations();
+                _wheelObserver.Apply(bodyAnimator, clock, _playerPickupController?.ProxyHeldObject,
+                    _leftBootRest, _rightBootRest);
+                return;
+            }
         }
         _wheelObserver.Clear();
         if (_disabledForRagdoll) return;
@@ -652,6 +660,11 @@ public class PlayerAnimationController : NetworkBehaviour
                 chain.root.position + camRightArmRig.transform.TransformDirection(
                     Vector3.Reflect(leftElbowPoleDirection, Vector3.right)), weight);
             chain.tip.rotation = Quaternion.Slerp(chain.tip.rotation, CamRightArmRigIKTarget.rotation, weight);
+        }
+        if (DiegeticViewController.Current is TimecardLeverView clockView)
+        {
+            clockView.PoseArms(armsAnimator);
+            return;
         }
         // The wheel owns both local hands, including when an item is still equipped.
         if (DiegeticViewController.Current is DoorWheelDiegeticController wheel)

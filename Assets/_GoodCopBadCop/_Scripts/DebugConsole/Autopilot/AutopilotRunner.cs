@@ -942,7 +942,10 @@ namespace GoodCopBadCop.Autopilot
                     Assist("L3 end day: clock out, EndShift, TriggerEndOfShiftReport");
                     TimecardMachine timecard = AutopilotGame.Timecard;
                     if (timecard != null && timecard.IsClockOutArmed && AutopilotGame.Interaction != null)
+                    {
                         timecard.Interact(AutopilotGame.Interaction);
+                        yield return AutopilotActor.WaitSeconds(1.3f);
+                    }
                     BunkBedInteractable.ForceAllowSleep = true;
                     sm?.EndShift();
                     yield return AutopilotActor.WaitSeconds(1f);

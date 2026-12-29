@@ -133,7 +133,21 @@ public class TimecardMachine : Interactable
     /// <summary>Seconds to wait after the punch animation fires before triggering the end-of-shift.</summary>
     [SerializeField] private float _punchToReportDelay = 1.5f;
 
-    private static readonly int PunchTrigger = Animator.StringToHash("Punch");
+    // Share the start time, not per-frame hand transforms. The authored clip runs
+    // from .25s to 1.25s, with the punch halfway through the clip.
+    private static readonly int PunchState = Animator.StringToHash("Base Layer.Punch Machine Punch Out");
+    private readonly NetworkVariable<double> _startedAt = new(-1d);
+    private TimecardLeverView _view;
+    private DiegeticOccupancy _occupancy;
+    private ulong _operator;
+    private bool _punchOut, _committed;
+    private float _localStart;
+    private bool _playingClip;
+    internal float Elapsed => !IsSpawned || _startedAt.Value < 0d ? -1f : Time.time - _localStart;
+
+    internal static TimecardLeverView OperatedBy(ulong id) =>
+        _instance && _instance.Elapsed >= 0f && _instance._occupancy.IsOccupiedBy(id) ? _instance._view : null;
+
     private static readonly int ReadyBool    = Animator.StringToHash("Ready");
 
     /// <summary>
@@ -171,6 +185,10 @@ public class TimecardMachine : Interactable
         base.OnNetworkSpawn();
 
         _instance = this;
+        _view = GetComponent<TimecardLeverView>();
+        _occupancy = GetComponent<DiegeticOccupancy>();
+        _startedAt.OnValueChanged += OnPunchTimeChanged;
+        OnPunchTimeChanged(-1d, _startedAt.Value);
         _clockOutInteractText = interactText;
 
         _clockInArmed.OnValueChanged  += OnClockInArmedChanged;
@@ -208,6 +226,7 @@ public class TimecardMachine : Interactable
 
     public override void OnNetworkDespawn()
     {
+        _startedAt.OnValueChanged -= OnPunchTimeChanged;
         _clockInArmed.OnValueChanged  -= OnClockInArmedChanged;
         _clockOutArmed.OnValueChanged -= OnClockOutArmedChanged;
         _clockedOutThisCycle.OnValueChanged -= OnClockedOutChanged;
@@ -241,34 +260,12 @@ public class TimecardMachine : Interactable
 
     public override void Interact(PlayerInteractionController player)
     {
-        // Clock-out takes priority. In the normal flow the two flags are mutually
-        // exclusive, but if a stray EnableClockIn() (e.g. ShiftManager.OnShiftReady arming
-        // the *next* day) ever lands while clock-out is still armed for the *current* day,
-        // checking clock-in first would silently reinterpret the player's clock-OUT tap as a
-        // clock-in — re-running TryStartShift() and re-populating the suspect lineup. Clock-out
-        // must win that race since it always represents finishing the day already in progress.
-        //
-        // Both branches test the networked flag rather than a locally-cached bool, so EVERY
-        // player (host, remote client, late joiner) agrees on whether the machine is punchable.
-        if (_clockOutArmed.Value)
-        {
-            base.Interact(player);
-
-            if (IsServer)
-                HandleClockOut();
-            else
-                RequestClockOutServerRpc();
-            return;
-        }
-
-        if (!_clockInArmed.Value) return;
-
+        if (!player || !_view || (!IsClockInArmed && !IsClockOutArmed)
+            || DiegeticViewController.IsAnyViewActive || DiegeticViewController.IsLocalPlayerInDialogue()) return;
+        if (!_occupancy.TryClaim(player, _view)) return;
         base.Interact(player);
-
-        if (IsServer)
-            HandleClockIn();
-        else
-            RequestClockInServerRpc();
+        if (_view.Open(player)) StartPunchServerRpc(IsClockOutArmed);
+        else _occupancy.Release();
     }
 
     // ── Clock-In ──────────────────────────────────────────────────────────────
@@ -285,7 +282,63 @@ public class TimecardMachine : Interactable
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void RequestClockInServerRpc() => HandleClockIn();
+    private void StartPunchServerRpc(bool clockOut, RpcParams rpc = default)
+    {
+        ulong sender = rpc.Receive.SenderClientId;
+        if (!_occupancy.IsOccupiedBy(sender) || Elapsed >= 0f) return;
+        // Clock-out takes priority when both flags are armed.
+        if (clockOut != IsClockOutArmed || (!clockOut && !IsClockInArmed)) return;
+        _operator = sender;
+        _punchOut = clockOut;
+        _committed = false;
+        _startedAt.Value = NetworkManager.ServerTime.Time;
+    }
+
+    private void OnPunchTimeChanged(double previous, double current)
+    {
+        if (current < 0d)
+        {
+            // An interrupted reach must not continue into a visible punch.
+            if (_playingClip && Time.time - _localStart < .75f && _animator)
+                _animator.CrossFadeInFixedTime("Base Layer.Punch Machine Idle", .12f);
+            _playingClip = false;
+            return;
+        }
+
+        // Compensate for delivery time once, then follow the animator's scaled
+        // game clock through pauses, slow frames and frame-by-frame capture.
+        float offset = IsServer ? 0f : Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - current));
+        _localStart = Time.time - offset;
+        _playingClip = false;
+    }
+
+    private void Update()
+    {
+        float elapsed = Elapsed;
+        if (elapsed < 0f) return;
+        if (IsServer)
+        {
+            if (!_occupancy.IsOccupiedBy(_operator) || (_committed && elapsed >= 1.25f) ||
+                (!_committed && (_punchOut != IsClockOutArmed || (!_punchOut && !IsClockInArmed))))
+            {
+                _startedAt.Value = -1d;
+                return;
+            }
+            if (!_committed && elapsed >= .75f)
+            {
+                _committed = true;
+                if (_punchOut) HandleClockOut();
+                else HandleClockIn();
+            }
+        }
+
+        // Start at the current offset for observers joining mid-stroke.
+        if (elapsed >= .25f && !_playingClip && _animator)
+        {
+            _playingClip = true;
+            _animator.Play(PunchState, 0, Mathf.Clamp01(elapsed - .25f));
+        }
+    }
 
     /// <summary>
     /// Server-side resolution of a clock-in punch. The <see cref="_clockInArmed"/> test is the
@@ -341,19 +394,10 @@ public class TimecardMachine : Interactable
         if (_audioSource != null && _clockOutSound != null)
             _audioSource.PlayOneShot(_clockOutSound);
 
-        if (_animator != null)
-            _animator.SetTrigger(PunchTrigger);
-
         OnClockInAllClients?.Invoke();
     }
 
     // ── Clock-Out ─────────────────────────────────────────────────────────────
-
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void RequestClockOutServerRpc()
-    {
-        HandleClockOut();
-    }
 
     /// <summary>
     /// Server-side resolution of a clock-out punch, whichever player triggered it. Clearing
@@ -511,9 +555,6 @@ public class TimecardMachine : Interactable
     {
         if (_audioSource != null && _clockOutSound != null)
             _audioSource.PlayOneShot(_clockOutSound);
-
-        if (_animator != null)
-            _animator.SetTrigger(PunchTrigger);
 
         OnClockOutAllClients?.Invoke();
     }

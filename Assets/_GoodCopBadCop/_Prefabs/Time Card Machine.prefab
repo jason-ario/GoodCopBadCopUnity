@@ -2824,6 +2824,81 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &3234159820834125182
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 868372042433827565}
+  - component: {fileID: 3360090329517925301}
+  m_Layer: 0
+  m_Name: Timecard Camera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &868372042433827565
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3234159820834125182}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.10663134, y: -0.00000006765509, z: 0.0000000037252903, w: 0.99429864}
+  m_LocalPosition: {x: 0.32051134, y: 0.748364, z: -6.5203443}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4555085815644687088}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3360090329517925301
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3234159820834125182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
+  Priority:
+    Enabled: 0
+    m_Value: 0
+  OutputChannel: 1
+  StandbyUpdate: 2
+  m_StreamingVersion: 0
+  m_LegacyPriority: 0
+  Target:
+    TrackingTarget: {fileID: 0}
+    LookAtTarget: {fileID: 0}
+    CustomLookAtTarget: 0
+  Lens:
+    FieldOfView: 56
+    OrthographicSize: 10
+    NearClipPlane: 0.1
+    FarClipPlane: 5000
+    Dutch: 0
+    ModeOverride: 0
+    PhysicalProperties:
+      GateFit: 2
+      SensorSize: {x: 21.946, y: 16.002}
+      LensShift: {x: 0, y: 0}
+      FocusDistance: 10
+      Iso: 200
+      ShutterSpeed: 0.005
+      Aperture: 16
+      BladeCount: 5
+      Curvature: {x: 2, y: 11}
+      BarrelClipping: 0.25
+      Anamorphism: 0
+  BlendHint: 0
 --- !u!1 &4247940178649210775
 GameObject:
   m_ObjectHideFlags: 0
@@ -3672,6 +3747,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
       insertIndex: -1
       addedObject: {fileID: 914192117323561431}
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 868372042433827565}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
       insertIndex: -1
@@ -3691,6 +3769,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2437420364122010798}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3683231257725189828}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2254619075116094748}
   m_SourcePrefab: {fileID: 100100000, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
 --- !u!1 &3782243887366295626 stripped
 GameObject:
@@ -3982,6 +4066,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
   GlobalObjectIdHash: 2066718900
   InScenePlacedSourceGlobalObjectIdHash: 909979433
+  GhostObject: {fileID: 0}
+  HasGhost: 0
+  HadBridge: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -3995,6 +4082,7 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
+  NetworkObjectBridge: {fileID: 0}
 --- !u!114 &446107087258316601
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4170,6 +4258,37 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.8332064, y: 2.0058627, z: 1.6500852}
   m_Center: {x: 0.07818237, y: 0.059258867, z: -2.5532076}
+--- !u!114 &3683231257725189828
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3782243887366295626}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0f8fed5b673ad4647893c606a95f4874, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DiegeticOccupancy
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &2254619075116094748
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3782243887366295626}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a2f6eb41d50abb44898946b2b339985, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::TimecardLeverView
+  _viewCamera: {fileID: 3360090329517925301}
+  _maxPanX: 0.15
+  _maxPanUp: 0.05
+  _maxPanDown: 0.2
+  _exitKey: 113
+  _crank: {fileID: 783914982369426831}
 --- !u!4 &4555085815644687088 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: e096110d91311eb42ab3d5836ccad302, type: 3}
