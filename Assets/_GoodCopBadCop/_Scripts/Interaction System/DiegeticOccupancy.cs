@@ -33,6 +33,7 @@ public class DiegeticOccupancy : NetworkBehaviour
 
     /// <summary>True while any player currently occupies this interactable.</summary>
     public bool IsOccupied => _occupantClientId.Value != NoOccupant;
+    public bool IsOccupiedBy(ulong clientId) => IsOccupied && _occupantClientId.Value == clientId;
 
     /// <summary>True while a player other than the local one occupies this interactable.</summary>
     public bool IsOccupiedByOther => IsOccupied && _occupantClientId.Value != LocalClientIdOrNone;

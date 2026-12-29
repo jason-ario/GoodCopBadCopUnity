@@ -1,75 +1,99 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Replicates the bunker door wheel's spin (local Z rotation) across all clients.
-/// The client actively dragging the wheel (see <see cref="DoorWheelDiegeticController"/>)
-/// drives the rotation locally for a responsive feel, then publishes the new Z angle here.
-/// The value is routed through the server as a <see cref="NetworkVariable{T}"/> (matching the
-/// pattern used by <see cref="BunkerDoorController"/>) so every other client's wheel visually
-/// spins in lockstep, and late joiners snap to the correct angle on spawn.
-/// Requires a <see cref="NetworkObject"/> on this GameObject.
-/// </summary>
+/// <summary>Replicate the wheel angle and its two hand contacts in the same network tick.</summary>
 [RequireComponent(typeof(NetworkObject))]
+[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 public class DoorWheelNetworkSync : NetworkBehaviour
 {
-    [Tooltip("The Transform that visually spins — should be the same Transform assigned to " +
-             "DoorWheelDiegeticController's wheel transform field.")]
-    [SerializeField] private Transform _wheelTransform;
+    private Transform _wheelTransform;
+    private DiegeticOccupancy _occupancy;
 
-    private readonly NetworkVariable<float> _wheelZRotation = new NetworkVariable<float>(
-        0f,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
+    private struct WheelPose : INetworkSerializeByMemcpy
+    {
+        public ulong Operator;
+        public float Z;
+        public float Reach;
+        public Vector4 Hands; // left and right angles, then left and right lift
+    }
 
-    /// <summary>
-    /// Set true by the local client while it is the one actively dragging the wheel, so this
-    /// component doesn't reapply the network-replicated echo of its own just-set rotation
-    /// (which would otherwise cause a one-frame stutter/rubber-band on the dragging client).
-    /// </summary>
+    private const ulong Nobody = ulong.MaxValue;
+    private readonly NetworkVariable<WheelPose> _pose = new(new WheelPose { Operator = Nobody });
+    private static readonly List<DoorWheelNetworkSync> Wheels = new();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetWheels() => Wheels.Clear();
+    private WheelPose _sent;
+    private bool _hasSent;
+
     public bool IsLocalAuthority { get; set; }
+    internal Transform Wheel => _wheelTransform;
+    internal Vector4 Hands => _pose.Value.Hands;
+    internal float Reach => _pose.Value.Reach;
 
     public override void OnNetworkSpawn()
     {
-        _wheelZRotation.OnValueChanged += OnWheelZRotationChanged;
-
-        // Snap late-joining/newly-spawned clients to the authoritative angle immediately.
-        ApplyToTransform(_wheelZRotation.Value);
+        // The knob root is tilted to fit the hatch. Only spin the child used by input.
+        var view = GetComponent<DoorWheelDiegeticController>();
+        _wheelTransform = view.WheelTransform;
+        _occupancy = view.Occupancy;
+        _pose.OnValueChanged += ApplyPose;
+        ApplyPose(default, _pose.Value);
+        Wheels.Add(this);
     }
 
     public override void OnNetworkDespawn()
     {
-        _wheelZRotation.OnValueChanged -= OnWheelZRotationChanged;
+        Wheels.Remove(this);
+        _pose.OnValueChanged -= ApplyPose;
+        _hasSent = IsLocalAuthority = false;
     }
 
-    /// <summary>
-    /// Publishes a new wheel Z rotation. Can be called from any client — routes through the
-    /// server, which is the sole writer of the underlying <see cref="NetworkVariable{T}"/>.
-    /// </summary>
-    public void PublishWheelZRotation(float z)
+    // Check both replicated values, including when the player spawns after the door.
+    internal static DoorWheelNetworkSync OperatedBy(ulong client)
     {
-        if (IsServer)
-            _wheelZRotation.Value = z;
-        else
-            PublishWheelZRotationServerRpc(z);
+        foreach (var wheel in Wheels)
+            if (wheel && wheel._pose.Value.Operator == client && wheel._occupancy &&
+                wheel._occupancy.IsOccupiedBy(client))
+                return wheel;
+        return null;
     }
 
-    [Rpc(SendTo.Server)]
-    private void PublishWheelZRotationServerRpc(float z) => _wheelZRotation.Value = z;
-
-    private void OnWheelZRotationChanged(float previous, float current)
+    private void Update()
     {
-        if (IsLocalAuthority) return;
-        ApplyToTransform(current);
+        if (!IsLocalAuthority) _hasSent = false;
+        if (!IsSpawned || !IsServer || _pose.Value.Operator == Nobody) return;
+        if (_occupancy && _occupancy.IsOccupiedBy(_pose.Value.Operator)) return;
+        // Covers normal release, rejection, and a disconnect during the turn.
+        _pose.Value = new WheelPose { Z = _pose.Value.Z, Operator = Nobody };
     }
 
-    private void ApplyToTransform(float z)
+    internal void PublishPose(Vector4 hands, float reach)
     {
-        if (_wheelTransform == null) return;
+        if (!IsSpawned || !_wheelTransform) return;
+        float z = _wheelTransform.localEulerAngles.z;
+        if (_hasSent && _sent.Z == z && _sent.Reach == reach && _sent.Hands == hands) return;
+        _hasSent = true;
+        _sent = new WheelPose { Z = z, Reach = reach, Hands = hands };
+        PublishPoseRpc(z, hands, reach);
+    }
 
-        Vector3 euler = _wheelTransform.localEulerAngles;
-        euler.z = z;
-        _wheelTransform.localEulerAngles = euler;
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void PublishPoseRpc(float z, Vector4 hands, float reach, RpcParams rpc = default)
+    {
+        ulong sender = rpc.Receive.SenderClientId;
+        if (!_occupancy || !_occupancy.IsOccupiedBy(sender)) return;
+        if (!(z >= 0 && z <= 360 && reach >= 0 && reach <= 1 &&
+              Mathf.Abs(hands.x) <= 60 && Mathf.Abs(hands.y) <= 60 &&
+              hands.z >= 0 && hands.z <= 1 && hands.w >= 0 && hands.w <= 1)) return;
+        _pose.Value = new WheelPose { Operator = sender, Z = z, Hands = hands, Reach = reach };
+    }
+
+    private void ApplyPose(WheelPose previous, WheelPose current)
+    {
+        if (IsLocalAuthority || !_wheelTransform) return;
+        Vector3 angles = _wheelTransform.localEulerAngles;
+        angles.z = current.Z;
+        _wheelTransform.localEulerAngles = angles;
     }
 }

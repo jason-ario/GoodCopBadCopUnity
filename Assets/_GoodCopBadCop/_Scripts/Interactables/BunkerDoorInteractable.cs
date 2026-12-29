@@ -1,3 +1,4 @@
+using GoodCopBadCop.Input;
 using UnityEngine;
 
 /// <summary>
@@ -5,7 +6,7 @@ using UnityEngine;
 /// knobs all route here via <see cref="InteractableCollider"/>).
 /// When the door is closed, opens whichever wheel's diegetic view sits on the interacting
 /// player's side of the door (the nearest wheel to the player wins). When the door is
-/// already open, interacting slams it shut.
+/// already open, gamepad players turn clockwise and keyboard players can slam it shut.
 /// Triggered by the Interact key (E / gamepad West), which works whether or not the player
 /// is holding an item.
 /// </summary>
@@ -35,14 +36,14 @@ public class BunkerDoorInteractable : Interactable
     }
 
     /// <summary>
-    /// If the door is open, slams it shut. Otherwise opens the wheel diegetic view on the
+    /// With keyboard input an open door slams shut. Otherwise opens the wheel view on the
     /// player's side of the door, provided no other player is currently occupying it.
     /// </summary>
     public override void Interact(PlayerInteractionController player)
     {
         base.Interact(player);
 
-        if (_bunkerDoor != null && _bunkerDoor.IsOpen)
+        if (IsDoorOpen && !ActiveInputDeviceTracker.IsGamepad)
         {
             _bunkerDoor.Close();
             return;

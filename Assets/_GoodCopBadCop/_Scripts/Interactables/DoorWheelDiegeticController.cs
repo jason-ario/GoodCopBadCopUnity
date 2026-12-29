@@ -6,13 +6,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Diegetic view controller for a bunker door wheel knob (one instance per side of the door).
-/// The view is opened externally (see <see cref="BunkerDoorInteractable"/>) by clicking
-/// anywhere on the door. Once open, clicking specifically on the wheel and dragging spins
-/// it — rotating the mouse around the wheel's screen-centre while held. Releasing the mouse
-/// button stops the spin but does NOT exit the view; the view only closes when the wheel is
-/// fully spun (opening the door) or the player presses the exit key.
-/// A configurable clockwise limit prevents the wheel from spinning past the "fully tight" stop.
+/// Both sides use the same wheel view. Drag with the mouse or hold Use Item and
+/// circle the right stick. Counterclockwise opens and clockwise closes.
 /// </summary>
 public class DoorWheelDiegeticController : DiegeticViewController
 {
@@ -35,10 +30,10 @@ public class DoorWheelDiegeticController : DiegeticViewController
     [SerializeField] private DoorWheelNetworkSync _networkSync;
 
     [Header("Rotation Limits")]
-    [Tooltip("Number of full CCW rotations required to unlock the door.")]
+    [Tooltip("Full rotations required to open (CCW) or close (CW) the door.")]
     [SerializeField] private float _rotationsToUnlock = 3f;
 
-    [Tooltip("Maximum clockwise degrees from the starting angle (the 'fully tight' stop).")]
+    [Tooltip("Maximum reverse travel in degrees from the starting angle.")]
     [SerializeField] private float _maxClockwiseDegrees = 90f;
 
     [Header("Feel")]
@@ -46,11 +41,10 @@ public class DoorWheelDiegeticController : DiegeticViewController
            + "Increase for a faster-responding wheel; decrease for a heavier feel.")]
     [SerializeField] private float _sensitivity = 1f;
 
-    [Tooltip("Degrees per second the wheel spins at full right-stick deflection (controller only). "
-           + "Stick left = CCW (unlocks door); stick right = CW.")]
-    [SerializeField] private float _controllerRotateSpeed = 120f;
+    [Tooltip("Distance from the wheel hub for either door position.")]
+    [SerializeField] private float _viewDistance = 1.24f;
 
-    [Tooltip("Multiplier applied only to the wheel's visual spin rate (not the unlock progress or clamp logic). "
+    [Tooltip("Multiplier applied only to the mouse-driven visual spin rate (not the unlock progress or clamp logic). "
            + "1 = matches input 1:1; lower values (e.g. 0.5) make the wheel feel heavier/more tactile.")]
     [SerializeField] private float _visualRotationSpeedMultiplier = 0.5f;
 
@@ -80,15 +74,15 @@ public class DoorWheelDiegeticController : DiegeticViewController
     [Tooltip("Prompt sentence while the view is open (keyboard/mouse); {0} is the LMB icon.")]
     [SerializeField, LocalizeField] private string _rotatePromptText = "Hold {0} to rotate";
 
-    [Tooltip("Prompt sentence while a gamepad is active (RT grabs, right stick turns); {0} is the RT icon.")]
-    [SerializeField, LocalizeField] private string _gamepadRotatePromptText = "Hold {0} + Right Stick to rotate";
+    [SerializeField, LocalizeField] private string _turnOpenPrompt = "Hold {0} + rotate RS CCW";
+    [SerializeField, LocalizeField] private string _turnClosePrompt = "Hold {0} + rotate RS CW";
 
     protected override string ActionPromptText => _rotatePromptText;
-    protected override string GamepadActionPromptText => _gamepadRotatePromptText;
+    protected override string GamepadActionPromptText => _turningToClose ? _turnClosePrompt : _turnOpenPrompt;
 
     // ─── Runtime state ────────────────────────────────────────────────────────
 
-    /// <summary>True while the player is holding LMB and dragging the wheel.</summary>
+    /// <summary>True while the wheel is grabbed.</summary>
     private bool _isDragging;
 
     /// <summary>True once the wheel has fully unlocked and the view is waiting to close.</summary>
@@ -98,13 +92,13 @@ public class DoorWheelDiegeticController : DiegeticViewController
     private float _lastMouseAngle;
 
     /// <summary>
-    /// Total accumulated rotation from the starting angle (positive = CCW, negative = CW).
-    /// Clamped on the CW side by <see cref="_maxClockwiseDegrees"/>.
+    /// Net rotation toward the requested state.
+    /// Clamped in the reverse direction by <see cref="_maxClockwiseDegrees"/>.
     /// </summary>
     private float _accumulatedRotation;
 
-    /// <summary>Monotonically increasing sum of all CCW rotation this session. Used for unlock detection.</summary>
-    private float _totalCCWDegrees;
+    private bool _turningToClose;
+    private Vector2 _previousStick;
 
     /// <summary>
     /// The door's interactable. Its Children-group HighlightEffect covers this wheel's renderers, so any
@@ -114,17 +108,29 @@ public class DoorWheelDiegeticController : DiegeticViewController
 
     // ─── DiegeticViewController overrides ────────────────────────────────────
 
-    /// <summary>Suppress the camera pan while the player is actively dragging the wheel,
-    /// and while waiting for the post-unlock close delay to elapse.</summary>
-    protected override bool SuppressCameraMovement => _isDragging || _closing;
+    // This view has a single target. Cursor pan would move the hub even on a gamepad.
+    protected override bool SuppressCameraMovement => true;
+    protected override bool HidePlayerArms => false;
+    protected override bool HideHeldItems => true;
 
-    private bool LmbDown => Input.GetMouseButtonDown(0) || RebindableInput.GetGamepadDown(GameAction.UseItem);
-    private bool LmbHeld => Input.GetMouseButton(0)     || RebindableInput.GetGamepadHeld(GameAction.UseItem);
+    private readonly DoorWheelGrip _grip = new DoorWheelGrip();
+    internal DiegeticOccupancy Occupancy => _occupancy;
+    internal Transform WheelTransform => _wheelTransform;
 
-    // Cursor-driven diegetic view: the Interact key opens the view (BunkerDoorInteractable), and
-    // clicking/dragging inside it stays on LMB / RT, like every other cursor view.
-    private bool GrabDown => LmbDown;
-    private bool GrabHeld => LmbHeld;
+    internal void PoseArms(Animator arms)
+    {
+        if (ViewCamera == null || _wheelTransform == null) return;
+        _grip.Pose(arms, ViewCamera.transform, _wheelTransform, _isDragging, _closing);
+        _networkSync?.PublishPose(_grip.Hands, _grip.Reach);
+    }
+
+    private void CenterCamera()
+    {
+        if (ViewCamera == null || _wheelTransform == null) return;
+        Vector3 outward = _wheelTransform.forward;
+        ViewCamera.transform.SetPositionAndRotation(_wheelTransform.position + outward * _viewDistance,
+            Quaternion.LookRotation(-outward, Vector3.up));
+    }
 
     // ─── MonoBehaviour ────────────────────────────────────────────────────────
 
@@ -151,7 +157,11 @@ public class DoorWheelDiegeticController : DiegeticViewController
     protected override void OnOpened()
     {
         _accumulatedRotation = 0f;
-        _totalCCWDegrees     = 0f;
+        _turningToClose = _bunkerDoor != null && _bunkerDoor.IsOpen;
+        _previousStick = Vector2.zero;
+        CenterCamera();
+        _grip.Begin(Player.transform.Find("CinemachineCamera/Arms_Socket"));
+        if (_networkSync != null) _networkSync.IsLocalAuthority = true;
         _isDragging          = false;
         _closing             = false;
 
@@ -165,6 +175,8 @@ public class DoorWheelDiegeticController : DiegeticViewController
 
     protected override void OnClosed()
     {
+        _grip.End();
+        if (_networkSync != null) _networkSync.IsLocalAuthority = false;
         SetDragging(false);
         SetWheelHighlighted(false);
 
@@ -188,13 +200,15 @@ public class DoorWheelDiegeticController : DiegeticViewController
             return;
         }
 
-        // If the door was opened by another means while this view is active, exit cleanly.
-        if (_bunkerDoor != null && _bunkerDoor.IsOpen)
+        // If the door changed state by another means while this view is active, exit cleanly.
+        if (_bunkerDoor != null && _bunkerDoor.IsOpen != _turningToClose)
         {
             Close();
             return;
         }
 
+        // The door can still be swinging when the view is entered.
+        CenterCamera();
         Camera cam = RaycastCamera;
         if (cam == null || _wheelTransform == null) return;
 
@@ -204,91 +218,58 @@ public class DoorWheelDiegeticController : DiegeticViewController
         bool gamepadActive = ActiveInputDeviceTracker.IsGamepad;
         SetWheelHighlighted(_isDragging || gamepadActive || IsPointerOverWheel(cam));
 
-        // Not yet dragging: only a click that actually lands on the wheel starts a drag.
-        // Letting go of the mouse elsewhere, or missing the wheel, has no effect — the
-        // view itself stays open until the wheel is fully spun or the exit key is pressed.
-        // The gamepad Use Item button (RT) grabs the wheel directly — no pointer aim needed.
+        bool padHeld = RebindableInput.GetGamepadHeld(GameAction.UseItem);
+        Vector2 stick = padHeld ? Gamepad.current?.rightStick.ReadValue() ?? Vector2.zero : Vector2.zero;
+        float mouseAngle = GetMouseAngleAroundWheel(cam);
         if (!_isDragging)
         {
-            bool padGrab = RebindableInput.GetGamepadDown(GameAction.UseItem);
-            if (padGrab || (GrabDown && IsPointerOverWheel(cam)))
-            {
-                SetDragging(true);
-                _lastMouseAngle = GetMouseAngleAroundWheel(cam);
-            }
-            else
-            {
-                UpdateSpinAudio(0f);
-            }
-            return;
+            if (!padHeld && !(Input.GetMouseButtonDown(0) && IsPointerOverWheel(cam))) return;
+            SetDragging(true);
+            _lastMouseAngle = mouseAngle;
         }
 
-        // Dragging and released: stop spinning, but do NOT close the view.
-        // Test the combined held state (not the per-button release events) so letting go of
-        // one input while the other is still held keeps the drag alive, and a release that
-        // was missed (focus/pause) still ends the drag.
-        if (!GrabHeld)
+        if (!padHeld && !Input.GetMouseButton(0))
         {
             SetDragging(false);
             return;
         }
 
-        // ── Compute angular delta ─────────────────────────────────────────────
+        float delta = padHeld ? StickDelta(ref _previousStick, stick)
+            : Mathf.DeltaAngle(_lastMouseAngle, mouseAngle) * _sensitivity;
+        if (!padHeld) _previousStick = Vector2.zero;
+        _lastMouseAngle = mouseAngle;
 
-        float delta;
-        Vector2 stick = Gamepad.current?.rightStick.ReadValue() ?? Vector2.zero;
+        // Count net travel toward the requested state. Reversing unwinds progress.
+        float direction = _turningToClose ? -1f : 1f;
+        float goal = _rotationsToUnlock * 360f;
+        float progress = Mathf.Clamp(_accumulatedRotation + direction * delta, -_maxClockwiseDegrees, goal);
+        delta = (progress - _accumulatedRotation) * direction;
+        _accumulatedRotation = progress;
+        UpdateSpinAudio(Mathf.Abs(delta) / Mathf.Max(Time.deltaTime, 0.0001f));
+        if (delta == 0f) return;
 
-        if (stick.sqrMagnitude > 0.01f)
-        {
-            // Controller: right stick X drives CW/CCW.
-            // Stick left (negative X) = CCW = positive delta.
-            delta = -stick.x * _controllerRotateSpeed * Time.deltaTime * _sensitivity;
-            // Keep _lastMouseAngle current so there's no jump if the player switches to mouse mid-drag.
-            _lastMouseAngle = GetMouseAngleAroundWheel(cam);
-        }
-        else
-        {
-            float currentMouseAngle = GetMouseAngleAroundWheel(cam);
-            // DeltaAngle handles wrap-around: positive = CCW, negative = CW.
-            delta = Mathf.DeltaAngle(_lastMouseAngle, currentMouseAngle) * _sensitivity;
-            _lastMouseAngle = currentMouseAngle;
-        }
-
-        // ── Apply CW clamp ────────────────────────────────────────────────────
-
-        float newAccumulation = _accumulatedRotation + delta;
-        if (newAccumulation < -_maxClockwiseDegrees)
-        {
-            // Clamp: only allow the remaining CW travel, then stop.
-            delta = -_maxClockwiseDegrees - _accumulatedRotation;
-            newAccumulation = -_maxClockwiseDegrees;
-        }
-
-        _accumulatedRotation = newAccumulation;
-
-        // ── Drive the spin loop sound from actual angular velocity ───────────
-
-        float angularVelocity = Mathf.Abs(delta) / Mathf.Max(Time.deltaTime, 0.0001f);
-        UpdateSpinAudio(angularVelocity);
-
-        // ── Spin the wheel ────────────────────────────────────────────────────
-
-        // Rotate on the wheel's local Z axis. Per convention: negative Z = CCW.
-        // Mouse CCW (positive delta) → negative Z change = CCW visual.
         Vector3 euler = _wheelTransform.localEulerAngles;
-        euler.z -= delta * _visualRotationSpeedMultiplier;
+        float visualDelta = delta * (padHeld ? 1f : _visualRotationSpeedMultiplier);
+        euler.z -= visualDelta;
+        _grip.Turn(visualDelta);
         _wheelTransform.localEulerAngles = euler;
 
-        // Broadcast the new angle so other clients see the wheel spin too.
-        _networkSync?.PublishWheelZRotation(euler.z);
+        if (progress >= goal)
+            FinishTurn();
+    }
 
-        // ── Accumulate CCW for unlock ─────────────────────────────────────────
+    private static float StickDelta(ref Vector2 previous, Vector2 stick)
+    {
+        // A new grip starts at the current angle. Crossing the center is not a half turn.
+        if (stick.sqrMagnitude < 0.25f * 0.25f)
+        {
+            previous = Vector2.zero;
+            return 0f;
+        }
 
-        if (delta > 0f)
-            _totalCCWDegrees += delta;
-
-        if (_totalCCWDegrees >= _rotationsToUnlock * 360f)
-            TriggerDoorOpen();
+        float delta = previous == Vector2.zero ? 0f : Vector2.SignedAngle(previous, stick);
+        previous = stick;
+        return Mathf.Abs(delta) >= 179.99f ? 0f : delta;
     }
 
     // ─── Private helpers ─────────────────────────────────────────────────────
@@ -308,9 +289,7 @@ public class DoorWheelDiegeticController : DiegeticViewController
     private void SetDragging(bool dragging)
     {
         _isDragging = dragging;
-
-        if (_networkSync != null)
-            _networkSync.IsLocalAuthority = dragging;
+        _previousStick = Vector2.zero;
 
         if (!dragging)
             UpdateSpinAudio(0f);
@@ -361,7 +340,7 @@ public class DoorWheelDiegeticController : DiegeticViewController
         return Mathf.Atan2(fromCentre.y, fromCentre.x) * Mathf.Rad2Deg;
     }
 
-    private void TriggerDoorOpen()
+    private void FinishTurn()
     {
         if (_closing) return;
 
@@ -373,7 +352,8 @@ public class DoorWheelDiegeticController : DiegeticViewController
         // camera jolt from residual spin input on the frame control is restored.
         SetDragging(false);
         _closing = true;
-        _bunkerDoor?.Open();
+        if (_turningToClose) _bunkerDoor?.Close();
+        else _bunkerDoor?.Open();
         StartCoroutine(CloseAfterDelay());
     }
 

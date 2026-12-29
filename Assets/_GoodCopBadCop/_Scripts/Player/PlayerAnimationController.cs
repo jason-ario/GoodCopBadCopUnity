@@ -430,6 +430,7 @@ public class PlayerAnimationController : NetworkBehaviour
     private PlayerHealth _playerHealth;
     private float _previousHealth;
     private Quaternion _leftBootRest, _rightBootRest;
+    private readonly DoorWheelObserver _wheelObserver = new DoorWheelObserver();
 
     private void Awake()
     {
@@ -543,6 +544,18 @@ public class PlayerAnimationController : NetworkBehaviour
 
     private void LateUpdate()
     {
+        if (!IsOwner && IsSpawned && !_disabledForRagdoll)
+        {
+            var remoteWheel = DoorWheelNetworkSync.OperatedBy(OwnerClientId);
+            if (remoteWheel)
+            {
+                UpdateAnimations();
+                _wheelObserver.Apply(bodyAnimator, remoteWheel, _playerPickupController?.ProxyHeldObject,
+                    _leftBootRest, _rightBootRest);
+                return;
+            }
+        }
+        _wheelObserver.Clear();
         if (_disabledForRagdoll) return;
 
         if (_playerMovementController != null && _playerMovementController.IsClimbing)
@@ -639,6 +652,12 @@ public class PlayerAnimationController : NetworkBehaviour
                 chain.root.position + camRightArmRig.transform.TransformDirection(
                     Vector3.Reflect(leftElbowPoleDirection, Vector3.right)), weight);
             chain.tip.rotation = Quaternion.Slerp(chain.tip.rotation, CamRightArmRigIKTarget.rotation, weight);
+        }
+        // The wheel owns both local hands, including when an item is still equipped.
+        if (DiegeticViewController.Current is DoorWheelDiegeticController wheel)
+        {
+            wheel.PoseArms(armsAnimator);
+            return;
         }
         if (_playerPickupController != null && _playerPickupController.HeldObject is Envelope envelope)
             envelope.ApplyLeftHand(this, armsAnimator);
@@ -1085,6 +1104,7 @@ public class PlayerAnimationController : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        _wheelObserver.Clear();
         base.OnNetworkDespawn();
 
         if (_playerHealth != null)
