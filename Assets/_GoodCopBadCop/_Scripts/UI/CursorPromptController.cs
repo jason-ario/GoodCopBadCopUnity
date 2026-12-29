@@ -49,10 +49,8 @@ public class CursorPromptController : MonoBehaviour
     /// </summary>
     private void Update()
     {
-        transform.position = new Vector3(
-            Input.mousePosition.x + _cursorOffset.x,
-            Input.mousePosition.y + _cursorOffset.y,
-            0f
-        );
+        Vector2 pointer = DiegeticViewController.Current
+            ? DiegeticViewController.Current.PointerPosition : (Vector2)Input.mousePosition;
+        transform.position = pointer + _cursorOffset;
     }
 }

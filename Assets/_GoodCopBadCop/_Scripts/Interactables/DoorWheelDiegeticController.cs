@@ -31,7 +31,7 @@ public class DoorWheelDiegeticController : DiegeticViewController
 
     [Header("Rotation Limits")]
     [Tooltip("Full rotations required to open (CCW) or close (CW) the door.")]
-    [SerializeField] private float _rotationsToUnlock = 3f;
+    [SerializeField] private float _rotationsToUnlock = 2f;
 
     [Tooltip("Maximum reverse travel in degrees from the starting angle.")]
     [SerializeField] private float _maxClockwiseDegrees = 90f;
@@ -41,12 +41,15 @@ public class DoorWheelDiegeticController : DiegeticViewController
            + "Increase for a faster-responding wheel; decrease for a heavier feel.")]
     [SerializeField] private float _sensitivity = 1f;
 
+    [Tooltip("Wheel travel per degree of right-stick rotation, for opening and closing.")]
+    [SerializeField, Range(0.1f, 1f)] private float _stickSensitivity = 1f;
+
     [Tooltip("Distance from the wheel hub for either door position.")]
     [SerializeField] private float _viewDistance = 1.24f;
 
-    [Tooltip("Multiplier applied only to the mouse-driven visual spin rate (not the unlock progress or clamp logic). "
+    [Tooltip("Multiplier applied to visual spin on both devices (independent of unlock progress). "
            + "1 = matches input 1:1; lower values (e.g. 0.5) make the wheel feel heavier/more tactile.")]
-    [SerializeField] private float _visualRotationSpeedMultiplier = 0.5f;
+    [SerializeField] private float _visualRotationSpeedMultiplier = 0.3f;
 
     [Tooltip("Tracks occupancy of this door so it can be released when the view closes.")]
     [SerializeField] private DiegeticOccupancy _occupancy;
@@ -114,6 +117,8 @@ public class DoorWheelDiegeticController : DiegeticViewController
     protected override bool HideHeldItems => true;
 
     private readonly DoorWheelGrip _grip = new DoorWheelGrip();
+    private readonly System.Collections.Generic.List<SkinnedMeshRenderer> _hiddenDuringBlend = new();
+    private float _originalNearClip;
     internal DiegeticOccupancy Occupancy => _occupancy;
     internal Transform WheelTransform => _wheelTransform;
 
@@ -121,7 +126,20 @@ public class DoorWheelDiegeticController : DiegeticViewController
     {
         if (ViewCamera == null || _wheelTransform == null) return;
         _grip.Pose(arms, ViewCamera.transform, _wheelTransform, _isDragging, _closing);
+        // The hands are posed at the destination while the rendering camera is still
+        // travelling through the shoulders. Reveal the rig only once the view catches up.
+        if (_hiddenDuringBlend.Count > 0 && RaycastCamera is Camera cam &&
+            cam.TryGetComponent<CinemachineBrain>(out var brain) &&
+            !brain.IsBlending && ReferenceEquals(brain.ActiveVirtualCamera, ViewCamera))
+            RevealArms();
         _networkSync?.PublishPose(_grip.Hands, _grip.Reach);
+    }
+
+    private void RevealArms()
+    {
+        foreach (var mesh in _hiddenDuringBlend)
+            if (mesh) mesh.forceRenderingOff = false;
+        _hiddenDuringBlend.Clear();
     }
 
     private void CenterCamera()
@@ -160,7 +178,23 @@ public class DoorWheelDiegeticController : DiegeticViewController
         _turningToClose = _bunkerDoor != null && _bunkerDoor.IsOpen;
         _previousStick = Vector2.zero;
         CenterCamera();
-        _grip.Begin(Player.transform.Find("CinemachineCamera/Arms_Socket"));
+        var socket = Player.transform.Find("CinemachineCamera/Arms_Socket");
+        _grip.Begin(socket);
+        if (ViewCamera != null)
+        {
+            _originalNearClip = ViewCamera.Lens.NearClipPlane;
+            // Shoulders sit 12.5 cm in front of the view, well behind the wrists.
+            ViewCamera.Lens.NearClipPlane = Mathf.Max(0.27f, _originalNearClip);
+            if (socket != null)
+            {
+                foreach (var mesh in socket.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (mesh.forceRenderingOff) continue;
+                    mesh.forceRenderingOff = true;
+                    _hiddenDuringBlend.Add(mesh);
+                }
+            }
+        }
         if (_networkSync != null) _networkSync.IsLocalAuthority = true;
         _isDragging          = false;
         _closing             = false;
@@ -175,6 +209,8 @@ public class DoorWheelDiegeticController : DiegeticViewController
 
     protected override void OnClosed()
     {
+        RevealArms();
+        if (ViewCamera != null) ViewCamera.Lens.NearClipPlane = _originalNearClip;
         _grip.End();
         if (_networkSync != null) _networkSync.IsLocalAuthority = false;
         SetDragging(false);
@@ -234,7 +270,7 @@ public class DoorWheelDiegeticController : DiegeticViewController
             return;
         }
 
-        float delta = padHeld ? StickDelta(ref _previousStick, stick)
+        float delta = padHeld ? StickDelta(ref _previousStick, stick) * _stickSensitivity
             : Mathf.DeltaAngle(_lastMouseAngle, mouseAngle) * _sensitivity;
         if (!padHeld) _previousStick = Vector2.zero;
         _lastMouseAngle = mouseAngle;
@@ -249,7 +285,7 @@ public class DoorWheelDiegeticController : DiegeticViewController
         if (delta == 0f) return;
 
         Vector3 euler = _wheelTransform.localEulerAngles;
-        float visualDelta = delta * (padHeld ? 1f : _visualRotationSpeedMultiplier);
+        float visualDelta = delta * _visualRotationSpeedMultiplier;
         euler.z -= visualDelta;
         _grip.Turn(visualDelta);
         _wheelTransform.localEulerAngles = euler;

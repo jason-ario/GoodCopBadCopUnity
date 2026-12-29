@@ -43,6 +43,8 @@ public class ElectricPanelDiegeticController : DiegeticViewController
 
     /// <summary>Suppress camera panning while the player is dragging the knob.</summary>
     protected override bool SuppressCameraMovement => _isDraggingNob;
+    protected override bool UsesPointer => true;
+    protected override bool PointerBlocked => _isDraggingNob;
 
     protected override void OnOpened()
     {
@@ -96,7 +98,7 @@ public class ElectricPanelDiegeticController : DiegeticViewController
 
     private void HandleHoverAndClick(Camera cam)
     {
-        Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+        Ray ray = cam.ScreenPointToRay(PointerPosition);
         bool didHit = Physics.Raycast(ray, out RaycastHit hit, 100f, ~0, QueryTriggerInteraction.Collide);
 
         bool hitNob = didHit && _nobCollider != null && hit.collider == _nobCollider;
@@ -108,7 +110,7 @@ public class ElectricPanelDiegeticController : DiegeticViewController
         else if (switchHit != null) hoverTarget = switchHit.GetComponent<HighlightEffect>();
         SetHoveredHighlight(hoverTarget);
 
-        if (!Input.GetMouseButtonDown(0) || !didHit) return;
+        if (!PointerDown || !didHit) return;
 
         if (hitNob)
         {
@@ -143,7 +145,7 @@ public class ElectricPanelDiegeticController : DiegeticViewController
 
     private void HandleNobDrag(Camera cam)
     {
-        if (Input.GetMouseButtonUp(0))
+        if (!PointerHeld)
         {
             _isDraggingNob = false;
 
@@ -158,6 +160,14 @@ public class ElectricPanelDiegeticController : DiegeticViewController
         }
 
         if (_nob == null) return;
+
+        if (GoodCopBadCop.Input.ActiveInputDeviceTracker.IsGamepad && UnityEngine.InputSystem.Gamepad.current is { } pad)
+        {
+            // RT grips the knob. A steady push turns it without tracing a circle around a tiny target.
+            Vector2 turn = pad.leftStick.ReadValue() + pad.rightStick.ReadValue() + pad.dpad.ReadValue();
+            _nob.AddDragDelta(-Mathf.Clamp(turn.x + turn.y, -1f, 1f) * 300f * Time.deltaTime);
+            return;
+        }
 
         float current = ScreenAngleAroundNob(cam);
         float delta   = Mathf.DeltaAngle(_lastMouseAngle, current);
@@ -237,7 +247,7 @@ public class ElectricPanelDiegeticController : DiegeticViewController
     {
         if (_nobCollider == null) return 0f;
         Vector2 screen = cam.WorldToScreenPoint(_nobCollider.transform.position);
-        Vector2 dir    = (Vector2)Input.mousePosition - screen;
+        Vector2 dir    = PointerPosition - screen;
         return Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
     }
 }

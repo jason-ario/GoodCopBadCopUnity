@@ -233,13 +233,14 @@ public class GlitchController : MonoBehaviour
             if (signal > maxSignal) maxSignal = signal;
         }
 
-        // World proximity — catches roaming mutants and supplements the booth check.
+        // World proximity only. A turned suspect at the window has no arrival cue.
         // Registry instead of FindObjectsByType: this runs every scan on every peer.
         var suspects = SuspectCharacter.ActiveInstances;
         for (int i = 0; i < suspects.Count; i++)
         {
             SuspectCharacter suspect = suspects[i];
             if (suspect == null || suspect.InfectionScore < AnomalyController.FULLY_MUTATED_THRESHOLD) continue;
+            if (SuspectController.Instance != null && SuspectController.Instance.CurrentSuspect == suspect) continue;
 
             float signal = SignalForDistance(Vector3.Distance(origin.position, suspect.transform.position));
             if (signal > maxSignal) maxSignal = signal;

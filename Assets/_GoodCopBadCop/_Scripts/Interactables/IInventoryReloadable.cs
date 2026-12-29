@@ -2,7 +2,7 @@
 /// Implemented by weapons (<see cref="Pistol"/>, <see cref="Shotgun"/>, <see cref="Flamethrower"/>)
 /// that reload from the holder's <see cref="PlayerAmmoReserve"/>. Driven by
 /// <see cref="PlayerInventory"/>'s <see cref="GoodCopBadCop.Input.GameAction.Reload"/> handling
-/// (R by default, gamepad Y) while the weapon is in hand.
+/// (R by default, contextual X on gamepad) while the weapon is in hand.
 /// </summary>
 public interface IInventoryReloadable
 {

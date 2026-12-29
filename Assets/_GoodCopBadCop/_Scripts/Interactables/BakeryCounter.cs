@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Unity.Netcode;
+using GoodCopBadCop.Bakery;
 using UnityEngine;
 
 /// <summary>The baker shares one serving window with all players. The serving tray and side shelves close together on arrest.</summary>
@@ -41,7 +42,7 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
 
     protected override string DefaultInteractVerb => Loc.N("Talk");
     protected override bool WhiteHoverOutline => true;
-    public override bool IsInteractable => !Case.Closed && base.IsInteractable && IsSpawned && _approach >= 1f && _phase >= 1f &&
+    public override bool IsInteractable => !ShopClosed && base.IsInteractable && IsSpawned && _approach >= 1f && _phase >= 1f &&
         _dialogue.CanBeginConversation && !SuspectWorldDialogue.IsLocalPlayerInConversation;
 
     public override void Interact(PlayerInteractionController player)
@@ -56,6 +57,9 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
         _speaker = GetComponent<SpeakingInteraction>();
         _animator = GetComponent<Animator>();
         _rest = tray.localPosition;
+        _originalTarget = _speaker.LookTarget;
+        _originalName = interactText;
+        _originalRenderers = GetComponentsInChildren<Renderer>(true);
         if (knitting)
         {
             _tablePosition = knitting.localPosition;
@@ -74,6 +78,8 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
             _dialogue.ServerChoiceResolved += OnChoice;
             NetworkManager.OnClientDisconnectCallback += EndCheckout;
         }
+        _keeper.OnValueChanged += ChangeKeeper;
+        RefreshKeeper();
         StartInvestigationSync();
         // Late joiners catch up to the current point in the exchange.
         ApplyExchange(_stock.Value, true);
@@ -81,6 +87,7 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
 
     public override void OnNetworkDespawn()
     {
+        _keeper.OnValueChanged -= ChangeKeeper;
         StopInvestigationSync();
         _stock.OnValueChanged -= BeginExchange;
         _speaker.OnWorldAdvanceGateChanged -= OnResponse;
@@ -97,7 +104,7 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
     {
         // A partner may have answered HQ while this customer was still choosing bread.
         int index = System.Array.IndexOf(_currentOptions, choice);
-        if (index < 0 || _phase < 1f || !CustomerNearby() || Case.Closed) return;
+        if (index < 0 || _phase < 1f || !CustomerNearby() || ShopClosed) return;
         if (!Case.MarketOpen)
         {
             QuestionBaker(index);
@@ -161,7 +168,7 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
 
     private void RequestStock(bool other)
     {
-        if (Case.Closed || (other && !Case.MarketOpen) || _stock.Value.Other == other) return;
+        if (ShopClosed || (other && !Case.MarketOpen) || _stock.Value.Other == other) return;
         _stock.Value = new StockChange { Other = other, Start = NetworkManager.ServerTime.Time + .15d };
     }
 
@@ -170,8 +177,8 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
     private void SetStock(bool other, bool ready)
     {
         _showingOther = other;
-        SetItem(bread, !Case.Closed && !other, ready);
-        foreach (var item in otherGoods) SetItem(item, Case.MarketOpen && other, ready);
+        SetItem(bread, !ShopClosed && !other, ready);
+        foreach (var item in otherGoods) SetItem(item, !ShopClosed && Case.MarketOpen && other, ready);
     }
 
     private void SetItem(WorldShopItemInteractable item, bool visible, bool ready)
@@ -185,11 +192,75 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
     private static float Ease(float a, float b, float t) =>
         Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
 
+    private readonly NetworkVariable<BakeryKeeper> _keeper = new();
+    private Renderer[] _originalRenderers;
+    private Transform _originalTarget;
+    private string _originalName;
+    private Animator _butcher;
+    private float _nextKeeperCheck;
+    private bool ShopClosed => Case.Closed || _keeper.Value == BakeryKeeper.None;
+
+    private void RefreshKeeper()
+    {
+        var records = SuspectRunRecords.Instance;
+        if (!IsServer || !records) return;
+        _keeper.Value = BakeryCase.Keeper(records.GetRecordByName("Mzia"), records.GetRecordByName("Tengiz Kakulia"));
+    }
+
+    private void ChangeKeeper(BakeryKeeper previous, BakeryKeeper next)
+    {
+        if (_dialogue.InConversation) _dialogue.EndConversation();
+        PresentCase(default, Case);
+        if (IsServer && next == BakeryKeeper.None && !Case.Resolved && Case.Stage != BakeryStage.BreadOnly)
+        {
+            CancelCall();
+            OnDailyTaskCompleted?.Invoke();
+        }
+    }
+
+    private void ShowKeeper()
+    {
+        bool original = _keeper.Value == BakeryKeeper.Mzia;
+        bool serving = _keeper.Value == BakeryKeeper.Tengiz && !ShopClosed;
+        foreach (var r in _originalRenderers) if (r) r.enabled = original && !ShopClosed;
+        if (knitting) knitting.gameObject.SetActive(original && !ShopClosed);
+        _animator.enabled = original && !ShopClosed;
+        if (_butcher) _butcher.gameObject.SetActive(serving);
+        var records = SuspectRunRecords.Instance;
+        if (!records) return; // Scene NetworkObjects can spawn before Start populates the roster.
+        var data = records.GetRecordByName(serving ? "Tengiz Kakulia" : "Mzia")?.SuspectData;
+        if (!data) return;
+        if (serving && !_butcher)
+        {
+            // Clone just the civilian rig. The existing counter owns the network, tray and interaction.
+            _butcher = Instantiate(data.CharacterPrefab.animator, transform, false);
+            _butcher.runtimeAnimatorController = _animator.runtimeAnimatorController;
+            _butcher.gameObject.AddComponent<BakeryTrayIK>().Counter = this;
+        }
+        interactText = serving ? data.FirstName : _originalName;
+        _speaker.SetWorldSpeaker(data, interactText,
+            serving ? _butcher.GetBoneTransform(HumanBodyBones.Head) : _originalTarget);
+    }
+
     private void Update()
     {
-        if (!IsSpawned || Case.Closed) return;
-        UpdateAttendance();
-        PoseKnitting();
+        if (!IsSpawned) return;
+        if (IsServer && Time.time >= _nextKeeperCheck)
+        {
+            _nextKeeperCheck = Time.time + .5f;
+            RefreshKeeper();
+        }
+        if (ShopClosed) return;
+        if (_keeper.Value == BakeryKeeper.Tengiz)
+        {
+            if (!_butcher) ShowKeeper();
+            _approach = 1f;
+        }
+        else
+        {
+            UpdateAttendance();
+            PoseKnitting();
+        }
         if (_phase >= 1f)
         {
             if (IsServer && _stock.Value.Other && Time.time >= _nextCheck)
@@ -308,7 +379,7 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
     // after humanoid IK so the palm stays wrapped around the moving shaft.
     private void LateUpdate()
     {
-        if (Case.Closed || !IsSpawned || !knitting || _approach * ApproachDuration >= 1.36f) return;
+        if (_keeper.Value != BakeryKeeper.Mzia || ShopClosed || !IsSpawned || !knitting || _approach * ApproachDuration >= 1.36f) return;
         PoseGrip(true);
         PoseGrip(false);
     }
@@ -412,27 +483,32 @@ public sealed partial class BakeryCounter : Interactable, IDailyTask
 
     private void OnAnimatorIK(int layerIndex)
     {
-        if (!IsSpawned || Case.Closed) return;
+        if (!IsSpawned || ShopClosed) return;
         if (_approach < 1f && stool)
         {
             ApproachPose();
             return;
         }
-        if (_phase >= 1f) return;
+        PoseTray(_animator);
+    }
+
+    internal void PoseTray(Animator actor)
+    {
+        if (!IsSpawned || ShopClosed || _phase >= 1f) return;
         float reach = Ease(.03f, .19f, _phase) - Ease(.85f, 1f, _phase);
         float lean = Ease(.05f, .22f, _phase) - Ease(.84f, 1f, _phase);
-        Vector3 hips = _animator.bodyPosition;
-        _animator.bodyPosition = hips + transform.forward * (.09f * lean) - Vector3.up * (.045f * lean);
-        _animator.SetLookAtWeight(lean, .28f, .75f);
-        _animator.SetLookAtPosition(tray.position);
+        Vector3 hips = actor.bodyPosition;
+        actor.bodyPosition = hips + transform.forward * (.09f * lean) - Vector3.up * (.045f * lean);
+        actor.SetLookAtWeight(lean, .28f, .75f);
+        actor.SetLookAtPosition(tray.position);
         for (int side = -1; side <= 1; side += 2)
         {
             var hand = side < 0 ? AvatarIKGoal.LeftHand : AvatarIKGoal.RightHand;
-            _animator.SetIKPositionWeight(hand, reach);
-            _animator.SetIKPosition(hand, tray.TransformPoint(new Vector3(side * .52f, .06f, -.13f)));
+            actor.SetIKPositionWeight(hand, reach);
+            actor.SetIKPosition(hand, tray.TransformPoint(new Vector3(side * .52f, .06f, -.13f)));
             var foot = side < 0 ? AvatarIKGoal.LeftFoot : AvatarIKGoal.RightFoot;
-            _animator.SetIKPositionWeight(foot, lean);
-            _animator.SetIKPosition(foot, _animator.GetIKPosition(foot));
+            actor.SetIKPositionWeight(foot, lean);
+            actor.SetIKPosition(foot, actor.GetIKPosition(foot));
         }
     }
 }

@@ -162,10 +162,10 @@ public class ApplicationLetter : FolderItem
 
     private void ApplyState(SuspectPaperworkState state)
     {
-        nameText.text = state.ApplicationFullName;
-        birthDateText.text = state.ApplicationBirthDate;
-        sexText.text = state.ApplicationSex;
-        idNumberText.text = state.ApplicationIdNumber;
+        SetText(nameText, state.ApplicationFullName);
+        SetText(birthDateText, state.ApplicationBirthDate);
+        SetText(sexText, state.ApplicationSex);
+        SetText(idNumberText, state.ApplicationIdNumber);
         SetText(expirationDateText, state.ApplicationExpirationDate);
         reasonForEntryText.text = state.EntryReason;
         SetDocumentVisible(state.ApplicationVisible);
@@ -221,8 +221,11 @@ public class ApplicationLetter : FolderItem
 
     private static void SetText(TextMeshPro target, string value)
     {
-        if (target != null)
-            target.text = value;
+        if (target == null) return;
+        target.text = value;
+        // The blank form prefab hides its sample values. Enabling the renderer alone
+        // leaves TMP inactive, so the populated fields never generate their meshes.
+        target.gameObject.SetActive(true);
     }
     
     public void SetInsideFolder(FolderController folder)

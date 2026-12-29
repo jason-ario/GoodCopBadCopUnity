@@ -20,6 +20,7 @@ public partial class SuspectCharacter
 
     readonly NetworkVariable<EscortTicket> _escort = new();
     WardEscort _detail;
+    double? _escortPausedAt;
     public bool InEscort => _escort.Value.slot > 0;
     public bool ClearOfBooth => !InEscort || (_detail != null && _detail.Clear);
 
@@ -39,6 +40,8 @@ public partial class SuspectCharacter
 
     void EscortChanged(EscortTicket previous, EscortTicket next)
     {
+        // Moving the clock forward after a solo pause must not respawn the officers.
+        if (previous.slot != 0 && previous.slot == next.slot && _detail != null) return;
         StopEscortVisuals();
         if (next.slot == 0) return;
         if (lookAnimator) lookAnimator.SetLookTarget(null);
@@ -48,6 +51,7 @@ public partial class SuspectCharacter
 
     void StopEscortVisuals()
     {
+        _escortPausedAt = null;
         _detail?.Dispose();
         _detail = null;
     }
@@ -55,8 +59,23 @@ public partial class SuspectCharacter
     void TickEscort()
     {
         if (!IsSpawned || !QuarantineWard.Instance) return;
+        double now = NetworkManager.ServerTime.Time;
+        // The solo pause menu freezes scaled time, but NGO's clock keeps advancing.
+        // Co-op menus leave time running. Replicate the adjusted epoch for late joiners.
+        if (Time.timeScale == 0f)
+        {
+            if (IsServer) _escortPausedAt ??= now;
+            return;
+        }
+        if (_escortPausedAt.HasValue && IsServer)
+        {
+            var ticket = _escort.Value;
+            ticket.start += now - _escortPausedAt.Value;
+            _escortPausedAt = null;
+            _escort.Value = ticket;
+        }
         _detail ??= new WardEscort(this, _escort.Value, QuarantineWard.Instance);
-        if (_detail.Sample((float)(NetworkManager.ServerTime.Time - _escort.Value.start)) && IsServer)
+        if (_detail.Sample((float)(now - _escort.Value.start)) && IsServer)
             _escort.Value = default;
     }
 
@@ -68,6 +87,9 @@ public partial class SuspectCharacter
         readonly QuarantineWard ward;
         readonly Transform bed;
         readonly Animator lead, rear;
+        FootstepsAudio footsteps;
+        float leadStride = .36f, rearStride = .08f;
+        bool positioned;
         readonly EscortCuffs cuffs = new();
         readonly EBoothTemperament mood;
         readonly List<Vector3> route = new();
@@ -218,6 +240,7 @@ public partial class SuspectCharacter
             }
             Officer(lead, true, t, distance, back);
             Officer(rear, false, t, distance, back);
+            positioned = true;
             if (arrival < 1.63f) Restrain(t, arrival);
             else if (!released)
             {
@@ -297,6 +320,27 @@ public partial class SuspectCharacter
                 }
             }
             facing.y = 0;
+            if (positioned && step && !faded)
+            {
+                float travel = Vector3.Distance(pos, a.transform.position);
+                ref float stride = ref (first ? ref leadStride : ref rearStride);
+                // Count actual travel so the officers stay quiet while restraining or waiting.
+                if (travel < 1.5f) stride += travel;
+                if (stride >= .82f)
+                {
+                    stride -= .82f;
+                    if (!footsteps && PlayerInstance.Instance)
+                        footsteps = PlayerInstance.Instance.GetComponentInChildren<FootstepsAudio>();
+                    if (footsteps && SFXController.Instance)
+                    {
+                        bool indoors = ward.GetComponent<GoodCopBadCop.EnvironmentSystem.BunkerFogZone>()?.Contains(pos + Vector3.up) == true;
+                        var clips = indoors ? footsteps.insideFootstepClips : footsteps.outsideFootstepClips;
+                        if (clips != null && clips.Length > 0)
+                            SFXController.Instance.PlayAtPosition(clips[Random.Range(0, clips.Length)], pos,
+                                .65f, Random.Range(.88f, 1.02f), 14f);
+                    }
+                }
+            }
             a.transform.position = pos;
             if (facing.sqrMagnitude > .0001f)
                 a.transform.rotation = Quaternion.RotateTowards(a.transform.rotation,

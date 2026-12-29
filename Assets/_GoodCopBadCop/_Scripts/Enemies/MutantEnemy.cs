@@ -4894,8 +4894,9 @@ public partial class MutantEnemy : NetworkBehaviour
         SetFleeingClientRpc(true);
         StopChaseMusicClientRpc();
 
-        // Pained scream as it breaks off — previously a "killed" flee unit made no sound at all.
-        PlayDeathSoundClientRpc(PickDeathFallbackIndex());
+        // Keep the pained scream for ferals and when a line would interrupt dialogue.
+        if (!_isFullMutant || !TryGetComponent(out SuspectCharacter resident) || !resident.TrySayFullMutantEscapeLine())
+            PlayDeathSoundClientRpc(PickDeathFallbackIndex());
 
         // Fire immediately — before the despawn timeout — so listeners can react to the flee
         // itself (e.g. ending a scripted finale encounter) without waiting for the mutant to
@@ -4922,6 +4923,15 @@ public partial class MutantEnemy : NetworkBehaviour
                 if (_agent.isStopped)
                     _agent.isStopped = false;
 
+                if (_isFullMutant && IsFleeStuck() && TryStepAroundBlockage(_agent))
+                {
+                    _fleeApproachUntil = _fleeCommitUntil = 0f;
+                    _hasFleeDestination = false;
+                    ResetFleeStuckAnchor();
+                    elapsed += FleeTickSeconds;
+                    yield return new WaitForSeconds(FleeTickSeconds);
+                    continue;
+                }
                 if (Time.time < _fleeCommitUntil)
                     _agent.SetDestination(_fleeCommitTarget); // just burst through a gate — keep running out
                 else
@@ -5002,6 +5012,25 @@ public partial class MutantEnemy : NetworkBehaviour
         {
             TryFleeBreakoutThroughDoor(transform.position, true);
         }
+    }
+
+    // Recalculating the same path can send a turned resident straight back into
+    // the same obstruction. Take a short clear lateral step before routing again.
+    private static readonly float[] EscapeAngles = { 75f, -75f, 120f, -120f, 180f };
+    internal static bool TryStepAroundBlockage(NavMeshAgent agent)
+    {
+        Vector3 forward = agent.desiredVelocity;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.01f) forward = agent.transform.forward;
+        var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+        foreach (float angle in EscapeAngles)
+        {
+            Vector3 step = Quaternion.AngleAxis(angle, Vector3.up) * forward.normalized * 3f;
+            if (!NavMesh.SamplePosition(agent.nextPosition + step, out var hit, 1f, filter) ||
+                agent.Raycast(hit.position, out _)) continue;
+            if (agent.SetDestination(hit.position)) return true;
+        }
+        return false;
     }
 
     /// <summary>True when the committed flee destination should be replaced.</summary>

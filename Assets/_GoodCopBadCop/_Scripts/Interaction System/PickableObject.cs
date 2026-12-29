@@ -117,6 +117,17 @@ public class PickableObject : Interactable
     /// </summary>
     public bool IsBeingUsed => isUsing;
 
+    private float _reloadStart, _reloadDuration;
+    public bool IsReloading => _reloadDuration > 0f && Time.time - _reloadStart < _reloadDuration;
+    public float ReloadProgress => IsReloading ? (Time.time - _reloadStart) / _reloadDuration : 1f;
+
+    // Called by the gun's existing successful reload RPC, on the owner and observers.
+    protected void BeginReloadMotion(float duration)
+    {
+        _reloadStart = Time.time;
+        _reloadDuration = duration;
+    }
+
     public bool CanPickUpManually { get; set; } = true;
 
     // ── Player release rules ──────────────────────────────────────────────────
@@ -893,6 +904,7 @@ public class PickableObject : Interactable
 
     private void OnHoldingClientChanged(ulong previous, ulong current)
     {
+        if (current == ulong.MaxValue) _reloadDuration = 0f;
         // A guidebook hide belongs to the hand that applied it; never let it outlive that hold.
         if (previous != current)
             ClearHiddenForGuidebookServer();
@@ -1910,6 +1922,8 @@ public class PickableObject : Interactable
         // Do NOT despawn — reparenting is handled by PlayerPickupController
     }
 
+    protected virtual bool PlayPickupSoundOnDrop => true;
+
     public virtual void OnDropped()
     {
         // Immediate local revert to solid before the _holdingClientId NetworkVariable
@@ -1923,7 +1937,7 @@ public class PickableObject : Interactable
 
         OnDroppedEvent?.Invoke();
 
-        if (itemData != null && itemData.PickupSound != null)
+        if (PlayPickupSoundOnDrop && itemData != null && itemData.PickupSound != null)
         {
             SFXController.Instance.PlayAtPosition(itemData.PickupSound, transform.position);
         }
@@ -2102,6 +2116,7 @@ public class PickableObject : Interactable
     
     public virtual void OnUnequip(PlayerPickupController player)
     {
+        _reloadDuration = 0f;
         if (!_interactableLocked)
             SetInteractable(true);
         

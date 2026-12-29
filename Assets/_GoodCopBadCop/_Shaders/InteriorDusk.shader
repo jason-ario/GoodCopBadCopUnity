@@ -87,7 +87,7 @@ Shader "GoodCopBadCop/Interior Dusk"
                 float outside = distanceToSurface - inside;
                 float haze = max(0.0, outside - 6.0) * unity_FogParams.x;
                 float visibility = exp2(-haze * haze) * (1.0 - smoothstep(12.0, 28.0, outside));
-                return half4(_InteriorColor.rgb * 0.025, amount * opening * visibility);
+                return half4(_InteriorColor.rgb, amount * opening * visibility);
             }
             ENDHLSL
         }

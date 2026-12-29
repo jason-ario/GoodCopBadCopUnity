@@ -778,6 +778,8 @@ public class MutantSuspectBehaviour : NetworkBehaviour
         _isAtBoothWindow = false;
 
         float retreatDeadline = Time.time + _data.retreatDespawnTimeout;
+        bool turned = TryGetComponent(out SuspectCharacter resident) && resident.IsFullMutantInPlay;
+        if (turned) resident.TrySayFullMutantEscapeLine();
 
         // Quick snap-turn toward the despawn direction.
         Vector3 toSpawn = _despawnPos.position - transform.position;
@@ -804,23 +806,55 @@ public class MutantSuspectBehaviour : NetworkBehaviour
         SetLegsAnimatorsBlendClientRpc(1f);
 
         // Re-enable the NavMeshAgent for retreat pathfinding (was disabled during walk-in).
+        var filter = new NavMeshQueryFilter { agentTypeID = _agent.agentTypeID, areaMask = _agent.areaMask };
+        if (turned && !_agent.enabled &&
+            NavMesh.SamplePosition(transform.position, out var start, WindowHitNavMeshSnapDistance, filter))
+            transform.position = start.position;
         _agent.enabled = true;
         yield return null; // One frame for the agent to link onto the NavMesh.
 
         if (_agent.isOnNavMesh)
         {
             _agent.speed = _data.retreatSpeed;
-            _agent.SetDestination(_despawnPos.position);
+            Vector3 exit = _despawnPos.position;
+            if (turned)
+            {
+                _agent.isStopped = false;
+                _agent.stoppingDistance = 0f;
+                if (NavMesh.SamplePosition(exit, out var end, WindowHitNavMeshSnapDistance, filter))
+                    exit = end.position;
+            }
+            _agent.SetDestination(exit);
+            Vector3 anchor = transform.position;
+            float checkAt = Time.time + 0.75f;
+            bool detouring = false;
 
             // Sprint until arrival OR the hard deadline fires — whichever comes first.
             while (!_isDone && Time.time < retreatDeadline)
             {
-                if (!_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + ArrivalTolerance)
+                if (!_agent.isOnNavMesh) break;
+                bool arrived = !_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + ArrivalTolerance;
+                if (arrived && !detouring && (!turned || _agent.pathStatus == NavMeshPathStatus.PathComplete))
                     break;
+                if (turned && (Time.time >= checkAt || (detouring && arrived)))
+                {
+                    if (detouring)
+                    {
+                        _agent.SetDestination(exit);
+                        detouring = false;
+                    }
+                    else if ((transform.position - anchor).sqrMagnitude < 0.25f)
+                    {
+                        detouring = MutantEnemy.TryStepAroundBlockage(_agent);
+                        if (!detouring) _agent.SetDestination(exit);
+                    }
+                    anchor = transform.position;
+                    checkAt = Time.time + 0.75f;
+                }
                 yield return new WaitForSeconds(ArrivalPollInterval);
             }
 
-            _agent.ResetPath();
+            if (_agent.isOnNavMesh) _agent.ResetPath();
         }
 
         SetWalkingClientRpc(false);

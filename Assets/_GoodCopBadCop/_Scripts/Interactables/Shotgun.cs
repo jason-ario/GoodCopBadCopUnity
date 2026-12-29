@@ -141,7 +141,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
         base.OnStartUse();
 
         PlayerAnimationController anim = playerPickupController != null ? playerPickupController.PlayerAnimationController : null;
-        if (!_fireGate.CanFire(anim))
+        if (IsReloading || !_fireGate.CanFire(anim))
             return;
 
         if (_roundsRemaining.Value <= 0)
@@ -841,13 +841,18 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
         if (taken <= 0) return;
 
         _roundsRemaining.Value += taken;
-        PlayReloadSoundClientRpc();
+        PlayReloadSoundClientRpc(taken);
     }
 
-    /// <summary>Plays the reload sound at the shotgun on every client after a successful reload.</summary>
+    // One complete loading motion per round actually taken from reserve.
+    internal const float RaiseTime = .32f, ShellTime = .56f, RecoverTime = .48f;
+    internal int ReloadShells { get; private set; } = 1;
+
     [ClientRpc]
-    private void PlayReloadSoundClientRpc()
+    private void PlayReloadSoundClientRpc(int taken)
     {
+        ReloadShells = taken;
+        BeginReloadMotion(RaiseTime + taken * ShellTime + RecoverTime);
         if (_reloadSound != null)
             SFXController.Instance.PlayAtPosition(_reloadSound, transform.position);
     }

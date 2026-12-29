@@ -227,6 +227,8 @@ public class PlayerAnimationController : NetworkBehaviour
     private Quaternion _armsBaseLocalRot;
     private bool _armsBaseCaptured;
     private bool _armsWaterOffsetApplied;
+    private float _axeIdleWeight;
+    private static readonly int MeleeSwingTag = Animator.StringToHash("MeleeSwing");
     private float _swimArmsWeight;
     private float _swimBackArmsWeight;
     private float _treadArmsWeight;
@@ -542,8 +544,13 @@ public class PlayerAnimationController : NetworkBehaviour
         }
     }
 
+    private readonly ReloadPose reloadPose = new ReloadPose();
+
+    private void OnDisable() => reloadPose.Clear();
+
     private void LateUpdate()
     {
+        reloadPose.Clear();
         if (!IsOwner && IsSpawned && !_disabledForRagdoll)
         {
             var remoteWheel = DoorWheelNetworkSync.OperatedBy(OwnerClientId);
@@ -579,6 +586,8 @@ public class PlayerAnimationController : NetworkBehaviour
             UpdateAnimations();
             ApplySwimBodyPose();
             ApplyProxyPitchBones();
+            if (_playerPickupController && _playerPickupController.ProxyHeldObject is PickableObject remoteGun && remoteGun.IsReloading)
+                reloadPose.Apply(bodyAnimator, transform, remoteGun, remoteGun.ReloadProgress, true);
             if (_playerPickupController != null && _playerPickupController.ProxyHeldObject is Envelope proxyEnvelope)
                 proxyEnvelope.ApplyLeftHand(this, bodyAnimator);
             ApplyMutantReaction();
@@ -670,6 +679,13 @@ public class PlayerAnimationController : NetworkBehaviour
         if (DiegeticViewController.Current is DoorWheelDiegeticController wheel)
         {
             wheel.PoseArms(armsAnimator);
+            return;
+        }
+        if (_playerPickupController && _playerPickupController.HeldObject is PickableObject gun && gun.IsReloading)
+        {
+            reloadPose.Apply(bodyAnimator, transform, gun, gun.ReloadProgress, false);
+            if (_playerMovementController && _playerMovementController.Camera)
+                reloadPose.Apply(armsAnimator, _playerMovementController.Camera.transform, gun, gun.ReloadProgress, true);
             return;
         }
         if (_playerPickupController != null && _playerPickupController.HeldObject is Envelope envelope)
@@ -1445,7 +1461,14 @@ public class PlayerAnimationController : NetworkBehaviour
         const float Epsilon = 0.001f;
         if (_digShovel && (inWater || !_digShovel.IsHeld || Time.time - _digContact >= .42f))
             _digShovel = null;
-        if (!_digShovel && _swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
+        // Move both grips together in first person. Return to the authored swing before contact.
+        bool holdingAxe = IsOwner && !inWater && DiegeticViewController.Current == null
+            && _playerPickupController && _playerPickupController.HeldObject is AxePickable;
+        bool axeIdle = holdingAxe && !IsArmsInTaggedState(MeleeSwingTag);
+        _axeIdleWeight = holdingAxe
+            ? Mathf.MoveTowards(_axeIdleWeight, axeIdle ? 1f : 0f, Time.deltaTime / (axeIdle ? .24f : .16f))
+            : 0f;
+        if (!_digShovel && _axeIdleWeight == 0f && _swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
         {
             _swimArmsWeight = _swimBackArmsWeight = _treadArmsWeight = 0f;
             if (_armsWaterOffsetApplied)
@@ -1472,6 +1495,12 @@ public class PlayerAnimationController : NetworkBehaviour
             Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(swimBackArmsRotationOffset), _swimBackArmsWeight) *
             Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(treadArmsRotationOffset), _treadArmsWeight);
         Vector3 offsetPos = treadArmsPositionOffset * _treadArmsWeight;
+        if (_axeIdleWeight > 0f)
+        {
+            float weight = Mathf.SmoothStep(0f, 1f, _axeIdleWeight);
+            offsetRot *= Quaternion.Euler(0f, 16f * weight, 0f);
+            offsetPos.x += .19f * weight;
+        }
         // Forward swim and Swim Backward both anchor the rig's chest to its normal first-person spot.
         float anchorWeight = _swimArmsWeight + _swimBackArmsWeight;
         Vector3 swimPosOffset = swimArmsPositionOffset * _swimArmsWeight + swimBackArmsPositionOffset * _swimBackArmsWeight;

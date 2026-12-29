@@ -3,6 +3,8 @@ using Unity.Netcode;
 
 namespace GoodCopBadCop.Bakery
 {
+    public enum BakeryKeeper : byte { Mzia, Tengiz, None }
+
     public enum BakeryStage : byte { BreadOnly, Assignment, Interview, Search, Confront, Report, Arrested, Protected }
     public enum BakeryEvidence : byte { Ledger, Weapons, Spirits }
 
@@ -11,6 +13,14 @@ namespace GoodCopBadCop.Bakery
     {
         public BakeryStage Stage;
         public int Evidence;
+
+        // A replacement in the inspection queue is not the original family member.
+        public static BakeryKeeper Keeper(SuspectRecord mzia, SuspectRecord tengiz)
+        {
+            if (mzia == null || (!mzia.isKilled && !mzia.isReplacement)) return BakeryKeeper.Mzia;
+            return tengiz != null && !tengiz.isKilled && !tengiz.isReplacement
+                ? BakeryKeeper.Tengiz : BakeryKeeper.None;
+        }
 
         public bool Closed => Stage == BakeryStage.Arrested;
         public bool MarketOpen => Stage == BakeryStage.Protected;

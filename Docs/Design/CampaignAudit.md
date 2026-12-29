@@ -1,5 +1,7 @@
 # Campaign audit
 
+2026-12-29 source and Main scene review — removed Day 3’s two forced full mutants and the day override settings. Normal shifts allow at most one randomly drawn turned resident on a 50% roll. Scripted encounters and feral intruders are separate. Playthrough pending.
+
 Day 1 bus stop gate reviewed 2026-12-27 in Main.unity and gameplay source at `3c6464dfe` with local changes. Full inventory last reviewed 2026-12-26 at `6a6923508`.
 
 **8 authored days, 5 partial days, 2 basic shifts.** Main has 15 registered days. Day 9 is the next gap in the main storyline.
@@ -12,14 +14,16 @@ Count a day once when its main playable event and supporting mechanics are imple
 
 ## Campaign inventory
 
+Direct Day 5 playtest starts receive 100 coupons. Normal campaign progression keeps the team's earned balance.
+
 | Day | State | Implemented content |
 | --- | --- | --- |
 | 1 | Authored | Bus stop gate unlocks at first clock-in. Vlad and booth tutorial, documents, verdicts, soldier encounter, mutant attack and cleanup |
 | 2 | Authored | UV and mutation checks, disposition chart, mail, tool locker, dead animal investigation and first-kill Ocho encounter |
-| 3 | Authored | Vitals, full mutant, Vlad aftermath, cleanup, HQ outage call and fuse box repair |
+| 3 | Authored | Vitals, Vlad aftermath, cleanup, HQ outage call and fuse box repair |
 | 4 | Authored | Replacement voice, mail delivery and Ocho breach. Both demo-ending flags are off. |
-| 5 | Authored | Lamp Day procession, cult recruitment and gate disturbance, behavioral anomalies |
-| 6 | Authored | X-ray and internal anomalies, district radio visit and repair |
+| 5 | Authored | Lamp Day procession, cult recruitment and gate disturbance, behavioral anomalies. 2026-12-29 corrected supply box to Behavior notebook. Three Day 5 unlocks verified in Play Mode, fresh delivery pending. |
+| 6 | Authored | X-ray feed and controls unlock together on Day 6. Internal anomalies, district radio visit and repair |
 | 7 | Authored | Personal effects, contraband, bribes, camera anomaly and bakery investigation |
 | 8 | Authored | Hunting board and first two contracts, evacuation fax, radiation survey, roach nests, water repair, rabbit encounter and farmer decision |
 | 9 | Partial | Hyperactive, distracted and laughing anomalies. Farmer symptoms can begin. |
@@ -55,6 +59,8 @@ Dates below are local calendar dates with Git evidence of the features together.
 On 2026-12-26, the available Codex project history covered December 17–26 inclusive. Three newly authored days in ten calendar days gives **2.1 game days per week**. The four-week window from November 29 through December 26 has three confirmed Codex milestones, a lower bound of **0.75 per week** because earlier attribution is incomplete. Count only days with Codex implementation evidence. Git authorship alone cannot identify the tool or establish exclusive use. Recalculate over a rolling 28 days as coverage improves.
 
 ## Verification and follow-up
+
+- 2026-12-29, Main, offline Quick Play with no save slot. Recording Mzia’s death switched the interactive bakery counter to Tengiz. He also reached the checkpoint through the scripted suspect walk-in. Edit Mode tests cover the handoff across replacements, loss of both keepers and the Day 7 case outcomes. The full Day 7 sequence, save restore and remote clients remain unverified.
 
 - 2026-12-27, Main, offline Quick Play with no save slot. Applying progression through Day 2 unlocked Split Jaw as the sixth Physical checkbox. Toggling it set bit 5 independently of Documentation. Sandro, Nini, Lasha and Chichiko kept Black Eyes through jaw changes with the worm and UV effects active. This check used direct progression and anomaly activation. It did not cover a full campaign, save restore or a remote client.
 

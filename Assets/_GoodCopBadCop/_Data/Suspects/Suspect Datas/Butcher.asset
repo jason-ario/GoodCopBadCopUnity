@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SuspectData
   FirstName: Pavle
   LastName: Asatiani
-  Nickname: The Butcher
-  Occupation: Butcher
-  CharacterDescription: "Looks creepy and unsettling because he has bandages covering his face due to an accident with the meat grinder. Is actually a nice guy though has a bit of sadistic humor.\t"
-  CharacterArc: Looks creepy and unsettling with bandages covering a "meat grinder accident" on his face. Initially possesses a sadistic sense of humor, but eventually becomes a vessel for a supernatural hunger as doomsday approaches.
+  Nickname: The Leading Man
+  Occupation: Actor
+  CharacterDescription: A funny, vain actor with a wicked sense of humour. The bandages hide a botched nose job. He checks his profile in the booth glass.
+  CharacterArc: Pavle Asatiani asked the surgeon for the nose on his first film poster. The poster had been retouched. He makes the audience laugh before they can stare. As doomsday approaches, his dark jokes give way to a supernatural hunger.
   DateOfBirth: 14/03/1952
   Sex: Male
   EntryPermitExpiryDate: 18 NOV
@@ -36,23 +36,23 @@ MonoBehaviour:
   IDPhoto: {fileID: 2800000, guid: 0fcfca4c7492c9d498418140abe8b5dd, type: 3}
   CharacterPrefab: {fileID: 4439616193100157912, guid: 65efe317c1c1ebc45af7d3a211747f54, type: 3}
   entryReasons:
-  - Late close. Fixed the stall's freezer door.
-  - Home after the late shift. Block scrubbed.
-  - Back to sharpen the cleavers.
+  - Home after the evening performance.
+  - Returning from a costume fitting.
+  - Back for a night shoot at the studio.
   invalidEntryReasons:
   - Home from the tax inspectorate. Day shift.
   - New in town. Seeking market work.
   - Posing for the art institute portrait class.
   entryDialogues:
-  - Careful with the permit. My hands are always a bit... slick.
-  - The bandages? Little accident at the shop. Don't stare.
+  - Careful with the permit. That signature will be worth something.
+  - The bandages? My surgeon calls it a work in progress. I call it a crime.
   uncannyEntryDialogues: []
   exitDialoguesPassed:
-  - Stop by later. I'll give you a 'cut'. Get it?
+  - You can say you knew me before the sequel.
   exitDialoguesQuarantined: []
   exitDialoguesKilled: []
   quarantineExitLines:
-  - Solitary? My favourite kind of kitchen. Very private.
+  - A private dressing room? Finally.
   - The walls look chewy. I'll tell you how they taste.
   killExitLines:
   - First clean cut I've been on the receiving end of...
@@ -70,13 +70,13 @@ MonoBehaviour:
   introDialogue: {fileID: 11400000, guid: 84cf4fdd911f2254099f3740d809c986, type: 2}
   questionResponses:
   - question: Where are you coming from?
-    answer: My market stall. Scrubbed the block, fixed the freezer door. Late shift.
-    mismatchAnswer: The meat plant on the river road. Day shift, good union job.
+    answer: The theatre. Three curtain calls. Two of them were for me.
+    mismatchAnswer: The tax office. Day shift, good pension.
     uncannyAnswer: 
     cameraTrigger: 
   - question: Are you experiencing any symptoms?
-    answer: My back, like every butcher's. The face itches under the gauze.
-    mismatchAnswer: Nothing. Twenty years lifting carcasses and not one sore back.
+    answer: My nose itches under the gauze. At least I think that is where it is now.
+    mismatchAnswer: Nothing. Never had surgery in my life.
     uncannyAnswer: 
     cameraTrigger: 
   boothVoice:
@@ -87,7 +87,7 @@ MonoBehaviour:
     recovery: "There. That sits better."
   idleBarks:
   - Ever notice how quiet the streets are at night? I love that.
-  - Got a special cut waiting at the shop. Looking forward to it all day.
+  - Could you turn that lamp a little? This is my good side.
   uncannyIdleBarks: []
   reactionLineOverrides: []
   lampDayBonfireLines:

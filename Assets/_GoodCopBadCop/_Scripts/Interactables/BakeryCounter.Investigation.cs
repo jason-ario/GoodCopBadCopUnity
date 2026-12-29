@@ -38,6 +38,7 @@ public sealed partial class BakeryCounter
     private void RestoreBakery(int day)
     {
         if (!IsServer) return;
+        RefreshKeeper();
         CancelCall();
         var saved = SaveDataManager.Instance?.ActiveSlot?.Bakery ?? default;
         // Incomplete cases resume from the pending daily-task journal at dusk.
@@ -56,7 +57,8 @@ public sealed partial class BakeryCounter
     public void TriggerDailyTask()
     {
         if (!IsServer || CampaignManager.Instance?.ActiveDay is not Day_07) return;
-        if (Case.Resolved)
+        RefreshKeeper();
+        if (Case.Resolved || ShopClosed)
         {
             OnDailyTaskCompleted?.Invoke();
             return;
@@ -143,12 +145,12 @@ public sealed partial class BakeryCounter
                 {
                     new ScriptedDialogueChoice
                     {
-                        playerChoiceText = Loc.N("She's selling weapons. Send in the patrol."),
+                        playerChoiceText = Loc.N("The baker sells weapons. Send in the patrol."),
                         npcResponse = Loc.N("Patrol confirms the arrest. The bakery is sealed. Your reward is approved.")
                     },
                     new ScriptedDialogueChoice
                     {
-                        playerChoiceText = Loc.N("She's clean. Just an ordinary baker."),
+                        playerChoiceText = Loc.N("The bakery is clean."),
                         npcResponse = Loc.N("Understood. I'll call off the patrol. Your name goes on the report, officer.")
                     }
                 }
@@ -157,7 +159,7 @@ public sealed partial class BakeryCounter
         {
             Loc.N("A patrol bought a loaf of bread in the woods. There was a loaded pistol inside."),
             Loc.N("Follow the bread signs across the timber bridge. Question the baker and search the yard."),
-            Loc.N("We need two pieces of evidence. Get her side of the story, then come back to the booth phone.")
+            Loc.N("We need two pieces of evidence. Get the baker's side of the story, then come back to the booth phone.")
         }, line => new ScriptedDialogueNode { npcLine = line });
 
         int vote = -1;
@@ -209,9 +211,9 @@ public sealed partial class BakeryCounter
     private void OutcomeRpc(bool arrested)
     {
         if (arrested)
-            UIController.Instance?.ShowCashPopUpNotification(arrestReward, Loc.N("Babushka arrested. Bakery closed."));
+            UIController.Instance?.ShowCashPopUpNotification(arrestReward, Loc.N("Baker arrested. Bakery closed."));
         else
-            UIController.Instance?.ShowQueuedNotification(Loc.N("Black market unlocked. Ask Babushka what's in the oven tonight."));
+            UIController.Instance?.ShowQueuedNotification(Loc.N("Black market unlocked. Ask the baker what's in the oven tonight."));
     }
 
     private void SetProgress(BakeryCase state)
@@ -239,19 +241,20 @@ public sealed partial class BakeryCounter
                 if (clue) clue.Show(state);
         if (state.Stage != previous.Stage || previous.Stage == BakeryStage.BreadOnly)
         {
-            _currentOptions = Conversation(state.Stage);
+            ShowKeeper();
+            _currentOptions = Conversation(state.Stage, _keeper.Value == BakeryKeeper.Tengiz);
             _dialogue.Configure(_speaker, null, new[] { new SuspectWorldDialogue.DaySet
                 { options = _currentOptions } }, startSittingNow: false);
-            if (state.Closed && _dialogue.InConversation) _dialogue.EndConversation();
+            if (ShopClosed && _dialogue.InConversation) _dialogue.EndConversation();
             if (seizureBoards) seizureBoards.SetActive(state.Closed);
-            if (knitting) knitting.gameObject.SetActive(!state.Closed);
-            foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = !state.Closed;
-            GetComponent<Collider>().enabled = !state.Closed;
-            tray.gameObject.SetActive(!state.Closed);
-            if (sideBread) SetItem(sideBread, !state.Closed, true);
+
+            GetComponent<Collider>().enabled = !ShopClosed;
+            tray.gameObject.SetActive(!ShopClosed);
+            if (sideBread) SetItem(sideBread, !ShopClosed, true);
             SetStock(_showingOther, _phase >= 1f);
         }
 
+        if (ShopClosed) return;
         switch (state.Stage)
         {
             case BakeryStage.Assignment:
@@ -260,7 +263,7 @@ public sealed partial class BakeryCounter
                 break;
             case BakeryStage.Interview:
                 _objective = new ScriptedObjectiveThreat(Loc.N("Question the woodland baker"),
-                    Loc.N("Cross the timber bridge and follow the bread signs to Babushka's window."));
+                    Loc.N("Cross the timber bridge and follow the bread signs to the bakery window."));
                 _target = transform;
                 break;
             case BakeryStage.Search:
@@ -269,13 +272,13 @@ public sealed partial class BakeryCounter
                     Loc.N("Inspect the ledger by the wheelbarrow, the crate behind the bakery or the cache near the ladder."));
                 break;
             case BakeryStage.Confront:
-                _objective = new ScriptedObjectiveThreat(Loc.N("Confront Babushka"),
-                    Loc.N("Ask the baker about her night deliveries."));
+                _objective = new ScriptedObjectiveThreat(Loc.N("Confront the baker"),
+                    Loc.N("Ask the baker about the night deliveries."));
                 _target = transform;
                 break;
             case BakeryStage.Report:
                 _objective = new AnswerPhoneThreat(Loc.N("Report to HQ"),
-                    Loc.N("Answer the booth phone. Reporting Babushka closes the bakery for good. Keep quiet to trade with her tonight."));
+                    Loc.N("Answer the booth phone. Reporting the baker closes the shop for good. Keep quiet to trade tonight."));
                 _target = Telephone.Instance?.transform;
                 break;
         }
@@ -291,18 +294,18 @@ public sealed partial class BakeryCounter
         _objective = null;
     }
 
-    private static Option[] Conversation(BakeryStage stage)
+    private static Option[] Conversation(BakeryStage stage, bool tengiz)
     {
         var loaf = new Option { playerLine = Loc.N("Just the bread, please."),
-            npcResponse = Loc.N("Still warm. Leave the heel for me, will you?") };
+            npcResponse = tengiz ? Loc.N("Mzia always put an extra loaf aside for the late shift. Here. I still do.") : Loc.N("Still warm. Leave the heel for me, will you?") };
         Option question = stage switch
         {
             BakeryStage.Interview => new Option { playerLine = Loc.N("What's going out with the bread at night?"),
-                npcResponse = Loc.N("The most dangerous thing I sell is yesterday's bread. Search the yard if you like.") },
+                npcResponse = tengiz ? Loc.N("I took over when Mzia died. Look in the yard. Leave my granddaughter out of this.") : Loc.N("The most dangerous thing I sell is yesterday's bread. Search the yard if you like.") },
             BakeryStage.Confront => new Option { playerLine = Loc.N("We've seen enough. Who buys your weapons?"),
-                npcResponse = Loc.N("The same men who sent you. Keep my name out of your report and ask what's in the oven tonight.") },
+                npcResponse = tengiz ? Loc.N("Your own patrol. I kept the ledger. You want a name on that report, use mine.") : Loc.N("The same men who sent you. Keep my name out of your report and ask what's in the oven tonight.") },
             BakeryStage.Protected => new Option { playerLine = Loc.N("What's in the oven tonight?"),
-                npcResponse = Loc.N("Keep your voice down, dear. If anyone asks, you bought a loaf.") },
+                npcResponse = tengiz ? Loc.N("Under the flour sack. If anyone asks, you bought bread.") : Loc.N("Keep your voice down, dear. If anyone asks, you bought a loaf.") },
             _ => null
         };
         return question == null ? new[] { loaf } : new[] { question, loaf };

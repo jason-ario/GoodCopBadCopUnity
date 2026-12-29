@@ -36,6 +36,8 @@ public class ToolLockerDiegeticController : DiegeticViewController
 
     /// <summary>Freezes camera panning while the purchase popup is open.</summary>
     protected override bool SuppressCameraMovement => _popupOpen;
+    protected override bool UsesPointer => true;
+    protected override bool PointerBlocked => _popupOpen;
 
     /// <summary>Hide held items (and the throw arc) so they don't float in front of the locker camera.</summary>
     protected override bool HideHeldItems => true;
@@ -164,7 +166,7 @@ public class ToolLockerDiegeticController : DiegeticViewController
         Camera cam = RaycastCamera;
         if (cam == null) return;
 
-        Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+        Ray ray = cam.ScreenPointToRay(PointerPosition);
         bool didHit = Physics.Raycast(ray, out RaycastHit hit, 100f, ~0, QueryTriggerInteraction.Collide);
 
         IHoverable hoverable = didHit ? hit.collider.GetComponentInParent<IHoverable>() : null;
@@ -175,7 +177,7 @@ public class ToolLockerDiegeticController : DiegeticViewController
             _lastHoverable = hoverable;
         }
 
-        if (Input.GetMouseButtonDown(0) && didHit)
+        if (PointerDown && didHit)
             hit.collider.GetComponentInParent<IClickable>()?.OnClick();
     }
 

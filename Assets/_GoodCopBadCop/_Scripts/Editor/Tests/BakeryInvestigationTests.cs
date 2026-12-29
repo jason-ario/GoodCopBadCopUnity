@@ -7,6 +7,22 @@ using UnityEngine;
 public class BakeryInvestigationTests
 {
     [Test]
+    public void OnlyOriginalFamilyMembersServeAfterDeathsAndReplacements()
+    {
+        var mzia = new SuspectRecord(null);
+        var tengiz = new SuspectRecord(null);
+        Assert.AreEqual(BakeryKeeper.Mzia, BakeryCase.Keeper(mzia, tengiz));
+        mzia.RecordDeath(5);
+        Assert.AreEqual(BakeryKeeper.Tengiz, BakeryCase.Keeper(mzia, tengiz));
+        mzia.TryReplace(6, 1);
+        Assert.AreEqual(BakeryKeeper.Tengiz, BakeryCase.Keeper(mzia, tengiz));
+        tengiz.RecordDeath(7);
+        Assert.AreEqual(BakeryKeeper.None, BakeryCase.Keeper(mzia, tengiz));
+        tengiz.TryReplace(8, 1);
+        Assert.AreEqual(BakeryKeeper.None, BakeryCase.Keeper(mzia, tengiz));
+    }
+
+    [Test]
     public void OldSlotOnlySellsBread()
     {
         var state = JsonUtility.FromJson<SaveSlot>("{}").Bakery;

@@ -59,6 +59,8 @@ namespace GoodCopBadCop.EnvironmentSystem
         [SerializeField] private Camera targetCamera;
 
         [Header("Powered Lighting (optional)")]
+        [Tooltip("Use the powered fog and a light doorway even without a switchable power source.")]
+        [SerializeField] private bool alwaysLit;
         [Tooltip("When assigned, the zone blends from the dark interior look toward the powered look below as this " +
                  "source's light fixtures turn on (PowerStationPowerVisuals.LitFraction). Leave empty to always use the dark look.")]
         [SerializeField] private PowerStationPowerVisuals poweredLightsSource;
@@ -223,7 +225,8 @@ namespace GoodCopBadCop.EnvironmentSystem
                     _interiorProperties = new MaterialPropertyBlock();
                 }
 
-                _interiorProperties.SetColor(InteriorColor, bunkerFogColor);
+                // Interior Dusk normally attenuates the preset to a doorway shadow.
+                _interiorProperties.SetColor(InteriorColor, alwaysLit ? poweredFogColor : bunkerFogColor * .025f);
                 _interiorProperties.SetFloat(InteriorDensity, Mathf.Max(0f, bunkerFogDensity));
                 _interiorProperties.SetFloat(InteriorStrength, strength);
                 _interiorProperties.SetFloat(EntranceFadeDistance, entranceFadeDistance);
@@ -247,7 +250,14 @@ namespace GoodCopBadCop.EnvironmentSystem
         {
             EnvironmentPreset preset = _model != null ? _model.CurrentPreset.CurrentValue : null;
 
-            if (preset != null && ambientTint != Color.white)
+            if (preset != null && alwaysLit)
+            {
+                var ambient = preset.ambientLighting;
+                RenderSettings.ambientSkyColor = Color.Lerp(ambient.skyColor, ambientTint, _blend);
+                RenderSettings.ambientEquatorColor = Color.Lerp(ambient.equatorColor, ambientTint * .75f, _blend);
+                RenderSettings.ambientGroundColor = Color.Lerp(ambient.groundColor, ambientTint * .45f, _blend);
+            }
+            else if (preset != null && ambientTint != Color.white)
             {
                 Color tint = Color.Lerp(Color.white, ambientTint, _blend * (1f - _poweredBlend));
                 RenderSettings.ambientSkyColor = preset.ambientLighting.skyColor * tint;
@@ -264,14 +274,14 @@ namespace GoodCopBadCop.EnvironmentSystem
                 baseDensity = preset.fogDensity;
             }
 
-            Color zoneColor = Color.Lerp(bunkerFogColor, poweredFogColor, _poweredBlend);
+            Color zoneColor = alwaysLit ? poweredFogColor : Color.Lerp(bunkerFogColor, poweredFogColor, _poweredBlend);
             RenderSettings.fogColor = Color.Lerp(baseColor, zoneColor, _blend);
 
             float darkDensity = bunkerFogDensity >= 0f ? bunkerFogDensity : baseDensity;
             float litDensity = poweredFogDensity >= 0f ? poweredFogDensity : baseDensity;
             float zoneDensity = Mathf.Lerp(darkDensity, litDensity, _poweredBlend);
-            if (bunkerFogDensity >= 0f || _poweredBlend > 0f)
-                RenderSettings.fogDensity = Mathf.Lerp(baseDensity, zoneDensity, _blend);
+            if (alwaysLit || bunkerFogDensity >= 0f || _poweredBlend > 0f)
+                RenderSettings.fogDensity = Mathf.Lerp(baseDensity, alwaysLit ? litDensity : zoneDensity, _blend);
 
             if (_blend > 0f)
                 ApplyBlendedVolumetricFog(preset);
@@ -316,6 +326,7 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private VolumetricFogProfile ResolveTargetVolumetricProfile(VolumetricFogProfile baseProfile)
         {
+            if (alwaysLit) return ResolveLitVolumetricProfile(baseProfile);
             VolumetricFogProfile dark = ResolveDarkVolumetricProfile(baseProfile);
             if (_poweredBlend <= 0f)
                 return dark;

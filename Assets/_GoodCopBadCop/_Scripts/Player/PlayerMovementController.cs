@@ -170,8 +170,18 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
     // Input helpers — combine legacy Input Manager with gamepad polling so both
     // keyboard/mouse and controller work simultaneously without migrating to
     // the new Input System's action map callbacks. Gamepad buttons follow RebindableInput bindings.
-    private bool IsJumpHeld => Input.GetButton("Jump") || RebindableInput.GetGamepadHeld(GameAction.Jump);
-    private bool IsJumpDown => Input.GetButtonDown("Jump") || RebindableInput.GetGamepadDown(GameAction.Jump);
+    private bool _menuOwnsJump;
+    private bool IsJumpHeld => Input.GetButton("Jump") || (!_menuOwnsJump && RebindableInput.GetGamepadHeld(GameAction.Jump));
+    private bool IsJumpDown => Input.GetButtonDown("Jump") || (!_menuOwnsJump && RebindableInput.GetGamepadDown(GameAction.Jump));
+
+    private void UpdateMenuJumpGuard(bool menuActive)
+    {
+        var jump = RebindableInput.GetGamepadControl(GameAction.Jump);
+        if (jump == null || (!jump.isPressed && !jump.wasPressedThisFrame))
+            _menuOwnsJump = false;
+        else if (menuActive || GamepadMenuNavigator.OwnsSubmit)
+            _menuOwnsJump = true;
+    }
 
     [Header("Ground Check")]
     [Tooltip("Extra distance below the capsule base to scan for ground. Lower = stricter.")]
@@ -296,6 +306,8 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
             if (UIController.Instance != null && UIController.Instance.TryCaptureControlWhilePaused(this, value))
                 return;
 
+            // Submit can close the menu before this player's Update sees the same A press.
+            if (value && !canControl && IsLocalPlayer) UpdateMenuJumpGuard(true);
             canControl = value;
 
             if (canControl)
@@ -630,6 +642,11 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
     private void Update()
     {
         if(IsLocalPlayer == false) return;
+
+        UpdateMenuJumpGuard(!canControl || ConfirmationDialogController.IsAnyOpen ||
+            (UIController.Instance != null && (UIController.Instance.IsPaused ||
+                UIController.Instance.IsStartShiftScreenOpen || UIController.Instance.IsEndOfShiftReportOpen ||
+                UIController.Instance.IsPurchaseViewOpen || UIController.Instance.IsGameplayConfirmationOpen)));
 
         if (IsClimbing)
         {

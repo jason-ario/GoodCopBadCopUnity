@@ -357,14 +357,21 @@ public class PlayerInventory : NetworkBehaviour
 
     /// <summary>
     /// <see cref="GameAction.Reload"/> (R by default, rebindable in Settings -> Controls) or its
-    /// rebindable gamepad binding (B / buttonEast by default).
+    /// dedicated gamepad binding. Shared X is resolved after this frame's interaction ray.
     /// Ignored while paused so the gamepad button can't fire through the pause menu.
     /// </summary>
     private static bool ReloadPressed()
     {
         if (UIController.Instance != null && UIController.Instance.IsPaused) return false;
         if (RebindableInput.GetKeyDown(GameAction.Reload)) return true;
-        return RebindableInput.GetGamepadDown(GameAction.Reload);
+        return RebindableInput.GetGamepadDown(GameAction.Reload) &&
+               RebindableInput.GetGamepadControl(GameAction.Reload) != RebindableInput.GetGamepadControl(GameAction.Interact);
+    }
+
+    public void ReloadFromInteract()
+    {
+        if (IsOwner && GetHotbarInputBlockReason() == null && !TextInputFocus.IsCapturingKeyboard)
+            TryReloadActiveWeapon();
     }
 
     /// <summary>
@@ -374,7 +381,8 @@ public class PlayerInventory : NetworkBehaviour
     /// </summary>
     private void TryReloadActiveWeapon()
     {
-        if (_pickup != null && _pickup.HeldObject is IInventoryReloadable weapon)
+        if (_pickup != null && _pickup.HeldObject is IInventoryReloadable weapon &&
+            !_pickup.HeldObject.IsBeingUsed && !_pickup.HeldObject.IsReloading)
             weapon.RequestReloadFromReserve();
     }
 

@@ -8,6 +8,7 @@ using UnityEngine;
 
 public class SuspectSetupTests
 {
+    [TestCase("Tengiz Kakulia")]
     [TestCase("Female Cultist")]
     [TestCase("Male Cultist")]
     [TestCase("Shorena Variant")]

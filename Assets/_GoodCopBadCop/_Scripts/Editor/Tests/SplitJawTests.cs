@@ -7,6 +7,7 @@ public class SplitJawTests
 {
     private const string Root = "Assets/_GoodCopBadCop/";
 
+    [TestCase("Tengiz Kakulia")]
     [TestCase("Sandro")]
     [TestCase("Lasha")]
     [TestCase("Nini")]
@@ -61,6 +62,7 @@ public class SplitJawTests
         }
     }
 
+    [TestCase("Tengiz Kakulia")]
     [TestCase("Sandro")]
     [TestCase("Nini")]
     [TestCase("Chichiko")]

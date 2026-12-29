@@ -176,6 +176,13 @@ public class SpeakingInteraction : NetworkBehaviour
     [SerializeField] private Transform lookTarget;
     public Transform LookTarget => lookTarget;
 
+    public void SetWorldSpeaker(SuspectData data, string displayName, Transform target)
+    {
+        suspectData = data;
+        speakerNameOverride = displayName;
+        lookTarget = target;
+    }
+
     // Server-authoritative engagement flag, true while any player holds a world-dialogue
     // conversation with this speaker. Read by everyone, written only by the server. Multiple
     // players may be engaged simultaneously — see the "World Dialogue Voting" region below,

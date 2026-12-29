@@ -80,7 +80,8 @@ public class PlayerInteractionController : NetworkBehaviour
     /// </summary>
     public bool HasWorldInteractTarget =>
         CanInteract && lastInteractable != null && lastInteractable.IsInteractable &&
-        (lastInteractable.ShowsInteractPrompt(this) || AppliesHeldItemOnInteract(lastInteractable));
+        (lastInteractable.ShowsInteractPrompt(this) || AppliesHeldItemOnInteract(lastInteractable) ||
+         lastInteractable.GetHoldInteractVerb(this) != null);
 
     /// <summary>
     /// Verb LMB / RT would perform by applying the held item to the targeted interactable this frame
@@ -392,7 +393,13 @@ public class PlayerInteractionController : NetworkBehaviour
         // Interact key (E / West) â€” every world-object interaction, held item or not.
         if (InteractDown && _holdTarget == null)
         {
-            TryWorldInteract();
+            if (!HasWorldInteractTarget && _playerPickupController.HeldObject is IInventoryReloadable &&
+                RebindableInput.GetGamepadDown(GameAction.Reload) &&
+                RebindableInput.GetGamepadControl(GameAction.Reload) == RebindableInput.GetGamepadControl(GameAction.Interact) &&
+                TryGetComponent<PlayerInventory>(out var inventory))
+                inventory.ReloadFromInteract();
+            else
+                TryWorldInteract();
         }
 
         UpdateHoldInteract();

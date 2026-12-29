@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec4ba6a512adabf4b8a74985cb2f4d14, type: 3}
+  m_Name: TengizFullMutantDialogue
+  m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
+  isForced: 1
+  nodes:
+  - type: 0
+    npcLine: Put your hand on the glass, officer. Just there.
+    animationTrigger: Talk1
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    choices: []
+  - type: 0
+    npcLine: I used to tell a good heart by its colour. Now I can hear one through a wall.
+    animationTrigger: TalkLookAway
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    choices: []
+  - type: 1
+    npcLine: There's one behind you. And one under my apron. And one in my shoulder.
+    animationTrigger: Talk3
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    choices:
+    - playerChoiceText: Tengiz, step away.
+      npcResponse: I would. The others want a better look.
+      animationTrigger: Talk2
+      playLaughSfx: 0
+    - playerChoiceText: Who's with you?
+      npcResponse: I thought I was bringing soup bones home.
+      animationTrigger: Talk3
+      playLaughSfx: 0
+  - type: 0
+    npcLine: Lock the gate. Please. Don't let me {{get home}}.
+    animationTrigger: TalkLookAway
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    choices: []

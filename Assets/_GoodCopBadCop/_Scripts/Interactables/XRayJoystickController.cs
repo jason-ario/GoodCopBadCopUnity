@@ -162,6 +162,12 @@ public class XRayJoystickController : Interactable
     private void RefreshRepairState(int day)
     {
         _repaired = day >= Day_06.RepairDay;
+        GetComponentInParent<XRaySwivelController>(true)?.SetInstalled(_repaired);
+        if (_xRayFeed != null)
+        {
+            _xRayFeed.SetRepaired(_repaired);
+            if (_repaired && IsSpawned) _xRayFeed.SetMode(_netMode.Value);
+        }
         if (_brokenNote != null) _brokenNote.SetActive(!_repaired);
         if (_shaft != null) _shaft.enabled = _repaired;
         if (_handle != null)
@@ -180,7 +186,6 @@ public class XRayJoystickController : Interactable
         CampaignManager.OnDayChanged += RefreshRepairState;
         RefreshRepairState(CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 0);
         _netMode.OnValueChanged += OnNetModeChanged;
-        if (_xRayFeed != null) _xRayFeed.SetMode(_netMode.Value);
 
         if (IsServer && NetworkManager != null)
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
@@ -205,6 +210,7 @@ public class XRayJoystickController : Interactable
 
     private void Update()
     {
+        if (!_repaired) return;
         Vector3 before = _monitorTransform != null ? _monitorTransform.localPosition : Vector3.zero;
         switch (_monitorState)
         {
@@ -434,7 +440,7 @@ public class XRayJoystickController : Interactable
 
     private void OnNetModeChanged(int previous, int current)
     {
-        if (_xRayFeed != null) _xRayFeed.SetMode(current);
+        if (_repaired && _xRayFeed != null) _xRayFeed.SetMode(current);
     }
 
     private void OnClientDisconnected(ulong clientId)

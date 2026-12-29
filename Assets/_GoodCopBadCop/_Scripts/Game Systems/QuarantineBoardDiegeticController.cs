@@ -8,4 +8,5 @@ public class QuarantineBoardDiegeticController : DiegeticViewController
 {
     // Look-only view: LMB does nothing here, so no LMB prompt.
     protected override string ActionPromptText => null;
+    protected override bool StickPansView => true;
 }

@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SuspectData
   FirstName: Rumpelt
   LastName: 
-  Nickname: 
-  Occupation: 
-  CharacterDescription: 
-  CharacterArc: 
+  Nickname: "The Witness"
+  Occupation: "Businessman"
+  CharacterDescription: "A little man who introduces himself as a businessman. He carries a pen warm from someone else's hand. Ask where he's from and he'll turn the page to the line marked Witness."
+  CharacterArc: "At first he wants a witness for a delivery. On his next visit he offers to shorten the officer's shift in exchange for one uneventful hour. The hour he names is always tomorrow's. Nobody can find his original registration."
   DateOfBirth: 
   Sex: Male
   EntryPermitExpiryDate: 
@@ -28,41 +28,68 @@ MonoBehaviour:
   startingInfectionScore: 0
   dailyInfectionProgression: {x: 8, y: 18}
   alterEgoName: 
-  basePersonalityDescriptors: []
-  normalBehaviorNotes: 
+  basePersonalityDescriptors:
+  - "Soft-spoken"
+  - "Patient"
+  - "Exacting"
+  normalBehaviorNotes: "Waits for a yes before explaining the terms. Remembers every promise verbatim. Never volunteers a birthplace."
   fullMutantStyle: 30
   fullMutantDialogue: {fileID: 0}
   replacementIDPhoto: {fileID: 0}
   IDPhoto: {fileID: 0}
   CharacterPrefab: {fileID: 4566239748769779030, guid: ca2fcd6f3b7d6264f8fbd0e3df0b3918, type: 3}
-  entryReasons: []
-  invalidEntryReasons: []
-  entryDialogues: []
-  uncannyEntryDialogues: []
-  exitDialoguesPassed: []
-  exitDialoguesQuarantined: []
-  exitDialoguesKilled: []
-  quarantineExitLines: []
-  killExitLines: []
+  entryReasons:
+  - "Collecting a witness signature at the registry."
+  - "Renewing a tenant's lease before sundown."
+  - "Delivering a client's copy of a contract."
+  invalidEntryReasons:
+  - "Reporting for my first shift as a guard."
+  - "Visiting on a tourist permit."
+  - "Collecting my pension at the bank."
+  entryDialogues:
+  - "Rumpelt. Businessman. My papers are on top. Yours are underneath."
+  - "Good evening, Officer. Would you mind signing here to confirm you haven't signed anything?"
+  - "You look tired. I can get you out of this shift early. Do you have a pen?"
+  uncannyEntryDialogues:
+  - "You signed in your sleep. I've brought your copy."
+  - "Your hand remembers me. Look at the way it's holding that pen."
+  exitDialoguesPassed:
+  - "A pleasure. Keep the carbon copy somewhere dry."
+  - "You said I could pass. I'll remember the exact words."
+  exitDialoguesQuarantined:
+  - "How many nights? I charge by the hour."
+  exitDialoguesKilled:
+  - "Read the last clause."
+  quarantineExitLines:
+  - "I'll need a receipt for every day you keep me."
+  - "Very well. I'll take the room with the writing desk."
+  killExitLines:
+  - "The agreement survives me."
+  - "You should have read the back."
   voiceAudioClips: []
   introDialogue: {fileID: 0}
   questionResponses:
   - question: Where are you coming from?
-    answer: 
-    mismatchAnswer: 
-    uncannyAnswer: 
+    answer: "The registry. They sent me back for a witness. You'll do."
+    mismatchAnswer: "I've never set foot in the registry. Who told you that?"
+    uncannyAnswer: "From the other side of your signature."
     cameraTrigger: 
   - question: Are you experiencing any symptoms?
-    answer: 
-    mismatchAnswer: 
-    uncannyAnswer: 
+    answer: "A little cramp in my writing hand. Too many renewals."
+    mismatchAnswer: "I can't write. Never learned how."
+    uncannyAnswer: "I get a pulse when someone signs. Would you like to feel it?"
     cameraTrigger: 
   boothVoice:
     temperament: 3
-    temperature: "Will this take long?"
-    repeat: "Once more?"
-    distress: "I need a minute."
-    recovery: "I'm ready."
-  idleBarks: []
-  uncannyIdleBarks: []
+    temperature: "Is the thermometer calibrated? I may need that in writing."
+    repeat: "A second reading requires a second signature."
+    distress: "Careful. That is my signing hand."
+    recovery: "Now, where were we? Clause seven."
+  idleBarks:
+  - "You can borrow my pen. The ink costs extra."
+  - "Take your time. It says right here whose time it is."
+  - "Just your initials, then. I'll fill in the rest."
+  uncannyIdleBarks:
+  - "That's your handwriting. You've just forgotten the day."
+  - "Why do you keep counting the pages? I can always make another."
   IDNumber: 2232869

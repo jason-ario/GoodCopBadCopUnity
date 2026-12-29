@@ -3,6 +3,8 @@ using GoodCopBadCop.Input;
 using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 /// <summary>
 /// Reusable base class for any diegetic first-person view (tool locker, puzzle panels, etc.).
@@ -64,6 +66,54 @@ public abstract class DiegeticViewController : MonoBehaviour
 
     /// <summary>The interaction controller of the player who opened this view.</summary>
     protected PlayerInteractionController Player { get; private set; }
+
+    // Cursor-driven views share the same hit tests and Use Item binding on both devices.
+    protected virtual bool UsesPointer => false;
+    protected virtual bool StickPansView => false;
+    protected virtual bool PointerBlocked => false;
+    private Vector2 _padPosition;
+    private Image _padCursor;
+    private bool _padActive;
+    public Vector2 PointerPosition => _padActive ? Vector2.Scale(_padPosition, new Vector2(Screen.width, Screen.height))
+        : (Vector2)Input.mousePosition;
+    protected bool PointerDown => _padActive ? RebindableInput.GetGamepadDown(GameAction.UseItem) : Input.GetMouseButtonDown(0);
+    protected bool PointerHeld => _padActive ? RebindableInput.GetGamepadHeld(GameAction.UseItem) : Input.GetMouseButton(0);
+
+    private void UpdatePointer()
+    {
+        var pad = Gamepad.current;
+        _padActive = ActiveInputDeviceTracker.IsGamepad && pad != null;
+        if (_padCursor) _padCursor.enabled = _padActive && !PointerBlocked;
+        if (PointerBlocked) return;
+        if (!_padActive)
+        {
+            if (!Cursor.visible) UIController.Instance.ShowCursor();
+            return;
+        }
+        // Keep the mouse free for device switching without drawing two pointers.
+        if (Cursor.visible) Cursor.visible = false;
+
+        if (!_padCursor)
+        {
+            var hud = UIController.Instance.GetComponentInParent<Canvas>().rootCanvas;
+            _padCursor = new GameObject("Controller pointer", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            _padCursor.transform.SetParent(hud.transform, false);
+            _padCursor.gameObject.layer = hud.gameObject.layer;
+            _padCursor.raycastTarget = false;
+            _padCursor.sprite = Player.reticle.reticle.sprite;
+            _padCursor.rectTransform.sizeDelta = Vector2.one * 24f;
+            var edge = _padCursor.gameObject.AddComponent<Outline>();
+            edge.effectColor = Color.black;
+        }
+        Vector2 stick = pad.leftStick.ReadValue();
+        if (stick.sqrMagnitude < .01f) stick = pad.rightStick.ReadValue();
+        Vector2 dpad = pad.dpad.ReadValue();
+        if (dpad != Vector2.zero) stick = dpad * .65f;
+        Vector2 delta = stick * (stick.magnitude * Time.unscaledDeltaTime * .95f);
+        _padPosition.x = Mathf.Clamp(_padPosition.x + delta.x * Screen.height / Screen.width, .005f, .995f);
+        _padPosition.y = Mathf.Clamp(_padPosition.y + delta.y, .01f, .99f);
+        _padCursor.rectTransform.position = PointerPosition;
+    }
 
     /// <summary>
     /// The rendering camera (CinemachineBrain) that subclasses should use for
@@ -158,6 +208,8 @@ public abstract class DiegeticViewController : MonoBehaviour
         IsActive = true;
         IsAnyViewActive = true;
         Current = this;
+        _padPosition = new Vector2(.5f, .5f);
+        _padActive = false;
 
         // Activate the view camera — Cinemachine blends to it automatically.
         if (_viewCamera != null)
@@ -231,7 +283,12 @@ public abstract class DiegeticViewController : MonoBehaviour
             _actionPromptHint.text = prompt;
             _actionPromptHint.gamepadText = GamepadActionPromptText;
             _actionPromptHint.gamepadSprite = GamepadActionPromptSprite;
-            ControlHintsOverlay.Show(this, _actionPromptHint);
+            if (UsesPointer)
+                ControlHintsOverlay.Show(this, new[] {
+                    new ControlHint { text = Loc.N("{0} to move"), gamepadControlPath = "dpad/vertical", showFor = ControlHintDevice.GamepadOnly },
+                    _actionPromptHint
+                });
+            else ControlHintsOverlay.Show(this, _actionPromptHint);
         }
 
         return true;
@@ -258,6 +315,8 @@ public abstract class DiegeticViewController : MonoBehaviour
             _cutsceneWatchPlayer = null;
         }
 
+        if (_padCursor) Destroy(_padCursor.gameObject);
+        _padActive = false;
         // Give subclass a chance to clean up while Player is still valid.
         OnClosed();
 
@@ -535,7 +594,12 @@ public abstract class DiegeticViewController : MonoBehaviour
             HideLocalHeldObject();
 
         // Don't process any input or interaction while the game is paused.
-        if (UIController.Instance != null && UIController.Instance.IsPaused) return;
+        if (UIController.Instance != null && UIController.Instance.IsPaused)
+        {
+            if (_padCursor) _padCursor.enabled = false;
+            return;
+        }
+        if (UsesPointer) UpdatePointer();
 
         if (Input.GetKeyDown(_exitKey))
         {
@@ -560,8 +624,17 @@ public abstract class DiegeticViewController : MonoBehaviour
     {
         if (_viewCamera == null) return;
 
-        float normX = (Input.mousePosition.x / Screen.width)  * 2f - 1f;
-        float normY = (Input.mousePosition.y / Screen.height) * 2f - 1f;
+        // Phone Play can leave the desktop pointer several screens outside the Game view.
+        Vector2 pointer = PointerPosition;
+        if (StickPansView && ActiveInputDeviceTracker.IsGamepad && Gamepad.current != null)
+            pointer = Vector2.Scale(Gamepad.current.rightStick.ReadValue() * .49f + Vector2.one * .5f, new Vector2(Screen.width, Screen.height));
+        else if ((!UsesPointer && ActiveInputDeviceTracker.IsGamepad) || !new Rect(0, 0, Screen.width, Screen.height).Contains(pointer))
+        {
+            _viewCamera.transform.position = _baseCameraPosition;
+            return;
+        }
+        float normX = pointer.x / Screen.width * 2f - 1f;
+        float normY = pointer.y / Screen.height * 2f - 1f;
 
         float panY = normY >= 0f ? normY * _maxPanUp : normY * _maxPanDown;
         Vector3 localOffset = new Vector3(normX * _maxPanX, panY, 0f);

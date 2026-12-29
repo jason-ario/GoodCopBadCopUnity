@@ -15,9 +15,9 @@ MonoBehaviour:
   FirstName: Mzia
   LastName: Kakulia
   Nickname: Granny
-  Occupation: Seamstress
-  CharacterDescription: Frail, kind expression, shaky hands. Typical grandma babushka.
-  CharacterArc: 'Mzia has outlived two husbands, one war, and a dozen winters that were supposed to break her. She treats the apocalypse the same way she treats everything: with warm soup, small kindnesses, and a stubborn refusal to acknowledge that anything is truly beyond mending. As the world darkens she simply keeps stitching, convinced that if she finishes the sweater, something must still be waiting to wear it.'
+  Occupation: Baker
+  CharacterDescription: The woodland baker. Shaky hands, a kind face and a sharp eye for anyone going hungry.
+  CharacterArc: Mzia Kakulia runs the bakery across the timber bridge. Her husband Tengiz carries the flour and their granddaughter Irina brings the unsold loaves to the ward. Mzia keeps two ledgers. One lists the neighbours who owe her for bread, with every debt crossed out. The other stays hidden by the wheelbarrow.
   DateOfBirth: 19/10/1916
   Sex: Female
   EntryPermitExpiryDate: 21 NOV
@@ -36,13 +36,13 @@ MonoBehaviour:
   IDPhoto: {fileID: 2800000, guid: 092c7c3074fc9da439cbc3acb19f7fc9, type: 3}
   CharacterPrefab: {fileID: 6847779261494379404, guid: cf59afdc9e0ffee49924ebb9a0a10e75, type: 3}
   entryReasons:
-  - Home from the market with yarn.
-  - Home to mend a neighbour's coat.
-  - Helping a neighbour hem curtains.
+  - Home from the mill with flour.
+  - Going home to feed my sourdough starter.
+  - Taking bread to the nurses on Irina's ward.
   invalidEntryReasons:
   - Moving into the southern block today.
-  - Taking my husband to the clinic.
-  - Buying a coat. I cannot sew.
+  - Collecting my first residency permit.
+  - Buying bread. I have never used an oven.
   entryDialogues:
   - Hello, dear. You look thin. Are they feeding you at this booth?
   - My papers. I kept them under my Bible so they wouldn't wrinkle.
@@ -53,10 +53,10 @@ MonoBehaviour:
   exitDialoguesKilled: []
   quarantineExitLines:
   - Will you send word to Irina? She worries when I'm late.
-  - I'll just sit and knit. That's what I've always done.
+  - Is there an oven here? I can bake for the others.
   killExitLines:
-  - Oh... I must have... dropped a stitch... somewhere...
-  - Never finished that sweater... the red wool... right here...
+  - The loaves... take them out before they burn...
+  - Tengiz... the key is under the flour tin...
   voiceAudioClips:
   - {fileID: 8300000, guid: b4a982287090ed4439d0cbacd18fd56a, type: 3}
   - {fileID: 8300000, guid: f3df3364adf038a429ea04e20045c728, type: 3}
@@ -71,12 +71,12 @@ MonoBehaviour:
   introDialogue: {fileID: 11400000, guid: f40dee3705854904f8de5c25569623d2, type: 2}
   questionResponses:
   - question: Where are you coming from?
-    answer: The market, dear. Red yarn for my grandson's sweater. The last they had.
-    mismatchAnswer: The garment factory, dear. Thirty years on the line, still there.
+    answer: The market, dear. Fresh yeast. Tengiz can lift a whole sack of flour but he always forgets the yeast.
+    mismatchAnswer: The post office, dear. Thirty years sorting letters, still there.
     uncannyAnswer: 
     cameraTrigger: 
   - question: Are you experiencing any symptoms?
-    answer: My hands shake, dear. Have for years. A wool-dust cough too.
+    answer: My hands shake, dear. Have for years. A flour-dust cough too.
     mismatchAnswer: Steady as a surgeon, dear. My hands have never shaken.
     uncannyAnswer: 
     cameraTrigger: 

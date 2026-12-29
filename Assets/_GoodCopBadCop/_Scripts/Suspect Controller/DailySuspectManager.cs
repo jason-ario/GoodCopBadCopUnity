@@ -190,7 +190,6 @@ public class DailySuspectManager : MonoBehaviour
             Debug.Log($"[DailySuspectManager] Shift populated via override — {shiftSuspects.Count} suspect(s).");
             InjectMutantSlots();
             InjectDoppelgangerSlots();
-            InjectForcedFullMutantSlots();
             ArrangeMutantSlots();
             InjectFullMutantSlots();
             AssignGuaranteedKillVerdictSuspects();
@@ -228,7 +227,6 @@ public class DailySuspectManager : MonoBehaviour
 
         InjectMutantSlots();
         InjectDoppelgangerSlots();
-        InjectForcedFullMutantSlots();
         ArrangeMutantSlots();
         InjectFullMutantSlots();
         AssignGuaranteedKillVerdictSuspects();
@@ -730,139 +728,6 @@ public class DailySuspectManager : MonoBehaviour
     /// Must run after all other injections so indices are stable.
     /// Replacements can reach full mutation through ordinary progression.
     /// </summary>
-    /// <summary>
-    /// Demo-only override, driven by <see cref="DayBase.ForceEarlyFullMutants"/> /
-    /// <see cref="DayBase.ForcedFullMutantCount"/> on the active day. Guarantees 1–2 full mutants in
-    /// today's lineup whenever any eligible suspect exists, preferring suspects the player has already
-    /// seen and never quarantined (see <see cref="SelectForcedFullMutantCandidates"/> for the fallback
-    /// tiers), forces their infection score to the fully-mutated threshold via
-    /// <see cref="SuspectRunRecords.ForceFullMutation"/>, and inserts each into today's lineup at a
-    /// random slot — mirroring <see cref="InjectDoppelgangerSlots"/>. Must run after mutant-intruder
-    /// and doppelganger injection (so slot indices are stable) and before
-    /// <see cref="InjectFullMutantSlots"/>, whose normal scan then flags these slots automatically
-    /// now that each candidate reads as fully mutated.
-    /// </summary>
-    private void InjectForcedFullMutantSlots()
-    {
-        DayBase activeDay = CampaignManager.Instance != null ? CampaignManager.Instance.ActiveDay : null;
-        if (activeDay == null || !activeDay.ForceEarlyFullMutants) return;
-
-        SuspectRunRecords runRecords = SuspectRunRecords.Instance;
-        if (runRecords == null)
-        {
-            Debug.LogWarning("[DailySuspectManager] ForceEarlyFullMutants is enabled but SuspectRunRecords is not available — skipping.");
-            return;
-        }
-
-        int currentDay = CampaignManager.Instance != null ? CampaignManager.Instance.CurrentDay : 1;
-        int targetCount = Mathf.Clamp(activeDay.ForcedFullMutantCount, 1, 2);
-
-        // Top up only: full mutants already occurring naturally in today's draw count toward the target.
-        int naturalCount = CountNaturalFullMutantSlots();
-        int desiredCount = targetCount - naturalCount;
-        if (desiredCount <= 0)
-        {
-            Debug.Log($"[DailySuspectManager] ForceEarlyFullMutants target {targetCount} already met by {naturalCount} natural full mutant(s) — none forced.");
-            return;
-        }
-        if (naturalCount > 0)
-            Debug.Log($"[DailySuspectManager] ForceEarlyFullMutants target {targetCount}: {naturalCount} natural full mutant(s) in lineup — forcing {desiredCount} more.");
-
-        List<SuspectRecord> chosenRecords = SelectForcedFullMutantCandidates(runRecords, activeDay, currentDay, desiredCount);
-
-        if (chosenRecords.Count == 0)
-        {
-            Debug.LogWarning("[DailySuspectManager] ForceEarlyFullMutants enabled but no living, non-quarantined suspect with a fullMutantDialogue was available — none injected.");
-            return;
-        }
-
-        if (chosenRecords.Count < desiredCount)
-            Debug.LogWarning($"[DailySuspectManager] ForceEarlyFullMutants wanted {desiredCount} but only {chosenRecords.Count} suspect(s) could be forced.");
-
-        foreach (SuspectRecord chosen in chosenRecords)
-        {
-            runRecords.ForceFullMutation(chosen.SuspectData);
-
-            int insertIndex = UnityEngine.Random.Range(0, shiftSuspects.Count + 1);
-            shiftSuspects.Insert(insertIndex, chosen.SuspectData);
-
-            ShiftHashSetIndicesAfterInsert(insertIndex, _mutantSlotIndices);
-            ShiftDoppelgangerSlotsAfterInsert(insertIndex);
-            ShiftReplacementSlotsAfterInsert(insertIndex);
-            ShiftHashSetIndicesAfterInsert(insertIndex, _fullMutantSlotIndices);
-
-            Debug.Log($"[DailySuspectManager] Demo override — forced '{chosen.SuspectData.name}' into today's lineup as an early full mutant (slot {insertIndex}).");
-        }
-    }
-
-    /// <summary>
-    /// Picks up to <paramref name="desiredCount"/> suspects for <see cref="InjectForcedFullMutantSlots"/>,
-    /// relaxing the criteria tier by tier so the scripted beat still happens when the preferred
-    /// pool is empty (common on Day 3: the most-infected seen suspects are exactly the ones the
-    /// player quarantined or killed).
-    ///
-    /// Hard requirements for every tier: alive, not a replacement, has a fullMutantDialogue and a
-    /// CharacterPrefab, no live full-mutant instance elsewhere, not already in today's draw, and
-    /// not currently serving a quarantine.
-    ///
-    ///   Tier 0 — seen before, never quarantined, score ≥ ForcedFullMutantMinScore (random pick).
-    ///   Tier 1 — seen before, never quarantined, any score (highest score first).
-    ///   Tier 2 — seen before, quarantine finished (highest score first).
-    ///   Tier 3 — never seen (highest score first), last resort so the beat is never skipped.
-    /// </summary>
-    private List<SuspectRecord> SelectForcedFullMutantCandidates(SuspectRunRecords runRecords, DayBase activeDay, int currentDay, int desiredCount)
-    {
-        var tiers = new List<SuspectRecord>[4];
-        for (int t = 0; t < tiers.Length; t++) tiers[t] = new List<SuspectRecord>();
-
-        foreach (SuspectRecord record in runRecords.Records)
-        {
-            if (record == null || record.SuspectData == null) continue;
-            if (record.isKilled || record.isReplacement) continue;
-            if (record.SuspectData.fullMutantDialogue == null) continue;
-            if (record.SuspectData.CharacterPrefab == null) continue;
-            if (runRecords.IsFullMutantInstanceActive(record.SuspectData)) continue;
-            if (shiftSuspects.Contains(record.SuspectData)) continue;
-            if (record.IsOnQuarantineCooldown(currentDay)) continue;
-            if (IsExcludedToday(activeDay, record.SuspectData)) continue;
-            if (runRecords.GetRemainingQuarantineDays(record, currentDay) > 0) continue;
-
-            bool seen = record.daysShown > 0;
-            bool neverQuarantined = record.quarantinedOnDay < 0;
-
-            if (!seen)
-                tiers[3].Add(record);
-            else if (!neverQuarantined)
-                tiers[2].Add(record);
-            else if (record.infectionScore >= activeDay.ForcedFullMutantMinScore)
-                tiers[0].Add(record);
-            else
-                tiers[1].Add(record);
-        }
-
-        for (int t = 1; t < tiers.Length; t++)
-            tiers[t].Sort((a, b) => b.infectionScore.CompareTo(a.infectionScore));
-
-        var chosen = new List<SuspectRecord>(desiredCount);
-
-        for (int t = 0; t < tiers.Length && chosen.Count < desiredCount; t++)
-        {
-            List<SuspectRecord> pool = tiers[t];
-            while (chosen.Count < desiredCount && pool.Count > 0)
-            {
-                int pick = t == 0 ? UnityEngine.Random.Range(0, pool.Count) : 0;
-                SuspectRecord record = pool[pick];
-                pool.RemoveAt(pick);
-                chosen.Add(record);
-
-                if (t > 0)
-                    Debug.Log($"[DailySuspectManager] ForceEarlyFullMutants fallback tier {t} — picked '{record.SuspectData.name}' (score {record.infectionScore}, daysShown {record.daysShown}, quarantinedOnDay {record.quarantinedOnDay}).");
-            }
-        }
-
-        return chosen;
-    }
-
     private void InjectFullMutantSlots()
     {
         SuspectRunRecords runRecords = SuspectRunRecords.Instance;
@@ -876,27 +741,6 @@ public class DailySuspectManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Number of slots already in today's lineup that <see cref="InjectFullMutantSlots"/> will flag
-    /// as full mutants on its own (naturally fully mutated or returning legacy mutants). Used by
-    /// <see cref="InjectForcedFullMutantSlots"/> so forced full mutants only top up to the target.
-    /// </summary>
-    private int CountNaturalFullMutantSlots()
-    {
-        SuspectRunRecords runRecords = SuspectRunRecords.Instance;
-        int count = 0;
-        for (int i = 0; i < shiftSuspects.Count; i++)
-        {
-            if (IsFullMutantSlotCandidate(i, runRecords, logSkips: false, out _)) count++;
-        }
-        return count;
-    }
-
-    /// <summary>
-    /// Single eligibility rule for "this lineup slot is a full mutant". Shared by
-    /// <see cref="InjectFullMutantSlots"/> and <see cref="CountNaturalFullMutantSlots"/> so the
-    /// count and the flagging always agree — put any new full-mutant rule here.
-    /// </summary>
     private bool IsFullMutantSlotCandidate(int i, SuspectRunRecords runRecords, bool logSkips, out SuspectRecord record)
     {
         record = null;
@@ -1137,14 +981,29 @@ public class DailySuspectManager : MonoBehaviour
             availableSuspects.Add(suspect);
         }
 
-        for (int i = 0; i < amount && availableSuspects.Count > 0; i++)
+        // Roll once per shift so a large infected population cannot overwhelm the window.
+        // Reject before assigning slots so the next civilian can fill the place.
+        bool allowTurned = !alreadyPicked.Exists(IsTurned) && UnityEngine.Random.value < 0.5f;
+        while (randomSuspects.Count < amount && availableSuspects.Count > 0)
         {
             int randomIndex = UnityEngine.Random.Range(0, availableSuspects.Count);
-            randomSuspects.Add(availableSuspects[randomIndex]);
+            SuspectData candidate = availableSuspects[randomIndex];
             availableSuspects.RemoveAt(randomIndex);
+            if (IsTurned(candidate))
+            {
+                if (!allowTurned || SuspectRunRecords.Instance.IsFullMutantInstanceActive(candidate)) continue;
+                allowTurned = false;
+            }
+            randomSuspects.Add(candidate);
         }
 
         return randomSuspects;
+    }
+
+    private static bool IsTurned(SuspectData suspect)
+    {
+        SuspectRecord record = SuspectRunRecords.Instance?.GetRecord(suspect);
+        return record != null && (record.IsFullyMutated || record.isLegacyMutant);
     }
 
     /// <summary>

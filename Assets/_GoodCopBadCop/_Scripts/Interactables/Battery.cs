@@ -3,6 +3,9 @@ using UnityEngine;
 
 public class Battery : PickableObject
 {
+    // PlacementFeedback plays the battery's dedicated contact sound.
+    protected override bool PlayPickupSoundOnDrop => false;
+
     [SerializeField] private float batteryCapacity = 1f; // Full battery = 1
     
     public float GetBatteryCapacity()

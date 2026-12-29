@@ -880,7 +880,7 @@ public partial class SuspectCharacter : Interactable
     }
 
     [Header("Sounds")]
-    [Tooltip("Played on all clients when a fully-mutated suspect presents at the booth (uncanny arrival sting).")]
+    [Tooltip("Arrival sting for replacements that have not fully turned.")]
     [SerializeField] private AudioClip _uncannyArrivesSound;
 
     [Header("Cameras")]
@@ -1256,6 +1256,25 @@ public partial class SuspectCharacter : Interactable
     /// </summary>
     public bool IsFullMutantInPlay => _isMutant && _fullMutantResolutionPending;
 
+    [SerializeField, LocalizeField] private string[] fullMutantEscapeLines =
+    {
+        "I remember your face!",
+        "Don't follow me!",
+        "I'll find another way in!",
+        "You can't stay in there forever!"
+    };
+
+    internal bool TrySayFullMutantEscapeLine()
+    {
+        if (!IsServer || !_fullMutantFormActive || speaking == null || !speaking.IsSpawned ||
+            DialogueManager.Instance == null || DialogueManager.Instance.IsSpeaking ||
+            ScriptedDialogueRunner.IsMegaphoneBarkActive || fullMutantEscapeLines == null ||
+            fullMutantEscapeLines.Length == 0) return false;
+
+        speaking.Say(fullMutantEscapeLines[UnityEngine.Random.Range(0, fullMutantEscapeLines.Length)]);
+        return true;
+    }
+
     /// <summary>
     /// Server-only. Resolves a still-pending full-mutant encounter as an escape (the resident is
     /// marked as a legacy mutant and its active-instance flag is cleared) without going through
@@ -1504,12 +1523,11 @@ public partial class SuspectCharacter : Interactable
         SetLegsAnimatorsBlend(1f);
     }
 
-    /// <summary>Fired on the server when a suspect at stage 3 or 4 reaches the booth window.</summary>
+    /// <summary>Signals a replacement arrival or scripted scare.</summary>
     public static event Action<SuspectCharacter, int> OnSuspectPresentingUncanny;
 
     /// <summary>
-    /// Fires the same "uncanny presence" signal normally raised when a fully-mutated suspect (or
-    /// a replacement, see <see cref="InitializeAsReplacement"/>) arrives at the booth — this is
+    /// Fires the same "uncanny presence" signal as <see cref="InitializeAsReplacement"/>. This is
     /// what drives <see cref="GlitchController"/>'s screen glitch/film-grain effect. Use this for
     /// scripted encounters that need that same glitch beat without touching InfectionScore or
     /// spawning an actual mutant form (e.g. Ocho's booth jumpscare in <c>OchoBoothEncounter</c>).
@@ -1603,9 +1621,7 @@ public partial class SuspectCharacter : Interactable
         if (record.IsFullyMutated)
         {
             ActivateFullMutantForm();
-            OnSuspectPresentingUncanny?.Invoke(this, record.infectionScore);
             SetMutantVoiceClientRpc(true);
-            PlayUncannyArriveSoundClientRpc();
         }
         else
         {
@@ -1824,7 +1840,7 @@ public partial class SuspectCharacter : Interactable
     public void InitializeAsReplacement()
     {
         InitializeByInfectionStage();
-        // Full mutation already plays its own arrival cue.
+        // Fully turned replacements arrive without the replacement scare.
         if (!_fullMutantFormActive)
         {
             OnSuspectPresentingUncanny?.Invoke(this, 100);

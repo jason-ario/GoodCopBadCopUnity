@@ -33,6 +33,9 @@ public class XRaySwivelController : MonoBehaviour
     }
 
     [Header("Rail Slider")]
+    [SerializeField] private GameObject _rail;
+    [SerializeField] private GameObject _railArt;
+
     [Tooltip("The transform that slides along the horizontal rail to track the monitor's X position.")]
     [SerializeField] private Transform _railSlider;
 
@@ -66,6 +69,16 @@ public class XRaySwivelController : MonoBehaviour
     [Header("Joint Limits")]
     [Tooltip("Per-bone rotation constraints, indexed to match IK Chain. Leave an entry disabled to apply no limit to that bone.")]
     [SerializeField] private JointLimit[] _jointLimits;
+
+    // Leave the networked joystick and maintenance notice outside the moving assembly.
+    public void SetInstalled(bool installed)
+    {
+        enabled = installed;
+        if (_rail) _rail.SetActive(installed);
+        if (_railArt) _railArt.SetActive(installed);
+        if (_railSlider) _railSlider.gameObject.SetActive(installed);
+        if (_monitorTransform) _monitorTransform.gameObject.SetActive(installed);
+    }
 
     private void LateUpdate()
     {

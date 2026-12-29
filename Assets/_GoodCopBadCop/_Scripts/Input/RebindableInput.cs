@@ -104,8 +104,8 @@ namespace GoodCopBadCop.Input
             { GameAction.ToggleMask, "" },
             { GameAction.OpenEmotes, "dpad/up" },
             { GameAction.ZoomHeldItem, "dpad/down" },
-            // B is otherwise only read by on-screen Back buttons / dialogue, which gate gameplay input.
-            { GameAction.Reload, "buttonEast" },
+            // The world interaction ray gets first refusal on X.
+            { GameAction.Reload, "buttonWest" },
             { GameAction.OpenGuidebook, "select" },
             { GameAction.PushToTalk, "" },
             { GameAction.UseItem, "rightTrigger" },
@@ -297,6 +297,8 @@ namespace GoodCopBadCop.Input
             {
                 foreach (KeyValuePair<GameAction, string> pair in GamepadControls)
                 {
+                    if (pair.Key == GameAction.Interact && action == GameAction.Reload ||
+                        pair.Key == GameAction.Reload && action == GameAction.Interact) continue;
                     if (pair.Key != action && pair.Value == controlPath)
                     {
                         swapped = pair.Key;

@@ -114,9 +114,6 @@ public abstract class AmmoPickup : PickableObject, IAmmoProvider
             return;
         }
 
-        if (_loadSound != null)
-            SFXController.Instance.Play(_loadSound);
-
         LoadIntoReserveServerRpc();
     }
 
@@ -140,27 +137,26 @@ public abstract class AmmoPickup : PickableObject, IAmmoProvider
         int accepted = reserve.Add(AmmoType, current);
         int remaining = current - accepted;
         _amount.Value = remaining;
+        if (accepted > 0)
+            AmmoLoadedClientRpc(remaining == 0, new ClientRpcParams
+            {
+                Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
+            });
 
         if (remaining > 0)
-        {
             reserve.NotifyFull(AmmoType);
-            return;
-        }
-
-        DestroyHeldPickupClientRpc(new ClientRpcParams
-        {
-            Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } }
-        });
     }
 
     /// <summary>
-    /// Received only by the holder once the pickup is empty. Unequips it through
+    /// Confirm successful transfers to the holder. Unequip empty pickups through
     /// <see cref="PlayerPickupController.DestroyEquippedItem"/> (which also despawns it) so the
     /// hand, arm containers, and inventory slot are cleared on the holder's machine.
     /// </summary>
     [ClientRpc]
-    private void DestroyHeldPickupClientRpc(ClientRpcParams clientRpcParams = default)
+    private void AmmoLoadedClientRpc(bool empty, ClientRpcParams clientRpcParams = default)
     {
+        if (_loadSound && SFXController.Instance) SFXController.Instance.Play(_loadSound);
+        if (!empty) return;
         PlayerPickupController ppc = PlayerInstance.Instance != null
             ? PlayerInstance.Instance.PlayerPickupController
             : null;

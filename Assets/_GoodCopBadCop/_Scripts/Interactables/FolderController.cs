@@ -899,11 +899,13 @@ public class FolderController : PickableObject
     public override void OnEquipped(PlayerPickupController player)
     {
         base.OnEquipped(player);
+        // ObjectContainer also equips a non-networked body copy before the real folder.
+        if (!IsSpawned) return;
         OnFolderEquipped?.Invoke(this);
 
         // Notify the server so server-side tutorial coroutines that wait on OnFolderEquipped
         // receive the event even when a non-host client picks up the folder.
-        NotifyFolderEquippedServerRpc();
+        if (!IsServer) NotifyFolderEquippedServerRpc();
 
         if (isOpen.Value)
         {
@@ -917,11 +919,8 @@ public class FolderController : PickableObject
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void NotifyFolderEquippedServerRpc()
     {
-        // On the host/server the local OnFolderEquipped already fired in OnEquipped.
-        // Only re-fire for a dedicated server (IsHost is false) or when the picking
-        // client is not the host.
-        if (!IsHost)
-            OnFolderEquipped?.Invoke(this);
+        // Only remote owners send this, including when the server is also a player.
+        OnFolderEquipped?.Invoke(this);
     }
 
     /// <summary>

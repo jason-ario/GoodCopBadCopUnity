@@ -82,7 +82,9 @@ namespace GoodCopBadCop.Bunker
             {
                 bool found = (mask & (1 << i)) != 0;
                 fragments[i].mountedPiece.SetActive(found);
-                fragments[i].pickup.SetAvailable(!found);
+                // Keep saved wall sections even while their world pickups are unplaced.
+                if (fragments[i].pickup != null)
+                    fragments[i].pickup.SetAvailable(!found);
             }
             entranceMarker.SetActive(mask == (1 << fragments.Length) - 1);
         }

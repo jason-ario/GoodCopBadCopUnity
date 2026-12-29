@@ -30,6 +30,7 @@ using TMPro;
 /// navigator). Null list entries are ignored. Screens without a navigator in their prefab can add one at
 /// runtime with <see cref="EnsureOn"/>.
 /// </summary>
+[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // ResetStatics clears both frame stamps.
 public class GamepadMenuNavigator : MonoBehaviour
 {
     [Tooltip("Initial-focus priority order. Only active, interactable entries are used. Empty or all-null = child order.")]
@@ -51,6 +52,18 @@ public class GamepadMenuNavigator : MonoBehaviour
     // Several navigators can be active at once (nested screens, duplicate components); only one
     // fallback move may happen per frame.
     private static int _lastFallbackMoveFrame = -1;
+    private static int _lastMenuCloseFrame = -1;
+
+    // Submit may deactivate the selected menu before gameplay polls the same button.
+    public static bool OwnsSubmit
+    {
+        get
+        {
+            if (_lastMenuCloseFrame == Time.frameCount) return true;
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            return selected != null && selected.GetComponentInParent<GamepadMenuNavigator>() != null;
+        }
+    }
 
     private Vector2 _lastMousePosition;
     private bool _hasMouseBaseline;
@@ -64,7 +77,7 @@ public class GamepadMenuNavigator : MonoBehaviour
     private readonly List<CanvasGroup> _canvasGroupBuffer = new List<CanvasGroup>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => _lastFallbackMoveFrame = -1;
+    private static void ResetStatics() => _lastFallbackMoveFrame = _lastMenuCloseFrame = -1;
 
     // ─── Runtime setup ──────────────────────────────────────────────────────
 
@@ -128,6 +141,7 @@ public class GamepadMenuNavigator : MonoBehaviour
 
     private void OnDisable()
     {
+        _lastMenuCloseFrame = Time.frameCount;
         if (EventSystem.current == null) return;
 
         // Only drop the selection if it's ours, so a menu opened in the same frame keeps its focus.

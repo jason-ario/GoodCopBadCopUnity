@@ -214,6 +214,19 @@ public class XRayCamera : MonoBehaviour
     /// <summary>Monitor screen renderer (null on a full-view preview camera).</summary>
     public Renderer ScreenRenderer => _screenRenderer;
 
+    public void SetRepaired(bool repaired)
+    {
+        // Disable the feed object so distance-based component reactivation cannot
+        // restart the camera. Black out the last frame still in the render texture.
+        gameObject.SetActive(repaired);
+        if (repaired || !_screenRenderer) return;
+        _screenBlock ??= new MaterialPropertyBlock();
+        _screenRenderer.GetPropertyBlock(_screenBlock);
+        _screenBlock.SetColor(TintId, Color.black);
+        _screenBlock.SetColor(ScreenBackgroundId, Color.black);
+        _screenRenderer.SetPropertyBlock(_screenBlock);
+    }
+
     /// <summary>Preview mode only: scans <paramref name="root"/> (a suspect instance in a preview scene) right away.</summary>
     public void ScanPreviewRoot(GameObject root)
     {

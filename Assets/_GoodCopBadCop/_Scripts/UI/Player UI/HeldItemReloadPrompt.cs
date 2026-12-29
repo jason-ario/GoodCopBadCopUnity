@@ -69,7 +69,12 @@ public class HeldItemReloadPrompt : MonoBehaviour, IIconPromptDriver
 
         PlayerInstance player = PlayerInstance.Instance;
         PlayerPickupController pickup = player != null ? player.PlayerPickupController : null;
-        if (pickup == null || !(pickup.HeldObject is IInventoryReloadable weapon) || !weapon.NeedsReload)
+        if (pickup == null || !(pickup.HeldObject is IInventoryReloadable weapon) ||
+            !weapon.NeedsReload || pickup.HeldObject.IsReloading)
+            return false;
+        if (ActiveInputDeviceTracker.IsGamepad &&
+            RebindableInput.GetGamepadControl(GameAction.Reload) == RebindableInput.GetGamepadControl(GameAction.Interact) &&
+            player.TryGetComponent<PlayerInteractionController>(out var interaction) && interaction.HasWorldInteractTarget)
             return false;
 
         // Only prompt when R would actually do something: the reserve must hold this weapon's ammo type.

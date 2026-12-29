@@ -15,6 +15,7 @@ public static class SplitJawBaker
     const string Output = Root + "_Models/Split Jaw";
     static readonly (string name, int expected, int[] lip, int[] chin, float size)[] Profiles =
     {
+        ("Tengiz Kakulia", 7660, new[]{3730,3727,3726,3728,3729,3739,3911,3909,3907}, new[]{3729,3725,3724,3694,3691,3688,3685,3684,3682,3680}, 1.176f),
         ("Sandro", 644, new[]{256,171,170,168,165,164,159,155}, new[]{165,166,286,152,153,110,111}, 1f),
         ("Nini", 216, new[]{76,74,72}, new[]{74,77,81,80,85,34,25}, .84f),
         ("Lasha", 212, new[]{35,41,36}, new[]{41,34,33,30,22,14}, .79f),
@@ -35,7 +36,7 @@ public static class SplitJawBaker
             var actor = prefab.GetComponentsInChildren<Animator>(true).First(a => a.isHuman);
             var head = actor.GetBoneTransform(HumanBodyBones.Head);
             var skin = actor.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(r => r.sharedMesh &&
-                r.sharedMesh.vertexCount == config.expected && r.sharedMaterial.name.ToLowerInvariant().Contains(config.name == "Nini" ? "face" : "head"));
+                r.sharedMesh.vertexCount == config.expected && r.sharedMaterial.name.ToLowerInvariant().Contains(config.name == "Tengiz Kakulia" ? "tengiz" : config.name == "Nini" ? "face" : "head"));
             var mesh = skin.sharedMesh;
             int bone = Array.IndexOf(skin.bones, head);
             if (bone < 0 || mesh.subMeshCount != 1 || mesh.blendShapeCount != 0 || mesh.uv.Length != config.expected)
@@ -164,7 +165,8 @@ public static class SplitJawBaker
                 var q = v[i];
                 // The newly exposed rim and all attached tissue share a rigid head anchor.
                 // Preserve the painter's original neck weights outside the cut.
-                float influence = Ease(.067f,.126f,q.z) * (1-Ease(.079f,.125f,Abs(q.x)));
+                // On single-mesh residents keep the chest and apron out of the jaw.
+                float influence = q.y < -.22f ? 0f : Ease(.067f,.126f,q.z) * (1-Ease(.079f,.125f,Abs(q.x)));
                 var weight = boneWeights[i];
                 if (influence >= .999f || lip.Contains(i) || chin.Contains(i)) weight = rigid;
                 else if (weight.boneIndex0 == head)
@@ -209,7 +211,7 @@ public static class SplitJawBaker
                 for (int i = 0; i < from.Length; i++)
                 {
                     var q = v[from[i]];
-                    float w = Ease(.07f,.13f,q.z) * (1-Ease(.012f,.06f,q.y))
+                    float w = q.y < -.22f ? 0f : Ease(.07f,.13f,q.z) * (1-Ease(.012f,.06f,q.y))
                         * (1-Ease(.073f,.115f,Abs(q.x))) * Ease(.003f,.45f,amount);
                     normal[i] = V.Slerp(normals[from[i]], normal[i], w*.78f);
                 }
@@ -255,7 +257,7 @@ public static class SplitJawBaker
                 var p=v[i];
                 float x=p.x-v[lips[mid]].x,y=p.y,z=p.z,ax=Abs(x);
                 float w=Ease(.073f,.15f,z)*(1-Ease(.069f,.119f,ax));
-                if(region==4||w<1e-4f)return p;
+                if(y<-.22f||region==4||w<1e-4f)return p;
                 if(region==3||i==lips[0]||i==lips[lips.Length-1])
                     return p+new V(.006f*Sign(x),.002f,-.003f)*gape;
                 float depth=Clamp01((y0-y)/(.091f));

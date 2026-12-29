@@ -162,7 +162,7 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
         base.OnStartUse();
 
         PlayerAnimationController anim = playerPickupController != null ? playerPickupController.PlayerAnimationController : null;
-        if (!_fireGate.CanFire(anim))
+        if (IsReloading || !_fireGate.CanFire(anim))
             return;
 
         if (_roundsRemaining.Value <= 0)
@@ -654,14 +654,18 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
         int taken = reserve.Take(ReserveAmmoType, needed);
         if (taken <= 0) return;
 
+        bool empty = _roundsRemaining.Value == 0;
         _roundsRemaining.Value += taken;
-        PlayReloadSoundClientRpc();
+        PlayReloadSoundClientRpc(empty);
     }
 
-    /// <summary>Plays the reload sound at the pistol on every client after a successful reload.</summary>
+    internal bool ReloadFromEmpty { get; private set; }
+
     [ClientRpc]
-    private void PlayReloadSoundClientRpc()
+    private void PlayReloadSoundClientRpc(bool empty)
     {
+        ReloadFromEmpty = empty;
+        BeginReloadMotion(1.85f);
         if (_reloadSound != null)
             SFXController.Instance.PlayAtPosition(_reloadSound, transform.position);
     }

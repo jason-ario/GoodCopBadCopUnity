@@ -2195,8 +2195,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 2
-  m_Color: {r: 1, g: 0.84, b: 0.68, a: 1}
-  m_Intensity: 0.52
+  m_Color: {r: 0.95, g: 0.98, b: 1, a: 1}
+  m_Intensity: 2.2
   m_Range: 4.6
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.802082
@@ -2562,8 +2562,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 2
-  m_Color: {r: 1, g: 0.84, b: 0.68, a: 1}
-  m_Intensity: 0.33
+  m_Color: {r: 0.95, g: 0.98, b: 1, a: 1}
+  m_Intensity: 2.2
   m_Range: 4.6
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.802082
@@ -45323,7 +45323,7 @@ Transform:
   m_GameObject: {fileID: 6627767342074542620}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.4383999, y: 1.2428, z: -7.7847996}
+  m_LocalPosition: {x: 0, y: 1.24, z: -7.78}
   m_LocalScale: {x: 1.24, y: 1.24, z: 1.24}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -45339,8 +45339,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 2
-  m_Color: {r: 1, g: 0.95, b: 0.9, a: 1}
-  m_Intensity: 0.52
+  m_Color: {r: 0.95, g: 0.98, b: 1, a: 1}
+  m_Intensity: 3.6
   m_Range: 5.6
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.802082
@@ -55051,13 +55051,50 @@ GameObject:
   m_Component:
   - component: {fileID: 3166399854726208367}
   - component: {fileID: 896421544999899765}
-  m_Layer: 0
+  - component: {fileID: 7482826176322101051}
+  - component: {fileID: 7482826176322101052}
+  m_Layer: 2
   m_Name: Quarantine Ward
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!65 &7482826176322101051
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8113272772229989052}
+  m_Material: {fileID: 0}
+  m_IsTrigger: 1
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 22.18, y: 5.54, z: 17.12}
+  m_Center: {x: 0, y: 0.78, z: 2.27}
+--- !u!114 &7482826176322101052
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8113272772229989052}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eae3ab5d1071d294e9b93b6aae53e00a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GoodCopBadCop.EnvironmentSystem.BunkerFogZone
+  alwaysLit: 1
+  darkenVolumetricFog: 1
+  ambientTint: {r: 0.63, g: 0.66, b: 0.62, a: 1}
+  transitionSeconds: 0.7
+  entranceFadeDistance: 2.6
+  entranceOpacity: 0.76
+  poweredFogColor: {r: 0.92, g: 0.95, b: 0.91, a: 1}
+  poweredFogDensity: 0.018
+  poweredVolumetricFogColor: {r: 0.87, g: 0.91, b: 0.85, a: 1}
+  poweredVolumetricDensityMultiplier: 0.15
 --- !u!4 &3166399854726208367
 Transform:
   m_ObjectHideFlags: 0
@@ -59121,7 +59158,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &5661169894521774106
 Transform:
   m_ObjectHideFlags: 0

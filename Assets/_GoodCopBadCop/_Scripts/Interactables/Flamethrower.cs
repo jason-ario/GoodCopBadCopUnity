@@ -266,7 +266,7 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     {
         base.OnStartUse();
 
-        if (_fuel.Value <= 0f) return;
+        if (IsReloading || _fuel.Value <= 0f) return;
 
         StartFlame();
         SetFiringServerRpc(true);
@@ -748,6 +748,7 @@ public class Flamethrower : PickableObject, IAmmoProvider, IInventoryReloadable
     [ClientRpc]
     private void PlayReloadSoundClientRpc()
     {
+        BeginReloadMotion(2.35f);
         if (_reloadSound != null)
             SFXController.Instance.PlayAtPosition(_reloadSound, transform.position);
     }

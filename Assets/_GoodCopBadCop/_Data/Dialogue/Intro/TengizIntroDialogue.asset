@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec4ba6a512adabf4b8a74985cb2f4d14, type: 3}
+  m_Name: TengizIntroDialogue
+  m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
+  isForced: 1
+  nodes:
+  - type: 0
+    npcLine: Tengiz Kakulia. Here, take the papers. Watch the string, there's a parcel underneath.
+    animationTrigger: Talk1
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 1
+    npcLine: Soup bones. For the family at number six. Their boy's just getting his strength back.
+    animationTrigger: Talk3
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: Do they owe you money?
+      npcResponse: For bones? No. His mother once sat up all night with our Irina.
+      npcFollowUp: 
+      animationTrigger: TalkLookAway
+      playLaughSfx: 0
+    - playerChoiceText: Who tied the parcel?
+      npcResponse: My wife, Mzia. See that little bow? My fingers are too big.
+      npcFollowUp: 
+      animationTrigger: Talk2
+      playLaughSfx: 0
+  - type: 1
+    npcLine: We met when she brought a loaf from the bakery over the bridge to my butcher stall.
+    animationTrigger: Talk1
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices:
+    - playerChoiceText: Ever disagree about a cut?
+      npcResponse: Forty years over the thickness of a slice. I still cut it her way.
+      npcFollowUp: 
+      animationTrigger: TalkLookAway
+      playLaughSfx: 0
+    - playerChoiceText: What if someone troubles your family?
+      npcResponse: Then they talk to me. Once.
+      npcFollowUp: 
+      animationTrigger: Talk2
+      playLaughSfx: 0
+  - type: 0
+    npcLine: Take the parcel if you have to. Just see it gets to number six.
+    animationTrigger: Talk2
+    cameraTrigger: 
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []

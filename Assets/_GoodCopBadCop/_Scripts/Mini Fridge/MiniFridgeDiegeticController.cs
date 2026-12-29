@@ -18,6 +18,7 @@ public class MiniFridgeDiegeticController : DiegeticViewController
     // ─── Runtime state ────────────────────────────────────────────────────────
 
     private MiniFridge _fridge;
+    protected override bool UsesPointer => true;
     private PickableObject _lastHovered;
     private readonly RaycastHit[] _hitBuffer = new RaycastHit[32];
 
@@ -77,7 +78,7 @@ public class MiniFridgeDiegeticController : DiegeticViewController
         Camera cam = RaycastCamera;
         if (cam == null) return;
 
-        Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+        Ray ray = cam.ScreenPointToRay(PointerPosition);
         PickableObject hovered = FindHoveredItem(ray);
 
         if (hovered != _lastHovered)
@@ -93,7 +94,7 @@ public class MiniFridgeDiegeticController : DiegeticViewController
             _lastHovered = hovered;
         }
 
-        if (Input.GetMouseButtonDown(0) && hovered != null)
+        if (PointerDown && hovered != null)
             TryPickUp(hovered);
     }
 

@@ -132,28 +132,6 @@ public abstract class DayBase : MonoBehaviour
     [Tooltip("When true, the 'Follow the Trail' event can trigger on this day.")]
     public bool CanFollowTrailEvent;
 
-    [Header("Demo — Force Early Full Mutants")]
-    [Tooltip("Demo-only override. When true, DailySuspectManager forces 1–2 suspects the player has " +
-             "already seen in a previous shift — and never sent to quarantine — to appear in today's " +
-             "lineup as full mutants, bypassing the normal day-by-day infection pacing. Selected " +
-             "suspects still need a fullMutantDialogue assigned on their SuspectData. Leave false for " +
-             "normal campaign days; use only to showcase full mutants earlier for a demo/build.")]
-    public bool ForceEarlyFullMutants;
-
-    [Tooltip("Target number of full mutants in today's lineup (1 or 2). Full mutants already drawn " +
-             "naturally count toward it — the override only forces the shortfall, and fills any " +
-             "unneeded forced slot with a regular suspect so the lineup length never shrinks. " +
-             "Ignored when ForceEarlyFullMutants is false.")]
-    [Range(1, 2)]
-    public int ForcedFullMutantCount = 1;
-
-    [Tooltip("Preferred minimum infection score (0–100) for a previously-seen suspect to be picked by " +
-             "ForceEarlyFullMutants. Suspects at or above it are picked first; if none qualify, the override " +
-             "falls back to the highest-scoring seen suspects, then ones whose quarantine has ended, then " +
-             "never-seen suspects — so the forced full mutants still appear.")]
-    [Range(0, 100)]
-    public int ForcedFullMutantMinScore = 45;
-
     [Header("Demo — Guaranteed Kill Verdicts")]
     [Tooltip("Minimum number of suspects in today's lineup whose anomaly total lands in the " +
              "disposition chart's Eliminate band (mutation score 8), so the red stamp is the " +
