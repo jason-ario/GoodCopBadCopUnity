@@ -3967,6 +3967,13 @@ public partial class MutantEnemy : NetworkBehaviour
 
     // ── Damage / Death ─────────────────────────────────────────────────────────
 
+    // Residents can chip away at an attacker but cannot finish the encounter unaided.
+    internal void TakeResidentCounterhit(Vector3 hitPoint)
+    {
+        if (!IsServer || _health <= 1f) return;
+        TakeDamage(Mathf.Min(.5f, _health - 1f), hitPoint);
+    }
+
     /// <summary>
     /// Apply damage to this enemy. Call from the server (e.g. from a weapon script).
     /// No-op when <see cref="_ignoreFriendlyFireDamage"/> is set. Dormant mutants normally

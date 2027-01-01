@@ -538,7 +538,7 @@ public class Pistol : PickableObject, IAmmoProvider, IInventoryReloadable
             if (suspect == null) return;
 
             if (suspect.IsDead) suspect.PlayCorpseHitEffect(hitPoint);
-            else                suspect.PlayHarmlessHitReaction(hitPoint);
+            else                suspect.ReceiveWeaponHit(hitPoint);
             return;
         }
 

@@ -688,7 +688,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
                 if (suspect == null) continue;
 
                 if (suspect.IsDead) suspect.PlayCorpseHitEffect(suspectPoints[i]);
-                else                suspect.PlayHarmlessHitReaction(suspectPoints[i]);
+                else                suspect.ReceiveWeaponHit(suspectPoints[i]);
             }
         }
 

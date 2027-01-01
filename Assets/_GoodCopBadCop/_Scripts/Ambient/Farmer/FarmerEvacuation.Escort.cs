@@ -6,11 +6,7 @@ namespace GoodCopBadCop.Ambient
 {
     public sealed partial class FarmerEvacuation
     {
-        const float FollowDistance = 1.55f;
-        readonly Queue<Vector3> _trail = new();
-        ulong _leader = ulong.MaxValue;
-        Vector3 _lastPoint;
-        bool _moving, _running;
+        readonly FieldEscort _escort = new();
         readonly EscortCuffs _cuffs = new();
 
         public bool IsEscort => Status == FarmStatus.Escorting;
@@ -70,27 +66,56 @@ namespace GoodCopBadCop.Ambient
             else Lead(id);
         }
 
-        void Lead(ulong id)
+        void Lead(ulong id) => _escort.Lead(_farmer, id);
+        void StopEscort() => _escort.StopEscort();
+
+        void Update()
         {
-            _leader = id;
-            _trail.Clear();
-            _lastPoint = transform.position;
+            if (IsSpawned && IsServer && IsEscort) _escort.Tick();
         }
 
-        void StopEscort()
+        void LateUpdate()
         {
-            Lead(ulong.MaxValue);
-            if (_moving && _farmer && _farmer.IsSpawned && IsServer) _farmer.SetLocomotionState(false);
+            if (!IsSpawned || !IsEscort || !QuarantineWard.Instance) return;
+            Animator a = _farmer.animator;
+            if (!a || !a.isHuman || !a.isActiveAndEnabled) return;
+            _cuffs.Apply(a, transform, 1);
+        }
+
+        void RemoveCuffs() => _cuffs.Clear();
+    }
+
+    internal sealed class FieldEscort
+    {
+        SuspectCharacter _subject;
+        const float FollowDistance = 1.55f;
+        readonly Queue<Vector3> _trail = new();
+        ulong _leader = ulong.MaxValue;
+        Vector3 _lastPoint;
+        bool _moving, _running;
+
+        public void Lead(SuspectCharacter subject, ulong id)
+        {
+            _subject = subject;
+            _leader = id;
+            _trail.Clear();
+            _lastPoint = _subject.transform.position;
+        }
+
+        public void StopEscort()
+        {
+            if (!_subject) return;
+            Lead(_subject, ulong.MaxValue);
+            if (_moving && _subject && _subject.IsSpawned && _subject.IsServer) _subject.SetLocomotionState(false);
             _moving = _running = false;
         }
 
         // The farm and checkpoint sit on disconnected NavMesh islands. Follow
         // the officer's actual turns through fences and doorways on the server.
-        void Update()
+        public void Tick()
         {
-            if (!IsSpawned || !IsServer) return;
-            if (!IsEscort || _leader == ulong.MaxValue) return;
-            if (!NetworkManager.ConnectedClients.TryGetValue(_leader, out var client) || !client.PlayerObject ||
+            if (!_subject || !_subject.IsSpawned || !_subject.IsServer || _leader == ulong.MaxValue) return;
+            if (!NetworkManager.Singleton.ConnectedClients.TryGetValue(_leader, out var client) || !client.PlayerObject ||
                 (client.PlayerObject.TryGetComponent<PlayerHealth>(out var hp) && hp.IsDead))
             {
                 StopEscort();
@@ -111,41 +136,32 @@ namespace GoodCopBadCop.Ambient
                 _lastPoint = feet;
                 _trail.Enqueue(feet);
             }
-            float gap = Vector3.Distance(transform.position, feet);
+            float gap = Vector3.Distance(_subject.transform.position, feet);
             bool walk = _trail.Count > 0 && gap > (_moving ? FollowDistance : FollowDistance + .35f);
             bool run = walk && gap > (_running ? 3f : 5f);
             if (walk != _moving || run != _running)
             {
                 _moving = walk;
                 _running = run;
-                _farmer.SetLocomotionState(walk, run, true);
+                _subject.SetLocomotionState(walk, run, true);
             }
             if (!walk) return;
             float remaining = (run ? 6.4f : 3.35f) * Time.deltaTime;
             while (remaining > 0 && _trail.Count > 0)
             {
                 Vector3 target = _trail.Peek();
-                Vector3 delta = target - transform.position;
+                Vector3 delta = target - _subject.transform.position;
                 float distance = delta.magnitude;
-                transform.position = Vector3.MoveTowards(transform.position, target, remaining);
+                _subject.transform.position = Vector3.MoveTowards(_subject.transform.position, target, remaining);
                 delta.y = 0;
                 if (delta.sqrMagnitude > .001f)
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(delta), 420 * Time.deltaTime);
+                    _subject.transform.rotation = Quaternion.RotateTowards(_subject.transform.rotation, Quaternion.LookRotation(delta), 420 * Time.deltaTime);
                 if (distance > remaining) break;
                 remaining -= distance;
                 _trail.Dequeue();
             }
         }
 
-        void LateUpdate()
-        {
-            if (!IsSpawned || !IsEscort || !QuarantineWard.Instance) return;
-            Animator a = _farmer.animator;
-            if (!a || !a.isHuman || !a.isActiveAndEnabled) return;
-            _cuffs.Apply(a, transform, 1);
-        }
-
-        void RemoveCuffs() => _cuffs.Clear();
     }
 
     // Shared wrist solve and actual pickup mesh for field and checkpoint arrests.

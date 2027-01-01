@@ -86,17 +86,30 @@ public class FootstepsAudio : MonoBehaviour
         if (audioSource == null)
             return;
 
-        AudioClip[] clips = ResolveClipSet();
-
-        if (clips == null || clips.Length == 0)
-            return;
-
-        AudioClip clip = clips[Random.Range(0, clips.Length)];
+        AudioClip clip = MetalStep();
+        if (!clip)
+        {
+            AudioClip[] clips = ResolveClipSet();
+            if (clips == null || clips.Length == 0) return;
+            clip = clips[Random.Range(0, clips.Length)];
+        }
 
         audioSource.pitch = 1f + Random.Range(-pitchRandomness, pitchRandomness);
         audioSource.PlayOneShot(clip);
 
         _footstepParticles?.EmitStep(movementController != null && movementController.IsRunning);
+    }
+
+    private AudioClip MetalStep()
+    {
+        if (!_characterController) return null;
+        var bounds = _characterController.bounds;
+        var origin = bounds.center;
+        origin.y = bounds.min.y + .45f;
+        if (!Physics.Raycast(origin, Vector3.down, out var hit, 1f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
+        var surface = hit.collider.GetComponentInParent<MetalFootstepSurface>();
+        return surface ? surface.step : null;
     }
 
     private AudioClip[] ResolveClipSet()

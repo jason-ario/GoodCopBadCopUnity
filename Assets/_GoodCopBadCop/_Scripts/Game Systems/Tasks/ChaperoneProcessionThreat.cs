@@ -1,9 +1,7 @@
 /// <summary>
 /// Day 5 "Protect the Residents" guidebook/HUD task. Added locally on every client by
 /// <see cref="LampDayEvent"/> from its replicated phase, so it shows identically for host,
-/// clients and late joiners. The mutant count comes from the event's replicated NetworkVariable.
-/// The task is framed as protecting the procession, but villagers can't be hurt: mutants hunt the
-/// players, who kill each one and survive to the bonfire.
+/// clients and late joiners. Combat warnings come from the villagers.
 /// </summary>
 public class ChaperoneProcessionThreat : ISystemicThreat
 {
@@ -15,7 +13,6 @@ public class ChaperoneProcessionThreat : ISystemicThreat
     }
 
     private Step _step = Step.MeetProcession;
-    private int _mutantsRemaining;
 
     public string ThreatName => _step == Step.MeetProcession
         ? Loc.N("Go to the Lamp Day Festival")
@@ -25,8 +22,7 @@ public class ChaperoneProcessionThreat : ISystemicThreat
     public string ThreatDescription => _step switch
     {
         Step.MeetProcession => Loc.N("Go to the Lamp Day festival at the edge of the woods and talk to one of the villagers."),
-        Step.Escort when _mutantsRemaining > 0 => Loc.N("Mutants are attacking the procession! Kill them and stay alive."),
-        Step.Escort => Loc.N("Walk with the procession to the bonfire. Kill any mutants that come out of the woods."),
+        Step.Escort => Loc.N("Walk with the procession to the bonfire. Kill the attacking mutants so the residents can keep moving."),
         Step.Arrived => Loc.N("The procession reached the bonfire."),
         _ => string.Empty,
     };
@@ -37,13 +33,12 @@ public class ChaperoneProcessionThreat : ISystemicThreat
     public void BeginNightPhase() { }
     public void EndNightPhase() { }
 
-    public void SetState(Step step, int mutantsRemaining)
+    public void SetState(Step step)
     {
-        if (_step == step && _mutantsRemaining == mutantsRemaining)
+        if (_step == step)
             return;
 
         _step = step;
-        _mutantsRemaining = mutantsRemaining;
         TaskRegistry.Instance?.NotifyTaskStateChanged();
     }
 }

@@ -20,6 +20,8 @@ public class HighTemperatureAnomaly : VitalsAnomaly
     /// <summary>Target temperature the thermometer ramps toward for this suspect.</summary>
     public float ElevatedTemperature => elevatedTemperature;
 
+    internal void SetReading(float temperature) => elevatedTemperature = temperature;
+
     /// <summary>Per-reading jitter range (±) applied on top of ElevatedTemperature.</summary>
     public float JitterRange => jitterRange;
 

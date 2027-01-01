@@ -10,9 +10,9 @@ using UnityEngine;
 /// and talking to one at the bonfire plays that villager's own bonfire chat.</item>
 /// <item>Attaches the local, purely cosmetic torch prop to the right hand.</item>
 /// </list>
-/// Villagers are not mutant targets and can't be killed: Lamp Day mutants hunt the players only.
+/// Villagers can be attacked during the march.
 /// </summary>
-public class LampDayVillager : TorchBearer, ISuspectTalkOverride
+public partial class LampDayVillager : TorchBearer, ISuspectTalkOverride, IMutantTarget
 {
     private LampDayEvent _owner;
     private SuspectCharacter _character;
@@ -35,6 +35,7 @@ public class LampDayVillager : TorchBearer, ISuspectTalkOverride
     public float NextRepathTime { get; set; }
     /// <summary>True once this villager has reached its standing position at the bonfire.</summary>
     public bool ReachedFinalSpot { get; set; }
+    public float BlockedSeconds { get; set; }
     /// <summary>Standing position at the bonfire, valid once the procession has arrived.</summary>
     public Vector3 FinalSpot { get; set; }
     /// <summary>Smoothed ground height for the off-NavMesh fallback mover.</summary>
@@ -71,7 +72,112 @@ public class LampDayVillager : TorchBearer, ISuspectTalkOverride
     private float _animSpeedBase = 1f;
     private float _referenceWalkSpeed = 1.1f;
     private float _torchWeight;
-    private float _torchTargetWeight = 1f;
+    private const float ContactDelay = .52f;
+    private float _reactionStart = float.NegativeInfinity;
+    private float _counterAt;
+    private float _counterReach;
+    private MutantEnemy _counterTarget;
+    private float _fear;
+    private AudioSource _song;
+    public Transform MutantTargetTransform => transform;
+    public bool IsMutantTargetAlive => _owner && _owner.Phase == LampDayEvent.LampDayPhase.Marching &&
+        _character && _character.IsSpawned && !_character.IsDead;
+
+    private void OnDestroy() => MutantTargetRegistry.Unregister(this);
+
+    public void TakeMutantHit(float damage, Vector3 hitPoint)
+    {
+        if (!IsMutantTargetAlive || !_character.IsServer) return;
+        _character.PlayHarmlessHitReaction(hitPoint);
+        var attacker = _owner.Attacker;
+        _counterTarget = attacker ? attacker.GetComponent<MutantEnemy>() : null;
+        // Parry the incoming limb. Large mutants can reach a resident from several metres away.
+        _counterReach = attacker ? Vector3.Distance(attacker.position, transform.position) + .35f : 0;
+        _owner.ReactToHitRpc(_character.NetworkObjectId, _counterReach);
+        _counterAt = Time.time + ContactDelay;
+    }
+
+    internal void ReactToHit(float reach)
+    {
+        _reactionStart = Time.time;
+        _counterReach = reach;
+    }
+
+    internal void DefendServer(MutantEnemy enemy, float dt)
+    {
+        Vector3 offset = enemy.transform.position - transform.position;
+        offset.y = 0;
+        if (offset.sqrMagnitude > .01f && offset.sqrMagnitude < 100f)
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(offset), 225f * dt);
+
+        if (!_counterTarget || Time.time < _counterAt) return;
+        bool sameTarget = _counterTarget == enemy;
+        _counterTarget = null;
+        if (!sameTarget || (enemy.transform.position - transform.position).sqrMagnitude > _counterReach * _counterReach ||
+            Vector3.Dot(transform.forward, offset.normalized) < .6f) return;
+
+        var impact = enemy.transform.position + Vector3.up * 1.15f;
+        if (Physics.Linecast(transform.position + Vector3.up * 1.15f, impact, out var hit,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+            !hit.collider.transform.IsChildOf(transform) &&
+            !hit.collider.transform.IsChildOf(enemy.transform)) return;
+        enemy.TakeResidentCounterhit(Vector3.MoveTowards(transform.position + Vector3.up * 1.5f, impact, 1.2f));
+    }
+
+    internal AudioSource SetSong(AudioClip clip)
+    {
+        _song = gameObject.AddComponent<AudioSource>();
+        _song.playOnAwake = false;
+        _song.dopplerLevel = 0;
+        _song.clip = clip;
+        _song.loop = true;
+        _song.spatialBlend = 1f;
+        _song.minDistance = 9f;
+        _song.maxDistance = 45f;
+        _song.rolloffMode = AudioRolloffMode.Linear;
+        _song.volume = 0;
+        return _song;
+    }
+
+    protected override void LateUpdate()
+    {
+        if (IsSinger) PerformSong();
+        if (_fear > 0 && Time.deltaTime > 0 && _character && !_character.HasDeathPose)
+        {
+            foreach (var a in _animators)
+            {
+                if (!a || !a.isActiveAndEnabled || !a.isHuman || a.speed == 0) continue;
+                var chest = a.GetBoneTransform(HumanBodyBones.Chest);
+                var head = a.GetBoneTransform(HumanBodyBones.Head);
+                var arm = a.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                var elbow = a.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                var hand = a.GetBoneTransform(HumanBodyBones.LeftHand);
+                var threat = _owner.Attacker;
+                // Recoil into guard, then drive the free hand forward, keeping the torch upright.
+                float age = Time.time - _reactionStart;
+                float recoil = Mathf.Clamp01(Mathf.Min(age / .09f, (.4f - age) / .31f));
+                float strike = threat && (threat.position - transform.position).sqrMagnitude <= _counterReach * _counterReach
+                    ? Mathf.SmoothStep(0, 1, Mathf.Min((age - .32f) / .2f, (.86f - age) / .34f)) : 0;
+                var spine = a.GetBoneTransform(HumanBodyBones.Spine);
+                if (spine) spine.Rotate(-19 * recoil + 11 * strike, 14 * (strike - recoil), -7 * recoil, Space.Self);
+                bool point = age > .86f && threat && _character.NetworkObjectId % 3 == 1 &&
+                    Vector3.Dot(transform.forward, threat.position - transform.position) > 0;
+                if (chest) chest.Rotate(transform.right, _fear * (point ? 8 : 22), Space.World);
+                if (head) head.Rotate(transform.right, _fear * (point ? -6 : 10), Space.World);
+                if (!arm || !elbow || !hand || !head) continue;
+                Vector3 aim = point ? threat.position + Vector3.up : head.position - transform.right * .22f + transform.forward * .14f;
+                Vector3 reach = point ? aim - arm.position : transform.forward - transform.up * .6f;
+                if (strike > 0)
+                {
+                    aim = Vector3.Lerp(aim, threat.position + transform.up * 1.15f, strike);
+                    reach = Vector3.Lerp(reach, (aim - arm.position).normalized, strike);
+                }
+                arm.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(elbow.position - arm.position, reach), _fear) * arm.rotation;
+                elbow.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(hand.position - elbow.position, aim - elbow.position), _fear) * elbow.rotation;
+            }
+        }
+        base.LateUpdate();
+    }
     private Vector3 _lastPos;
     private float _smoothedSpeed;
     private bool _phaseRandomised;
@@ -80,9 +186,14 @@ public class LampDayVillager : TorchBearer, ISuspectTalkOverride
     {
         _owner = owner;
         _character = character;
+        if (isServer)
+        {
+            character.SetImmuneToDamage(true);
+            MutantTargetRegistry.Register(this);
+        }
 
         // Every peer rolls its own cosmetic pace so the crowd never walks in lock-step.
-        _animSpeedBase = Random.Range(0.88f, 1.12f);
+        _animSpeedBase = Random.Range(0.96f, 1.04f);
         _lastPos = transform.position;
         CacheAnimators();
     }
@@ -112,8 +223,25 @@ public class LampDayVillager : TorchBearer, ISuspectTalkOverride
 
     private void Update()
     {
+        bool marching = _character && !_character.HasDeathPose && _owner && _owner.Phase == LampDayEvent.LampDayPhase.Marching;
+        var attacker = marching ? _owner.Attacker : null;
+        bool danger = attacker && (attacker.position - transform.position).sqrMagnitude < 20f * 20f;
+        bool shaken = _owner && _owner.Shaken;
+        _fear = Mathf.MoveTowards(_fear, danger ? 1 : shaken ? .54f : 0, Time.deltaTime * (danger ? 3 : 1.5f));
+        if (_song)
+        {
+            bool performing = marching || (_owner && _owner.Phase == LampDayEvent.LampDayPhase.Arrived);
+            if (performing && !_song.isPlaying && Time.timeScale > 0)
+            {
+                _song.time = _owner.SongOffset;
+                _song.Play();
+            }
+            bool sing = performing && !shaken && !attacker && !(DialogueManager.Instance && DialogueManager.Instance.IsSpeaking);
+            _song.volume = Mathf.MoveTowards(_song.volume, sing ? .42f : 0, Time.deltaTime * .55f);
+            if (!performing && _song.volume == 0 && _song.isPlaying) _song.Stop();
+        }
         // Torch hold: blend the right-arm layer in on every animator that has it.
-        _torchWeight = Mathf.MoveTowards(_torchWeight, _torchTargetWeight, TorchLayerBlendSpeed * Time.deltaTime);
+        _torchWeight = Mathf.MoveTowards(_torchWeight, HasTorch && _character && !_character.HasDeathPose ? 1f : 0f, TorchLayerBlendSpeed * Time.deltaTime);
 
         // Pace: scale each villager's animator by its own rolled base and its actual ground speed,
         // so feet roughly match the stride and nobody's cycle lines up with their neighbour's.
@@ -127,7 +255,7 @@ public class LampDayVillager : TorchBearer, ISuspectTalkOverride
         _smoothedSpeed = Mathf.Lerp(_smoothedSpeed, instSpeed, 1f - Mathf.Exp(-4f * dt));
 
         float speedMul = _smoothedSpeed > 0.25f
-            ? Mathf.Clamp(_smoothedSpeed / _referenceWalkSpeed, 0.8f, 2.1f)
+            ? Mathf.Clamp(_smoothedSpeed / _referenceWalkSpeed, 0.72f, 1.28f)
             : 1f;
 
         for (int i = 0; i < _animators.Length; i++)
@@ -211,7 +339,7 @@ public abstract class TorchBearer : MonoBehaviour
     private float _gripHeight;
     private float _handFollow;
 
-    protected void LateUpdate()
+    protected virtual void LateUpdate()
     {
         SeatTorch();
     }

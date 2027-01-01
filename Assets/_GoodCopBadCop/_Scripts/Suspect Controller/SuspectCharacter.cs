@@ -2171,15 +2171,23 @@ public partial class SuspectCharacter : Interactable
 
     public override string GetInteractVerb(PlayerInteractionController player)
     {
+        if (TryGetComponent<LampDayWitness>(out var witness))
+        {
+            if (witness.Examining) return Loc.N("Decide fate");
+            if (witness.Leading) return player && QuarantineWard.Instance && QuarantineWard.Instance.AtIntake(player.transform.position)
+                && QuarantineWard.Instance.AtIntake(transform.position) ? Loc.N("Admit to quarantine") : Loc.N("Lead prisoner");
+        }
         if (TryGetComponent<FarmerEvacuation>(out var farmer) && farmer.IsEscort)
             return player && farmer.CanAdmitFrom(player.transform.position) ? Loc.N("Admit to quarantine") : Loc.N("Lead farmer");
         return base.GetInteractVerb(player);
     }
 
     public override bool AcceptsHeldItems => base.AcceptsHeldItems ||
+        (TryGetComponent<LampDayWitness>(out var witness) && witness.Examining) ||
         (TryGetComponent<FarmerEvacuation>(out var farm) && farm.Status == FarmStatus.AwaitingCuffs);
 
     public override bool CanInteractWithItem(PickableObject item) =>
+        (TryGetComponent<LampDayWitness>(out var witness) && witness.CanCuff(item)) ||
         (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item)) || base.CanInteractWithItem(item);
 
     protected override string DefaultInteractVerb => Loc.N("Talk");
@@ -2187,6 +2195,7 @@ public partial class SuspectCharacter : Interactable
     public override string GetItemUseVerb(PlayerInteractionController player, PickableObject item)
     {
         if (_junkItem != null && _junkItem.IsCollectible.Value) return Loc.N("Collect");
+        if (TryGetComponent<LampDayWitness>(out var witness) && witness.CanCuff(item)) return Loc.N("Handcuff");
         if (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item)) return Loc.N("Handcuff");
         if (item is Vaccine) return Loc.N("Vaccinate");
         if (item != null && item.ItemData != null && item.ItemData.name == "Shotgun") return Loc.N("Shoot");
@@ -2578,6 +2587,11 @@ public partial class SuspectCharacter : Interactable
 
     public override void InteractWithItem(PlayerInteractionController playerInteractionController, PickableObject item)
     {
+        if (TryGetComponent<LampDayWitness>(out var witness) && witness.CanCuff(item))
+        {
+            witness.Arrest(item);
+            return;
+        }
         if (TryGetComponent<FarmerEvacuation>(out var farm) && farm.CanCuff(item))
         {
             farm.ApplyCuffs(item);
@@ -2650,6 +2664,8 @@ public partial class SuspectCharacter : Interactable
     {
         if (!IsServer || _isDead || _hasFled)
             return;
+
+        if (amount > 0 && LampDayEvent.Instance && LampDayEvent.Instance.TryStrikeWitness(this)) return;
 
         // World NPCs (Day 1 Soldier, Vlad, guards, scripted walkers) and immune characters still
         // react to being struck, but take no damage and show no gore.
@@ -2726,7 +2742,17 @@ public partial class SuspectCharacter : Interactable
     }
 
     /// <summary>
-    /// Harmless weapon hit (Pistol / Shotgun): never damages, never fires <see cref="OnHit"/>,
+    /// Only the bell ringer awaiting judgment can be executed by an ordinary weapon hit.
+    /// </summary>
+    public void ReceiveWeaponHit(Vector3 point)
+    {
+        if (!IsServer || _isDead || _hasFled) return;
+        if (LampDayEvent.Instance && LampDayEvent.Instance.TryStrikeWitness(this)) return;
+        PlayHarmlessHitReaction(point);
+    }
+
+    /// <summary>
+    /// Harmless weapon hit: never damages, never fires <see cref="OnHit"/>,
     /// never kills. A subject at the booth gets the same visual reaction as a melee strike (hit
     /// particle + <see cref="hitAnimTrigger"/>); world NPCs and immune characters just flinch.
     /// Server-only.
@@ -2919,6 +2945,16 @@ public partial class SuspectCharacter : Interactable
     }
 
     // Reuse after death (guard soldier slots)
+
+    internal bool HasDeathPose => _isDead || _deathVisualsApplied;
+
+    internal void RestoreFallenVillager()
+    {
+        if (HasDeathPose) return;
+        SetCanInteract(false);
+        animator.Play("Base Layer.Die", 0, 1f);
+        DisableLegsAnimators();
+    }
 
     private bool _deathVisualsApplied;
     private readonly System.Collections.Generic.List<LegsAnimator> _legsAnimatorsDisabledOnDeath =

@@ -17,6 +17,18 @@ namespace GoodCopBadCop.EnvironmentSystem
         private readonly List<WaterVolumeBox> _voids = new List<WaterVolumeBox>();
         private bool _dirty = true;
 
+        private void Start()
+        {
+            var mist = Resources.Load<WaterMist>("Water mist");
+            if (!mist) return;
+            foreach (var surface in GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!surface.sharedMaterial || surface.sharedMaterial.shader.name != "GoodCopBadCop/ToxicSludgeWater")
+                    continue;
+                Instantiate(mist, transform).Bind(this, surface);
+            }
+        }
+
         public void MarkDirty() => _dirty = true;
 
         private void EnsureCollected()

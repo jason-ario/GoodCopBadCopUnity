@@ -313,8 +313,42 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         return next;
     }
 
+    // The gate actors despawn after recruitment. Retain their actual prefab order for dusk.
+    private readonly List<SuspectCharacter> _morning = new();
+
+    internal string[] CaptureRoster() => _morning.ConvertAll(p => p.name).ToArray();
+
+    internal void RestoreRoster(string[] names)
+    {
+        _morning.Clear();
+        if (names == null) return;
+        foreach (var key in names)
+        {
+            var prefab = _leaderPrefab && _leaderPrefab.name == key ? _leaderPrefab :
+                _cultistPrefab && _cultistPrefab.name == key ? _cultistPrefab :
+                Array.Find(_cultistPrefabVariants, p => p && p.name == key);
+            if (prefab) _morning.Add(prefab);
+        }
+    }
+
+    internal List<SuspectCharacter> VigilRoster()
+    {
+        if (_morning.Count == _cultistCount && _morning.Count >= 2)
+            return new List<SuspectCharacter>(_morning);
+
+        // Direct dusk starts and saves from before the roster was recorded.
+        var result = new List<SuspectCharacter>();
+        if (!_leaderPrefab || !HasAnyCultistPrefab()) return result;
+        PrepareCultistPrefabBag(_cultistCount - 1);
+        result.Add(NextCultistPrefab());
+        result.Add(_leaderPrefab);
+        while (result.Count < _cultistCount) result.Add(NextCultistPrefab());
+        return result;
+    }
+
     private void SpawnCrowdServer()
     {
+        _morning.Clear();
         // One prefab per non-leader slot (the leader has its own prefab when assigned).
         PrepareCultistPrefabBag(Mathf.Max(1, _cultistCount - (_leaderPrefab != null ? 1 : 0)));
         Vector3 anchorPos = _crowdAnchor.position;
@@ -387,6 +421,17 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
 
     private SuspectCharacter SpawnCultistServer(SuspectCharacter prefab, Vector3 pos, Quaternion rot, string label)
     {
+        var character = SpawnMemberServer(prefab, pos, rot, label);
+        if (!character) return null;
+        _morning.Add(prefab);
+        character.gameObject.AddComponent<CultGateCultist>().Init(this, character);
+        _cultists.Add(character);
+        _cultistIds.Add(character.NetworkObjectId);
+        return character;
+    }
+
+    internal SuspectCharacter SpawnMemberServer(SuspectCharacter prefab, Vector3 pos, Quaternion rot, string label)
+    {
         GameObject go = Instantiate(prefab.gameObject, pos, rot);
         go.name = $"Gate {label} ({prefab.name})";
         SuspectController.Instance?.InjectLegacyDependencies(go);
@@ -404,9 +449,6 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         netObj.Spawn(true);
         character.InitializeClean();
 
-        go.AddComponent<CultGateCultist>().Init(this, character);
-        _cultists.Add(character);
-        _cultistIds.Add(netObj.NetworkObjectId);
         return character;
     }
 

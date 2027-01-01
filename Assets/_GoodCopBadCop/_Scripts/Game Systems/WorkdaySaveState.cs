@@ -30,6 +30,8 @@ public class WorkdaySaveState
     public int Cash;
     public GoodCopBadCop.Hunting.HuntProgress[] Hunts;
     public PickableObjectSaveData[] Pickables = Array.Empty<PickableObjectSaveData>();
+    public string[] LampDayCultists = Array.Empty<string>();
+    public string[] OpenedCaches = Array.Empty<string>();
     public string[] PlayerInventoryItemIds = Array.Empty<string>();
     public AmmoReserveSaveData[] AmmoReserves = Array.Empty<AmmoReserveSaveData>();
     public bool DailyPickupsInitialized;

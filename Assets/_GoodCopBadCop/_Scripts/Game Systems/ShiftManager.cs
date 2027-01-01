@@ -612,6 +612,8 @@ public partial class ShiftManager : NetworkBehaviour
             SuspectIndex = SuspectController.Instance != null ? SuspectController.Instance.SuspectIndex : -1,
             Cash = GlobalHostVariables.Instance != null ? GlobalHostVariables.Instance.money.Value : 0,
             Pickables = PickableObjectRegistry.Instance.CaptureAll(),
+            LampDayCultists = _currentDay == 5 ? CultGateEvent.Instance?.CaptureRoster() : null,
+            OpenedCaches = SecretCache.CaptureOpened(),
             PlayerInventoryItemIds = CapturePlayerInventoryItemIds(),
             AmmoReserves = AmmoReserveSaveStore.CaptureAll(),
             DailyPickupsInitialized = DailyPickupSpawnManager.Instance != null && DailyPickupSpawnManager.Instance.HasInitializedForDay,
@@ -765,6 +767,8 @@ public partial class ShiftManager : NetworkBehaviour
         duskDay1?.RestoreDuskStateBeforeTasks();
 
         GlobalHostVariables.Instance?.SetMoney(state.Cash);
+        CultGateEvent.Instance?.RestoreRoster(state.LampDayCultists);
+        SecretCache.RestoreOpened(state.OpenedCaches);
         PickableObjectRegistry.Instance?.RestoreAll(state.Pickables);
         PickableObjectRegistry.Instance?.RestoreBackpackContents(state.Pickables);
         PickableObjectRegistry.Instance?.RestoreSupplyBoxContents(state.Pickables);
