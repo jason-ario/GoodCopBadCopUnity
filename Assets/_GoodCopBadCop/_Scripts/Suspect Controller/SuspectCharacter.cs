@@ -2657,6 +2657,7 @@ public partial class SuspectCharacter : Interactable
         if (!IsServer || _isDead || _hasFled)
             return;
 
+        if (amount > 0 && CultGateEvent.Instance && CultGateEvent.Instance.HitSentry(this, amount, hitPoint)) return;
         if (amount > 0 && LampDayEvent.Instance && LampDayEvent.Instance.TryStrikeWitness(this)) return;
 
         // World NPCs (Day 1 Soldier, Vlad, guards, scripted walkers) and immune characters still
@@ -2736,9 +2737,10 @@ public partial class SuspectCharacter : Interactable
     /// <summary>
     /// Only the bell ringer awaiting judgment can be executed by an ordinary weapon hit.
     /// </summary>
-    public void ReceiveWeaponHit(Vector3 point)
+    public void ReceiveWeaponHit(Vector3 point, float damage = 25f)
     {
         if (!IsServer || _isDead || _hasFled) return;
+        if (CultGateEvent.Instance && CultGateEvent.Instance.HitSentry(this, damage, point)) return;
         if (LampDayEvent.Instance && LampDayEvent.Instance.TryStrikeWitness(this)) return;
         PlayHarmlessHitReaction(point);
     }

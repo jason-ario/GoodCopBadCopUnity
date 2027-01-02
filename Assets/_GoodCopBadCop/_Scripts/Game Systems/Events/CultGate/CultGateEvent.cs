@@ -25,7 +25,7 @@ using UnityEngine.AI;
 /// The phase stays Dispersed until <see cref="ResetEventServer"/> so it can't restart that day.</item>
 /// </list>
 /// </summary>
-public class CultGateEvent : NetworkBehaviour, IDailyTask
+public partial class CultGateEvent : NetworkBehaviour, IDailyTask
 {
     public enum CultGatePhase : byte
     {
@@ -150,6 +150,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
     {
         Instance = this;
         _cultistIds = new NetworkList<ulong>();
+        _sentries = new NetworkList<SentryState>();
     }
 
     public override void OnNetworkSpawn()
@@ -166,6 +167,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
 
     public override void OnNetworkDespawn()
     {
+        ClearGrove();
         _phase.OnValueChanged -= OnPhaseChanged;
         _ringerId.OnValueChanged -= OnRingerChanged;
         _leaderId.OnValueChanged -= OnRingerChanged;
@@ -183,6 +185,7 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
 
     private void Update()
     {
+        if (IsSpawned) UpdateGrove();
         if (_cultistSetupDirty)
             ResolveCultistsLocal();
     }

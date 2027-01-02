@@ -31,6 +31,9 @@ public class WorkdaySaveState
     public GoodCopBadCop.Hunting.HuntProgress[] Hunts;
     public PickableObjectSaveData[] Pickables = Array.Empty<PickableObjectSaveData>();
     public string[] LampDayCultists = Array.Empty<string>();
+    public int CultStanding;
+    public int FallenGroveGuards;
+    public int GroveGuardDay;
     public string[] OpenedCaches = Array.Empty<string>();
     public string[] PlayerInventoryItemIds = Array.Empty<string>();
     public AmmoReserveSaveData[] AmmoReserves = Array.Empty<AmmoReserveSaveData>();

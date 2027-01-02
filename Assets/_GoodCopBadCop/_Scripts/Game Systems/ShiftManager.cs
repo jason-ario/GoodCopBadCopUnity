@@ -618,6 +618,9 @@ public partial class ShiftManager : NetworkBehaviour
             Cash = GlobalHostVariables.Instance != null ? GlobalHostVariables.Instance.money.Value : 0,
             Pickables = PickableObjectRegistry.Instance.CaptureAll(),
             LampDayCultists = _currentDay == 5 ? CultGateEvent.Instance?.CaptureRoster() : null,
+            CultStanding = CultGateEvent.Instance?.Standing ?? 0,
+            FallenGroveGuards = CultGateEvent.Instance?.Fallen ?? 0,
+            GroveGuardDay = _currentDay,
             OpenedCaches = SecretCache.CaptureOpened(),
             PlayerInventoryItemIds = CapturePlayerInventoryItemIds(),
             AmmoReserves = AmmoReserveSaveStore.CaptureAll(),
@@ -773,6 +776,7 @@ public partial class ShiftManager : NetworkBehaviour
 
         GlobalHostVariables.Instance?.SetMoney(state.Cash);
         CultGateEvent.Instance?.RestoreRoster(state.LampDayCultists);
+        CultGateEvent.Instance?.RestoreGrove(state.CultStanding, state.FallenGroveGuards, state.GroveGuardDay);
         SecretCache.RestoreOpened(state.OpenedCaches);
         PickableObjectRegistry.Instance?.RestoreAll(state.Pickables);
         PickableObjectRegistry.Instance?.RestoreBackpackContents(state.Pickables);

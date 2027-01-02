@@ -176,7 +176,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
             ResolveBlast(cam.transform.position, cam.transform.forward,
                 out NetworkObjectReference[] mutantRefs, out int[] mutantPellets, out Vector3[] mutantPelletPoints,
                 out NetworkObjectReference[] playerRefs, out int[] playerPellets, out Vector3[] playerPoints,
-                out NetworkObjectReference[] suspectRefs, out Vector3[] suspectPoints,
+                out NetworkObjectReference[] suspectRefs, out Vector3[] suspectPoints, out int[] suspectPellets,
                 out bool hitGlass, out bool hitShutter, out Vector3[] propPoints, out Vector3[] pelletEndPoints);
 
             SpawnPelletTrails(pelletEndPoints);
@@ -204,7 +204,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
             _physicsHits.Clear();
 
             FireServerRpc(cam.transform.forward, mutantRefs, mutantPellets, mutantPelletPoints, playerRefs, playerPellets,
-                playerPoints, suspectRefs, suspectPoints, hitGlass, hitShutter, propPoints, pelletEndPoints);
+                playerPoints, suspectRefs, suspectPoints, suspectPellets, hitGlass, hitShutter, propPoints, pelletEndPoints);
         }
     }
 
@@ -219,13 +219,13 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
     private void ResolveBlast(Vector3 rayOrigin, Vector3 rayDirection,
         out NetworkObjectReference[] mutantRefs, out int[] mutantPellets, out Vector3[] mutantPelletPoints,
         out NetworkObjectReference[] playerRefs, out int[] playerPellets, out Vector3[] playerPoints,
-        out NetworkObjectReference[] suspectRefs, out Vector3[] suspectPoints,
+        out NetworkObjectReference[] suspectRefs, out Vector3[] suspectPoints, out int[] suspectPellets,
         out bool hitGlass, out bool hitShutter, out Vector3[] propPoints, out Vector3[] pelletEndPoints)
     {
         Dictionary<NetworkObject, List<Vector3>> mutantHits = new();
         Dictionary<NetworkObject, int> playerHits = new();
         Dictionary<NetworkObject, Vector3> playerFirstPoints = new();
-        Dictionary<NetworkObject, Vector3> suspectHits = new();
+        Dictionary<NetworkObject, (Vector3 point, int count)> suspectHits = new();
         Dictionary<HittableProp, Vector3> propHits = new();
         _physicsHits.Clear();
         hitGlass = false;
@@ -316,8 +316,10 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
                 if (suspect != null && suspect.NetworkObject != null)
                 {
                     pelletEndPoints[i] = hit.point;
-                    if (!suspectHits.ContainsKey(suspect.NetworkObject))
-                        suspectHits[suspect.NetworkObject] = hit.point;
+                    if (suspectHits.TryGetValue(suspect.NetworkObject, out var prior))
+                        suspectHits[suspect.NetworkObject] = (prior.point, prior.count + 1);
+                    else
+                        suspectHits[suspect.NetworkObject] = (hit.point, 1);
                     break;
                 }
 
@@ -407,11 +409,13 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
 
         suspectRefs   = new NetworkObjectReference[suspectHits.Count];
         suspectPoints = new Vector3[suspectHits.Count];
+        suspectPellets = new int[suspectHits.Count];
         int s = 0;
         foreach (var kvp in suspectHits)
         {
             suspectRefs[s]   = new NetworkObjectReference(kvp.Key);
-            suspectPoints[s] = kvp.Value;
+            suspectPoints[s] = kvp.Value.point;
+            suspectPellets[s] = kvp.Value.count;
             s++;
         }
     }
@@ -541,7 +545,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
     private void FireServerRpc(Vector3 rayDirection,
         NetworkObjectReference[] mutantRefs, int[] mutantPellets, Vector3[] mutantPelletPoints,
         NetworkObjectReference[] playerRefs, int[] playerPellets, Vector3[] playerPoints,
-        NetworkObjectReference[] suspectRefs, Vector3[] suspectPoints,
+        NetworkObjectReference[] suspectRefs, Vector3[] suspectPoints, int[] suspectPellets,
         bool hitGlass, bool hitShutter, Vector3[] propPoints, Vector3[] pelletEndPoints, RpcParams rpcParams = default)
     {
         ulong shooterClientId = rpcParams.Receive.SenderClientId;
@@ -674,9 +678,9 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
             }
         }
 
-        if (suspectRefs != null && suspectPoints != null)
+        if (suspectRefs != null && suspectPoints != null && suspectPellets != null)
         {
-            int count = Mathf.Min(suspectRefs.Length, suspectPoints.Length);
+            int count = Mathf.Min(suspectRefs.Length, suspectPoints.Length, suspectPellets.Length);
             for (int i = 0; i < count; i++)
             {
                 if (!suspectRefs[i].TryGet(out NetworkObject targetObj) || targetObj == null) continue;
@@ -688,7 +692,7 @@ public class Shotgun : PickableObject, IAmmoProvider, IInventoryReloadable
                 if (suspect == null) continue;
 
                 if (suspect.IsDead) suspect.PlayCorpseHitEffect(suspectPoints[i]);
-                else                suspect.ReceiveWeaponHit(suspectPoints[i]);
+                else suspect.ReceiveWeaponHit(suspectPoints[i], _mutantPelletDamage * Mathf.Clamp(suspectPellets[i], 0, _pelletCount));
             }
         }
 

@@ -28,6 +28,7 @@ public class GuardPurchasePoint : Interactable
              "a NetworkObject and SoldierMutantResponder on its root and be registered in the " +
              "NetworkPrefabsList (e.g. Suspect_Soldier_At post Variant).")]
     [SerializeField] private GameObject _guardPrefab;
+    internal GameObject GuardPrefab => _guardPrefab;
     [Tooltip("Optional spawn position/facing for the guard. Defaults to this post's own transform " +
              "(only its yaw is used, so the guard always stands upright).")]
     [SerializeField] private Transform _guardSpawnPoint;

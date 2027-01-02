@@ -717,6 +717,24 @@ public partial class SoldierMutantResponder : NetworkBehaviour
     }
 
     /// <summary>Plays the muzzle particle and gunshot sound locally.</summary>
+    internal void FitSentryRifle(Animator wearer, out ParticleSystem flash, out AudioClip shot)
+    {
+        flash = null;
+        shot = _shootSound;
+        var hand = wearer.GetBoneTransform(HumanBodyBones.RightHand);
+        var rifle = _shootVFX ? _shootVFX.transform : null;
+        while (rifle && rifle.name != "VAL") rifle = rifle.parent;
+        if (!hand || !rifle) return;
+        var copy = Instantiate(rifle, hand, false);
+        copy.gameObject.SetActive(true);
+        // The cultist and soldier rigs bake different scales into the wrist bones.
+        copy.localScale *= rifle.lossyScale.x / copy.lossyScale.x;
+        Vector3 grip = hand.position + hand.rotation * new Vector3(0, .115f, .041f);
+        copy.position += grip - copy.TransformPoint(1.74f, .59f, 0);
+        flash = copy.GetComponentInChildren<ParticleSystem>(true);
+        if (flash) flash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+
     private void PlayShootFx()
     {
         if (_shootVFX != null)

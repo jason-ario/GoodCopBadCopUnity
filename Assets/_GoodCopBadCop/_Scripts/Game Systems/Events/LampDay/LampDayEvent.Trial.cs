@@ -281,6 +281,7 @@ public partial class LampDayEvent
         _decisionTime.Value = NetworkManager.ServerTime.Time;
         _trial.Value = Trial.Answer;
         _verdict.Value = decision;
+        CultGateEvent.Instance?.RecordTrial(decision);
         if (decision != Verdict.Death) return;
         Witness.KillAsGuard();
         foreach (var v in _villagers)
