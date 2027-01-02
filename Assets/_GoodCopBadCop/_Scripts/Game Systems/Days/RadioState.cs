@@ -10,8 +10,11 @@ namespace GoodCopBadCop.Broadcast
         public bool Tuned;
         public bool Released, Enraged;
         public double BreakAt, OverloadAt, ScreamAt;
+        public int BrokenProps;
+        public double ImpactAt;
         public bool Fighting => Phase == RadioPhase.Operator;
-        public bool CanOverload(double now) => Fighting && Released && !Dead &&
+        public bool DeskBroken => (BrokenProps & (1 << (int)RadioStudio.Prop.Desk)) != 0;
+        public bool CanOverload(double now) => Fighting && Released && !Dead && DeskBroken &&
             (OverloadAt == 0 || now >= OverloadAt + 14);
         public void LockRelay()
         {
@@ -22,7 +25,8 @@ namespace GoodCopBadCop.Broadcast
             Investigated = Dead;
         }
 
-        public const float StruggleSeconds = 4.2f;
+        public const float StruggleSeconds = 3.15f;
+        public const float DeskHit = 27f / 30f, FanFlight = .84f;
         public void StartStruggle(double now)
         {
             if (Phase != RadioPhase.ReturnToStudio || Dead || !Tuned) return;
@@ -35,9 +39,11 @@ namespace GoodCopBadCop.Broadcast
         public float Rock(double now)
         {
             if (!Fighting || Released) return 0;
-            float t = UnityEngine.Mathf.Clamp01(1 - (float)(BreakAt - now) / StruggleSeconds);
-            float envelope = UnityEngine.Mathf.SmoothStep(0, 1, t * 5) * UnityEngine.Mathf.SmoothStep(1, 0, (t - .91f) / .09f);
-            return (6 + 9 * t) * envelope * UnityEngine.Mathf.Sin(2 * UnityEngine.Mathf.PI * (3 * t + 1.6f * t * t));
+            float t = (float)(now - BreakAt);
+            // Brief, unequal catches on the chair legs. Let it settle between pulls.
+            float Catch(float start, float duration) =>
+                UnityEngine.Mathf.Sin(UnityEngine.Mathf.Clamp01((t - start) / duration) * UnityEngine.Mathf.PI);
+            return -1.35f * Catch(-2.42f, .5f) + .64f * Catch(-1.49f, .26f) - 1.8f * Catch(-.42f, .42f);
         }
 
         public void LoseOperator()
@@ -81,6 +87,7 @@ namespace GoodCopBadCop.Broadcast
             Investigated = slot.RadioStationInvestigated,
             Attacked = slot.RadioOperatorAttacked,
             Dead = slot.RadioOperatorDead,
+            BrokenProps = slot.RadioBrokenProps,
             Disabled = slot.RadioTransmitterDisabled
         };
 
@@ -90,6 +97,7 @@ namespace GoodCopBadCop.Broadcast
             slot.RadioStationInvestigated = Investigated || Phase == RadioPhase.Visited;
             slot.RadioOperatorAttacked = Attacked;
             slot.RadioOperatorDead = Dead;
+            slot.RadioBrokenProps = BrokenProps;
             slot.RadioTransmitterDisabled = Disabled;
         }
     }

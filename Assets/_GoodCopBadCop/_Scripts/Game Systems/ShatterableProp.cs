@@ -163,14 +163,16 @@ public class ShatterableProp : HittableProp
         return null;
     }
 
-    private void SpawnShards(Bounds bounds, Vector3 direction)
+    private void SpawnShards(Bounds bounds, Vector3 direction) =>
+        SpawnShards(name, bounds, direction, ResolveShardMaterial(), _shardCount, _shardSizeRange,
+            _shardSpeed, _shotDirectionBias, _shardLifetime);
+
+    // Shared with scripted breakage. The caller owns the intact object and its state.
+    internal static void SpawnShards(string sourceName, Bounds bounds, Vector3 direction, Material material,
+        int count, Vector2 size, float speed, float bias = .8f, float lifetime = 3f)
     {
-        if (_shardCount <= 0) return;
-
-        Material material = ResolveShardMaterial();
-        if (material == null) return;
-
-        GameObject go = new GameObject($"{name} Shards");
+        if (count <= 0 || !material) return;
+        GameObject go = new GameObject($"{sourceName} Shards");
         go.transform.position = bounds.center;
 
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
@@ -180,10 +182,10 @@ public class ShatterableProp : HittableProp
         main.playOnAwake     = false;
         main.loop            = false;
         main.duration        = 0.1f;
-        main.startLifetime   = new ParticleSystem.MinMaxCurve(_shardLifetime * 0.6f, _shardLifetime);
+        main.startLifetime   = new ParticleSystem.MinMaxCurve(lifetime * .6f, lifetime);
         main.gravityModifier = 1f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles    = _shardCount;
+        main.maxParticles    = count;
         main.stopAction      = ParticleSystemStopAction.Destroy;
 
         ParticleSystem.EmissionModule emission = ps.emission;
@@ -223,22 +225,21 @@ public class ShatterableProp : HittableProp
 
         ps.Play();
 
-        float radius = Mathf.Max(0.01f, bounds.extents.magnitude * 0.5f);
         ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
-        for (int i = 0; i < _shardCount; i++)
+        for (int i = 0; i < count; i++)
         {
             Vector3 offset = Random.insideUnitSphere;
-            Vector3 burst  = (offset.normalized + direction * _shotDirectionBias + Vector3.up * 0.3f).normalized;
+            Vector3 burst  = (offset.normalized + direction * bias + Vector3.up * 0.3f).normalized;
 
             emit.position   = bounds.center + Vector3.Scale(offset, bounds.extents) * 0.8f;
-            emit.velocity   = burst * Random.Range(_shardSpeed * 0.35f, _shardSpeed);
-            emit.startSize  = Random.Range(_shardSizeRange.x, _shardSizeRange.y);
+            emit.velocity   = burst * Random.Range(speed * .35f, speed);
+            emit.startSize  = Random.Range(size.x, size.y);
             emit.rotation3D = new Vector3(Random.Range(0f, 360f), Random.Range(0f, 360f), Random.Range(0f, 360f));
             ps.Emit(emit, 1);
         }
 
         // Fallback cleanup in case the stop action never fires (e.g. paused simulation).
-        Destroy(go, _shardLifetime + 2f);
+        Destroy(go, lifetime + 2f);
     }
 
     /// <summary>

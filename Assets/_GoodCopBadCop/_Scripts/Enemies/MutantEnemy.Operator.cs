@@ -9,15 +9,26 @@ public partial class MutantEnemy
     private int _operatorMove;
     private bool _enragedOperator;
     internal FullMutantAttack OperatorStrike => new FullMutantAttack(_attackCue.Value.Style);
+    internal float OperatorLashHit => _attackCue.Value.LashHitAt;
 
-    // Imported attacks were authored for a different skeleton. Match the
-    // attendant's shoulder height and sweep a low arc across the player's chest.
+    internal void RecoilLash(float sample)
+    {
+        if (!IsServer || !_operatorOriginal || !_signature.Lashes || !InSignatureAttack) return;
+        var cue = _attackCue.Value;
+        cue.LashHitAt = sample;
+        _attackCue.Value = cue;
+    }
+
+    internal bool CanSmash(Vector3 point) =>
+        !IsLineBlockedByGeometry(transform.position + Vector3.up, point);
+
+    // The radio operator's contact path is specified in metres, independent
+    // of the humanoid model's import scale.
     internal Vector3 SweepWorld(Transform rig, FullMutantAttack attack, float elapsed)
     {
         if (!_operatorOriginal) return rig.TransformPoint(attack.SweepPosition(elapsed));
         return OperatorKit.Contact(transform, attack, elapsed);
     }
-
 
     internal bool OperatorCanScream => _operatorOriginal && !_isHeld && !InSignatureAttack &&
         _currentTarget && (_currentTarget.position - transform.position).sqrMagnitude < 144f;
@@ -32,7 +43,10 @@ public partial class MutantEnemy
         data.liftSlash = false;
         data.attackCooldown = 3.4f;
         data.damagePerHit = 14;
-        data.moveSpeed = 3.25f;
+        data.moveSpeed = OperatorKit.WalkSpeed;
+        data.angularSpeed = Mathf.Min(170f, data.angularSpeed);
+        _operatorMove = 0;
+        _enragedOperator = false;
         data.knockbackDistance = .12f;
         data.detectionRadius = 60;
         data.loseInterestDelay = 90;
@@ -40,7 +54,7 @@ public partial class MutantEnemy
         _signature = new FullMutantAttack(OperatorKit.Move(0));
         InitialiseServer();
         SetBossHealthBar(Loc.T("The Radio Operator"));
-        PauseOperator(1.8f, true);
+        PauseOperator(1.9f, true, breakout: true);
     }
 
     private void RestoreOperatorData()
@@ -53,16 +67,15 @@ public partial class MutantEnemy
 
     internal void EnrageOperator()
     {
-        data.attackCooldown = 2.35f;
-        data.moveSpeed = 4.65f;
+        data.attackCooldown = 2.85f;
         data.damagePerHit = 18;
         PauseOperator(2.45f, true);
         _enragedOperator = true;
         _operatorMove = 0;
-        _signature = new FullMutantAttack(FullMutantStyle.WhipSpin);
+        _signature = new FullMutantAttack(OperatorKit.Move(0, true));
     }
 
-    internal void PauseOperator(float seconds, bool roar)
+    internal void PauseOperator(float seconds, bool roar, bool breakout = false)
     {
         if (!_operatorOriginal || IsDead) return;
         SetHeld(true);
@@ -73,14 +86,19 @@ public partial class MutantEnemy
             _agent.ResetPath();
             _agent.velocity = Vector3.zero;
         }
-        OperatorReactionClientRpc(roar);
+        OperatorReactionClientRpc(roar, breakout);
     }
 
     [Unity.Netcode.ClientRpc]
-    private void OperatorReactionClientRpc(bool roar)
+    private void OperatorReactionClientRpc(bool roar, bool breakout)
     {
-        if (animator && animator.isActiveAndEnabled)
-            animator.CrossFadeInFixedTime(roar ? "Mutant Roar" : "Mutant Hit", .12f, 0, 0);
+        if (!animator || !animator.isActiveAndEnabled) return;
+        if (breakout)
+        {
+            OperatorKit.BindAttack(animator, FullMutantStyle.ShoulderCheck);
+            animator.Play(secondAttackStateName, 0, 0);
+        }
+        else animator.CrossFadeInFixedTime(roar ? "Mutant Roar" : "Mutant Hit", .12f, 0, 0);
     }
 
     internal void TryShakeOff(ulong playerId)
@@ -92,12 +110,7 @@ public partial class MutantEnemy
     private void OperatorStrikeEnded()
     {
         if (!_operatorOriginal || IsDead) return;
-        ++_operatorMove;
-        var next = _enragedOperator
-            ? (_operatorMove % 2 == 0 ? FullMutantStyle.WhipSpin :
-                _operatorMove % 4 == 1 ? FullMutantStyle.ClingBite : FullMutantStyle.ShoulderCheck)
-            : OperatorKit.Move(_operatorMove);
-        _signature = new FullMutantAttack(next);
+        _signature = new FullMutantAttack(OperatorKit.Move(++_operatorMove, _enragedOperator));
         _agent.speed = data.moveSpeed;
     }
 }

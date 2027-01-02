@@ -1,4 +1,5 @@
 using GoodCopBadCop.Broadcast;
+using GoodCopBadCop.Enemies;
 using GoodCopBadCop.EnvironmentSystem;
 using System.Linq;
 using NUnit.Framework;
@@ -22,9 +23,13 @@ namespace GoodCopBadCop.Tests.Editor
             state.StartStruggle(10);
             Assert.True(state.Fighting);
             Assert.AreNotEqual(0f, state.Rock(11));
+            for (int i = 0; i < 120; ++i)
+                Assert.LessOrEqual(Mathf.Abs(state.Rock(10 + i / 30d)), 1.81f);
             Assert.False(state.CanOverload(11));
             state.Released = true;
             Assert.AreEqual(0f, state.Rock(15));
+            Assert.False(state.CanOverload(15));
+            state.BrokenProps |= 1 << (int)RadioStudio.Prop.Desk;
             Assert.True(state.CanOverload(15));
             state.OverloadAt = 15;
             Assert.False(state.CanOverload(28.99));
@@ -51,8 +56,115 @@ namespace GoodCopBadCop.Tests.Editor
             var kit = Resources.Load<OperatorKit>("OperatorKit");
             Assert.IsTrue(kit.Growth && kit.Cable && kit.Snap && kit.Feedback && kit.Creak && kit.Viscera && kit.Tissue);
             foreach (var attack in new[] { kit.Shoulder, kit.Sweep, kit.Grab })
+            {
                 Assert.True(attack["Dog Jump"].humanMotion);
+                Assert.AreEqual("Operator Stalk", attack["Dog Walk"].name);
+                Assert.AreSame(attack["Dog Walk"], attack["Dog Run"]);
+                Assert.True(attack["Dog Walk"].isLooping);
+            }
+            Assert.AreEqual("Operator Breakout", kit.Shoulder["Ocho Attack"].name);
+            Assert.AreEqual("Operator Lash", kit.Sweep["Dog Jump"].name);
+            Assert.True(kit.Lash && kit.Smash && kit.Glass);
             Assert.Greater(OperatorKit.Health(2), OperatorKit.Health(1));
+        }
+
+        [Test]
+        public void OperatorPlantsAndLashesDownTheLockedHeading()
+        {
+            for (int i = 0; i < 6; ++i)
+            {
+                Assert.AreNotEqual(FullMutantStyle.WhipSpin, OperatorKit.Move(i));
+                Assert.AreEqual(FullMutantStyle.OperatorLash, OperatorKit.Move(i, true));
+            }
+            var attack = new FullMutantAttack(FullMutantStyle.OperatorLash);
+            Assert.True(attack.BrakesForStrike && attack.Sweeps && !attack.Spins);
+            Assert.AreEqual(attack.Duration, Resources.Load<OperatorKit>("OperatorKit").Sweep["Dog Jump"].length, .001f);
+            Assert.GreaterOrEqual(attack.ContactTime - attack.LockTime, .38f);
+            Assert.GreaterOrEqual(attack.Range, 5.5f);
+            Assert.Greater(attack.SweepPosition(attack.SweepEnd).z, attack.Range);
+            Assert.AreEqual(attack.SweepEnd, attack.ExtensionEnd(0));
+            Assert.AreEqual(.95f, attack.ExtensionEnd(.95f));
+            Assert.Less(attack.SweepPosition(attack.ExtensionEnd(.95f)).z, 2.5f);
+            float previous = 0f;
+            for (float t = attack.ContactTime; t < attack.SweepEnd; t += 1 / 120f)
+            {
+                Vector3 sample = attack.SweepPosition(t);
+                Assert.Greater(sample.z, previous);
+                Assert.Less(Mathf.Abs(sample.x) + attack.HalfWidth, 1);
+                previous = sample.z;
+            }
+        }
+
+        [Test]
+        public void BrokenStudioFurniturePersistsAcrossDayChanges()
+        {
+            var slot = new SaveSlot();
+            Assert.AreEqual(0, RadioState.Load(slot).BrokenProps);
+            int mask = (1 << (int)RadioStudio.Prop.Desk) | (1 << (int)RadioStudio.Prop.Glass)
+                     | (1 << (int)RadioStudio.Prop.OfficeChair);
+            var state = new RadioState { Phase = RadioPhase.Operator, BrokenProps = mask };
+            state.LoseOperator();
+            state.Save(slot);
+            var loaded = RadioState.Load(slot);
+            Assert.AreEqual(mask, loaded.BrokenProps);
+            Assert.Zero(loaded.ImpactAt);
+        }
+
+        [Test]
+        public void StudioBreakablesCoverFurnitureAndKeepMissionEquipment()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            var property = new UnityEditor.SerializedObject(studio).FindProperty("_furniture");
+            var ids = new System.Collections.Generic.HashSet<int>();
+            var parts = new System.Collections.Generic.HashSet<GameObject>();
+            for (int i = 0; i < property.arraySize; ++i)
+            {
+                var group = property.GetArrayElementAtIndex(i);
+                Assert.True(ids.Add(group.FindPropertyRelative("Id").intValue));
+                Assert.True(group.FindPropertyRelative("Surface").objectReferenceValue);
+                var roots = group.FindPropertyRelative("Parts");
+                Assert.Greater(roots.arraySize, 0);
+                for (int j = 0; j < roots.arraySize; ++j)
+                {
+                    var part = (GameObject)roots.GetArrayElementAtIndex(j).objectReferenceValue;
+                    Assert.True(part && parts.Add(part));
+                    Assert.False(studio.Seat.IsChildOf(part.transform) || studio.Switch.IsChildOf(part.transform)
+                        || studio.Bay.transform.IsChildOf(part.transform), part.name);
+                    if (part.GetComponent<Collider>())
+                    {
+                        var modifier = part.GetComponent<Unity.AI.Navigation.NavMeshModifier>();
+                        Assert.True(modifier && modifier.ignoreFromBuild, part.name);
+                    }
+                }
+            }
+            Assert.AreEqual(System.Enum.GetValues(typeof(RadioStudio.Prop)).Length, ids.Count);
+            foreach (var name in new[] { "Desk front", "Observation glass", "News desk", "Old_chair01",
+                       "Office Chair", "Station joinery/Announcer console", "Fan", "Fan spindle" })
+                Assert.True(parts.Contains(studio.transform.Find(name).gameObject), name);
+        }
+
+        [Test]
+        public void FanCrossesObservationGlassAtTheBreakFrame()
+        {
+            var studio = Resources.Load<RadioStudio>("DistrictRadio");
+            var collapse = (AnimationClip)new UnityEditor.SerializedObject(studio)
+                .FindProperty("_collapse").objectReferenceValue;
+            var wreckage = Object.Instantiate(studio.transform.Find("Desk collapse").gameObject);
+            try
+            {
+                var pane = studio.transform.Find("Observation glass");
+                float glass = studio.Seat.InverseTransformPoint(pane.position).z;
+                var fan = wreckage.transform.Find("Falling fan");
+                collapse.SampleAnimation(wreckage, 0);
+                Assert.Less(fan.localPosition.z, 2f);
+                collapse.SampleAnimation(wreckage, RadioState.FanFlight);
+                Assert.AreEqual(glass, fan.localPosition.z, .25f);
+                Assert.That(fan.localPosition.y, Is.InRange(1.8f, 3.6f));
+                collapse.SampleAnimation(wreckage, collapse.length);
+                Assert.Greater(fan.localPosition.z, glass);
+                Assert.Less(fan.localPosition.y, .6f);
+            }
+            finally { Object.DestroyImmediate(wreckage); }
         }
 
         [Test]

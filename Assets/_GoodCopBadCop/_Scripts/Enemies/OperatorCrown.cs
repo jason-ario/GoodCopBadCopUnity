@@ -42,7 +42,7 @@ internal sealed class OperatorCrown
             skin.sharedMaterial = _tissue;
             skin.bones = chain;
             skin.rootBone = _root;
-            skin.localBounds = new Bounds(Vector3.zero, Vector3.one * (i == 0 ? 7 : 3));
+            skin.localBounds = new Bounds(Vector3.zero, Vector3.one * (i == 0 ? 14 : 3));
         }
     }
 
@@ -84,7 +84,7 @@ internal sealed class OperatorCrown
         Object.Destroy(_feeler);
     }
 
-    public void Pose(Transform actor, float growth, FullMutantAttack strike, float age)
+    public void Pose(Transform actor, float growth, FullMutantAttack strike, float age, float hit)
     {
         float time = Time.time;
         var origin = _neck.position;
@@ -114,11 +114,12 @@ internal sealed class OperatorCrown
                 up * ((lead ? .79f : .23f) + .31f * Mathf.Sin(wave - 1.35f) - .146f * i) +
                 forward * (.32f + .29f * Mathf.Sin(wave + 1));
 
-            if (age >= 0 && strike.Spins)
+            if (age >= 0 && strike.Lashes)
             {
                 float t = age - i * .042f;
                 float coil = Mathf.SmoothStep(0, 1, t / .48f) * (1 - Mathf.SmoothStep(0, 1, (t - .55f) / .35f));
-                float recoil = Mathf.Sin(Mathf.Clamp01((t - strike.SweepEnd) / .71f) * Mathf.PI);
+                float recoil = Mathf.Sin(Mathf.Clamp01((t - strike.ExtensionEnd(hit)) / .71f) * Mathf.PI);
+                first += width * (up * (.42f * coil) - forward * (.75f * coil));
                 second += width * (right * (.57f * coil - .41f * recoil) + up * (.42f * recoil));
                 tip += width * (right * (.74f * coil - recoil * .7f) - forward * (.87f * coil));
             }
@@ -127,17 +128,23 @@ internal sealed class OperatorCrown
             first *= HeadScale;
             second *= HeadScale;
             tip *= HeadScale;
-            if (lead && age >= 0)
+            if (lead && strike.Lashes && age >= 0)
             {
-                float end = strike.Sweeps ? strike.SweepEnd : FullMutantAttack.PushOff;
-                float lash = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(strike.ContactTime - .38f, strike.ContactTime, age)) *
-                    Mathf.SmoothStep(1, 0, Mathf.InverseLerp(end, end + .46f, age));
-                var target = strike.Sweeps ? OperatorKit.Contact(actor, strike, age) - basePoint : forward * 1.05f - up * .25f;
-                var drag = strike.Spins ? Vector3.Cross(up, target) * .36f : Vector3.zero;
-                var hookOffset = (target * .16f - up * .24f) * HeadScale;
+                float end = strike.ExtensionEnd(hit);
+                float sample = Mathf.Min(age, end);
+                float lash = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(strike.ContactTime - .26f, strike.ContactTime, age)) *
+                    Mathf.SmoothStep(1, 0, Mathf.InverseLerp(end + .04f, end + .51f, age));
+                var target = OperatorKit.Contact(actor, strike, sample) - basePoint;
+                float snap = Mathf.InverseLerp(strike.ContactTime, strike.SweepEnd, sample);
+                float bend = Mathf.Sin(snap * Mathf.PI);
+                // The hook leads the extension. A travelling bend rolls down the
+                // muscle and straightens under tension at maximum reach.
+                var hookOffset = (target.normalized * .21f - up * .22f) * HeadScale;
                 tip = Vector3.Lerp(tip, target - hookOffset, lash);
-                first = Vector3.Lerp(first, target * .28f + up * .58f + drag, lash);
-                second = Vector3.Lerp(second, target * .63f + up * .32f + drag, lash);
+                first = Vector3.Lerp(first, target * .28f + up * (.81f - .96f * snap)
+                    - right * (.42f * bend), lash);
+                second = Vector3.Lerp(second, target * .66f + up * (.16f + .28f * bend)
+                    + right * (.71f * (1 - snap)), lash);
             }
 
             // Parallel transport keeps the ridges from flipping on an inflection.

@@ -30,11 +30,15 @@ public partial class ShiftManager
         if (!state.Released)
         {
             if (now < state.BreakAt) return;
+            // The visit tick can arrive up to .2s after the scheduled snap.
+            // Time the desk impact from the actual start of the breakout clip.
+            state.BreakAt = now;
             state.Released = true;
             _radio.Value = state;
             _announcer.ReleaseOperator(NetworkManager.ConnectedClientsList.Count);
             return;
         }
+        if (!state.DeskBroken) return;
         if (!state.Enraged && _announcer.BossHealthNormalized <= .5f)
         {
             state.Enraged = true;
@@ -49,6 +53,20 @@ public partial class ShiftManager
             _radio.Value = state;
             _announcer.PauseOperator(1.55f, true);
         }
+    }
+
+    internal bool IsStudioFurniture(Transform part) => _studio && _studio.IsFurniture(part);
+
+    internal void CheckStudioDamage(double now)
+    {
+        var state = Broadcast;
+        if (!IsServer || !state.Released || !_studio) return;
+        int broken = _studio.CollectDamage(state, _announcer);
+        if (broken == state.BrokenProps) return;
+        state.BrokenProps = broken;
+        state.ImpactAt = now;
+        _radio.Value = state;
+        SaveRadio();
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

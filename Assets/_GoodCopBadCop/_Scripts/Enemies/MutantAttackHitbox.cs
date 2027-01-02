@@ -129,7 +129,10 @@ public class MutantAttackHitbox : MonoBehaviour
             int count = Physics.OverlapCapsuleNonAlloc(from, to, attack.HalfWidth, ContactBuffer,
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
             if (DamageFirstTarget(ContactBuffer, count, swingDamage, owner, attack))
+            {
+                if (attack.Lashes) owner.RecoilLash(previous);
                 return true;
+            }
             from = to;
         } while (previous < end);
         return false;

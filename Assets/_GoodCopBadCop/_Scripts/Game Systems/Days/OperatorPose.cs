@@ -111,23 +111,29 @@ namespace GoodCopBadCop.Broadcast
                 float tension = connections / 3f;
                 effort += tension * (.3f + .9f * Mathf.Pow(Mathf.Max(0, Mathf.Sin((float)time * 5)), 4));
             }
+            float heave = 0f;
             if (state.Fighting)
             {
                 float release = (float)(time - state.BreakAt);
-                effort = 2.4f * Pulse(release, -.87f, -.13f, .25f);
+                // Wrists stay on the rails. Load one shoulder against the belt,
+                // catch a breath, then lean over the knees to break free.
+                heave = .58f * Pulse(release, -2.86f, -2.17f, -1.77f)
+                      + .37f * Pulse(release, -1.57f, -1.33f, -1f)
+                      + Pulse(release, -.89f, -.13f, .42f);
+                effort = 1.55f * heave;
                 breath = 0;
             }
-            float shake = effort * Mathf.Sin(t * 47);
+            float shake = effort * Mathf.Sin((float)time * 35f) * (state.Fighting ? .32f : 1f);
             // The backrest holds the spine and neck upright even between lines.
             // The broadcast rhythm reads through the shoulders and restrained hands.
             float accent = focus * (Pulse(t, .06f, .22f, .52f) + .6f * Pulse(t, 1.1f, 1.28f, 1.65f));
             Bone(Hips).position = transform.position + transform.up * 1.07f - transform.forward * .055f;
             SetFacing(Hips, 0, 0, 0);
             SetFacing(Spine, -5, 0, 0);
-            SetFacing(Chest, -5 + .45f * breath, 0, 0);
-            SetFacing(UpperChest, -5 + .55f * breath + effort, 0, .7f * effort);
-            SetFacing(Neck, 0, -6, 0);
-            SetFacing(Head, -3 + 1.7f * accent - 2 * effort, -10 - 4 * focus + shake, .5f * shake);
+            SetFacing(Chest, -5 + .45f * breath + 5 * heave, -4 * heave, 0);
+            SetFacing(UpperChest, -5 + .55f * breath + effort + 7 * heave, -6 * heave, .7f * effort);
+            SetFacing(Neck, 8 * heave, -6, 0);
+            SetFacing(Head, -3 + 1.7f * accent - 2 * effort + 14 * heave, -10 - 4 * focus + shake, .5f * shake);
 
             // Keep both soles planted as the shoulders fight the upper belt.
             Aim(LeftUpperLeg, LeftLowerLeg, new Vector3(-.08f, -.12f, 1));

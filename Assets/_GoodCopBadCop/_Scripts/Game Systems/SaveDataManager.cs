@@ -1031,6 +1031,7 @@ public class SaveSlot
     public bool RadioStationInvestigated;
     public bool RadioOperatorAttacked;
     public bool RadioOperatorDead;
+    public int RadioBrokenProps;
     public bool RadioTransmitterDisabled;
 
     /// <summary>

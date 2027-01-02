@@ -8,6 +8,8 @@ namespace GoodCopBadCop.Broadcast
         private Quaternion _chairRest;
         private Vector3 _chairPosition;
         private OperatorKit _kit;
+        private double _releasedAt;
+        private float BreakoutAge => (float)(Time.timeAsDouble - _releasedAt);
 
         private void PresentOperator(RadioState before, RadioState after)
         {
@@ -23,6 +25,10 @@ namespace GoodCopBadCop.Broadcast
             }
             if (!_kit || !ShiftManager.Instance || !ShiftManager.Instance.IsSpawned) return;
             double now = ShiftManager.Instance.NetworkManager.ServerTime.Time;
+            // Network time can advance during a long frame or a pause. Once the
+            // clip starts, advance its contact and chair fall on Animator time.
+            if (after.Released && !before.Released)
+                _releasedAt = Time.timeAsDouble - System.Math.Max(0, now - after.BreakAt);
             if (after.Released && !before.Released && now - after.BreakAt < 1)
                 AudioSource.PlayClipAtPoint(_kit.Snap, Seat.position, 1f);
             if (after.OverloadAt > before.OverloadAt && now - after.OverloadAt < 1)
@@ -47,7 +53,7 @@ namespace GoodCopBadCop.Broadcast
         private void UpdateChair(double now)
         {
             if (!_chair) return;
-            float t = _state.Released ? Mathf.Clamp01((float)(now - _state.BreakAt) / .66f) : 0f;
+            float t = _state.Released ? Mathf.Clamp01(BreakoutAge / .66f) : 0f;
             float fall = t * t;
             float rebound = t < .84f ? 0 : Mathf.Sin((t - .84f) * Mathf.PI / .16f);
             float rock = _state.Rock(now);

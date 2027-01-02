@@ -11,6 +11,7 @@ public sealed class OperatorEffects : MonoBehaviour
     private Transform _hand;
     private readonly Transform[] _growths = new Transform[5];
     private float _growth, _static;
+    private bool _lashed;
 
     private OperatorCrown _crown;
     private Mesh _body, _head;
@@ -80,6 +81,10 @@ public sealed class OperatorEffects : MonoBehaviour
         _rig = GetComponentInChildren<Animator>();
         _kit = Resources.Load<OperatorKit>("OperatorKit");
         if (!_kit || !_rig || !_rig.isHuman) { enabled = false; return; }
+        // A client joining during pursuit has missed the breakout RPC.
+        // Preserve any active attack already restored by OnNetworkSpawn.
+        if (_enemy.DispatchAge < 0)
+            OperatorKit.BindAttack(_rig, GoodCopBadCop.Enemies.FullMutantStyle.ShoulderCheck);
         _hand = _rig.GetBoneTransform(HumanBodyBones.RightHand);
         _wire = new GameObject("Broken restraint").AddComponent<LineRenderer>();
         _wire.transform.SetParent(transform, false);
@@ -137,7 +142,14 @@ public sealed class OperatorEffects : MonoBehaviour
             _growth = .01f;
         }
         float next = Mathf.MoveTowards(_growth, 1f, Time.deltaTime * .85f);
-        _crown.Pose(transform, Mathf.SmoothStep(0, 1, next), _enemy.OperatorStrike, _enemy.DispatchAge);
+        var strike = _enemy.OperatorStrike;
+        float age = _enemy.DispatchAge;
+        bool lashing = strike.Lashes && age >= strike.ContactTime - .1f;
+        if (lashing && !_lashed && age < strike.SweepEnd && _kit.Lash)
+            SFXController.Instance?.PlayAtPosition(_kit.Lash, transform.position + Vector3.up * 2f,
+                1f, .82f, 19f, 5f);
+        _lashed = lashing;
+        _crown.Pose(transform, Mathf.SmoothStep(0, 1, next), strike, age, _enemy.OperatorLashHit);
         if (next == _growth) return;
         foreach (var lump in _growths) lump.localScale *= next / _growth;
         _growth = next;

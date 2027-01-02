@@ -201,8 +201,11 @@ namespace GoodCopBadCop.Rendering
             if (!mesh || Excluded(mesh.transform) || _renderers.Contains(mesh)) return;
             _mobile.Add(_renderers.Count);
             TrackMesh(mesh);
-            _nextEvaluateTime = 0f;
+            RequestRefresh();
         }
+
+        // Coalesce changes to previously inactive scenery into one pass before rendering.
+        public void RequestRefresh() => _nextEvaluateTime = 0f;
 
         private void TrackMesh(Renderer mesh)
         {

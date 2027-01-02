@@ -184,6 +184,7 @@ namespace GoodCopBadCop.Broadcast
                 }
             }
             PresentOperator(_state, state);
+            ShowBreakage(_state, state);
             _state = state;
         }
 
@@ -193,6 +194,9 @@ namespace GoodCopBadCop.Broadcast
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
             double now = shift.NetworkManager.ServerTime.Time;
             UpdateChair(now);
+            if (_state.Released && shift.IsServer && (_state.Fighting || (_state.BrokenProps & GlassBit) == 0))
+                shift.CheckStudioDamage(now);
+            if (_fallingDesk) SampleCollapse(BreakoutAge - RadioState.DeskHit);
             if (_state.Fighting && !_lod.IsWholeLocationCulled)
             {
                 bool feedback = (_state.ScreamAt > 0 && now - _state.ScreamAt < 1.75) ||

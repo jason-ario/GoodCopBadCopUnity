@@ -35,7 +35,8 @@ namespace GoodCopBadCop.Enemies
         AirborneLunge = 28,
         RunningHook = 29,
         TripleSwipe = 30,
-        LiftSlash = 31
+        LiftSlash = 31,
+        OperatorLash = 32
     }
 
     // Times are relative to the start of the 30 fps attack clips, not the chase loop.
@@ -67,6 +68,7 @@ namespace GoodCopBadCop.Enemies
         public bool Headbutts => Style == FullMutantStyle.Headbutt;
         public bool Lunges => Style == FullMutantStyle.DirectLunge;
         public bool Spins => Style == FullMutantStyle.WhipSpin;
+        public bool Lashes => Style == FullMutantStyle.OperatorLash;
         public bool Slaps => Style == FullMutantStyle.HugSlap;
         public bool Bites => Style == FullMutantStyle.ClingBite;
         public const float BiteTime = 37f / 30f;
@@ -92,9 +94,11 @@ namespace GoodCopBadCop.Enemies
 
         public bool Snips => Style == FullMutantStyle.SalonSnip;
         public bool BrakesForStrike => Lifts || Hooks || Style == FullMutantStyle.DoubleSwipe || Jabs || Grabs ||
-                                        Spins || Chops || Arcs || Headbutts || Deals || ChecksShoulder ||
+                                        Lashes || Spins || Chops || Arcs || Headbutts || Deals || ChecksShoulder ||
                                         Style == FullMutantStyle.Crush;
-        public bool Sweeps => TripleSwipe || Hooks || Slashes || Snips || Overhead || DoubleSwipe || Jabs || Grabs || Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder || Ambushes || Headbutts || Lunges;
+        public bool Sweeps => Lashes || TripleSwipe || Hooks || Slashes || Snips || Overhead || DoubleSwipe ||
+                              Jabs || Grabs || Slaps || Spins || Chops || Arcs || Passes || ChecksShoulder ||
+                              Ambushes || Headbutts || Lunges;
         public bool Arcs => Style == FullMutantStyle.HeadSweep;
         public bool Rams => Style == FullMutantStyle.Ram;
         public bool Dives => Style == FullMutantStyle.StraightDive;
@@ -138,6 +142,7 @@ namespace GoodCopBadCop.Enemies
                 FullMutantStyle.FaceGrab => (4, 11, 54, 2.3f, 0.26f, 0f),
                 FullMutantStyle.StraightDive => (10, 16, 84, 5.5f, 0.72f, 1.55f),
                 FullMutantStyle.HugSlap => (18, 29, 68, 2.1f, 0.24f, 0f),
+                FullMutantStyle.OperatorLash => (13, 25, 60, 5.6f, .39f, 0f),
                 FullMutantStyle.WhipSpin => (12, 25, 72, 2.4f, 0.42f, 0f),
                 FullMutantStyle.DirectLunge => (2, 8, 48, 3.65f, 0.24f, 0f),
                 FullMutantStyle.Headbutt => (6, 11, 48, 2.6f, 0.34f, 0f),
@@ -371,8 +376,19 @@ namespace GoodCopBadCop.Enemies
                 new Vector3(-.1057f,1.1879f,.746f), new Vector3(-.1453f,1.0496f,.6152f), new Vector3(-.062f,.8145f,.6078f) }
         };
 
+        // Blade centre in metres from the attendant's feet. The head unwinds to
+        // his right, then the tip accelerates down the locked line of attack.
+        private static readonly Vector3[] OperatorPath =
+        {
+            new(.42f, 1.81f, .81f), new(.38f, 1.74f, .96f), new(.31f, 1.66f, 1.21f),
+            new(.22f, 1.59f, 1.58f), new(.14f, 1.53f, 2.08f), new(.07f, 1.46f, 2.71f),
+            new(.01f, 1.39f, 3.45f), new(-.05f, 1.31f, 4.24f), new(-.09f, 1.22f, 4.94f),
+            new(-.14f, 1.12f, 5.46f), new(-.19f, 1.03f, 5.78f), new(-.25f, .92f, 5.9f)
+        };
+
         private Vector3[] SweepPath => Style switch
         {
+            FullMutantStyle.OperatorLash => OperatorPath,
             FullMutantStyle.TripleSwipe => TriplePaths[_swipeIndex],
             FullMutantStyle.RunningHook => HookPath,
             FullMutantStyle.OverheadSwing => OverheadPath,
@@ -402,6 +418,9 @@ namespace GoodCopBadCop.Enemies
         }
 
         public float SweepEnd => Snips ? 25f / 30f : ContactTime + (SweepPath.Length - 1) / SampleRate;
+
+        // Share the last damaging sample with the visual hook and the furniture sweep.
+        public float ExtensionEnd(float hit) => Lashes && hit >= ContactTime ? Mathf.Min(hit, SweepEnd) : SweepEnd;
 
         public Vector3 SweepPosition(float elapsed)
         {

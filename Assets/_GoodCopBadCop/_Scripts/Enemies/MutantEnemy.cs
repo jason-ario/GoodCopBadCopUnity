@@ -2083,6 +2083,8 @@ public partial class MutantEnemy : NetworkBehaviour
             Transform t = col.transform;
             if (t.IsChildOf(transform) || (ignoreRoot != null && t.IsChildOf(ignoreRoot)))
                 continue;
+            if (_operatorOriginal && ShiftManager.Instance && ShiftManager.Instance.IsStudioFurniture(t))
+                continue;
             if (col.attachedRigidbody != null && !col.attachedRigidbody.isKinematic)
                 continue;
             if (col.GetComponentInParent<NavMeshAgent>() != null || col.GetComponentInParent<PlayerInstance>() != null)
@@ -3087,10 +3089,11 @@ public partial class MutantEnemy : NetworkBehaviour
         public FullMutantStyle Style;
         public bool Delayed;
         public bool Drawing;
+        public float LashHitAt; // Clip time of a blocked lash. Zero lets a miss reach full extension.
         public ulong CaughtPlayerPlusOne; // Zero means no catch. Network object zero is valid.
         public bool Equals(AttackCue other) =>
             Start.Equals(other.Start) && Style == other.Style && Delayed == other.Delayed && Drawing == other.Drawing &&
-            CaughtPlayerPlusOne == other.CaughtPlayerPlusOne;
+            LashHitAt.Equals(other.LashHitAt) && CaughtPlayerPlusOne == other.CaughtPlayerPlusOne;
     }
 
     private readonly NetworkVariable<AttackCue> _attackCue =
@@ -3122,8 +3125,9 @@ public partial class MutantEnemy : NetworkBehaviour
     private void OnSignatureChanged(AttackCue previous, AttackCue current)
     {
         if (animator == null) return;
-        // Publishing the victim must not restart the attack animation.
-        if (previous.Start == current.Start && previous.CaughtPlayerPlusOne != current.CaughtPlayerPlusOne) return;
+        // Publishing contact must not restart the attack animation.
+        if (previous.Start == current.Start && (previous.CaughtPlayerPlusOne != current.CaughtPlayerPlusOne ||
+            previous.LashHitAt != current.LashHitAt)) return;
         if (_drawController != null && _primaryController != null)
         {
             bool armed = current.Style == FullMutantStyle.AxeChop && !current.Drawing;
