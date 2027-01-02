@@ -113,6 +113,12 @@ server.on('request', (req,res) => {
     return res.end(token)
   }
   if (!token || req.headers.authorization !== 'Bearer '+token) return reject(403)
+  // A half-open stream would otherwise consume the polling client's frames and audio.
+  if (feed && (req.url === '/frame' || req.url === '/audio')) {
+    const stale = feed
+    feed = null
+    stale.end()
+  }
   if (req.url === '/end') {
     token = null
     activeUntil = Infinity

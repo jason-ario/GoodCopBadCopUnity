@@ -16,21 +16,17 @@ public class BlackEyesAnomaly : PhysicalAnomaly
     [SerializeField] private Renderer headRenderer;
     [SerializeField] private float fadeDuration = 2.5f;
 
-    private Material _materialInstance;
+    private Material[] _materialInstances;
     private MaterialPropertyBlock _propertyBlock;
     private Coroutine _activeCoroutine;
 
+    public override bool IsConfigured => HasMask(headRenderer, "_EyeMaskMap");
+
     private void Awake()
     {
-        if (headRenderer == null)
-        {
-            Debug.LogWarning($"[BlackEyesAnomaly] headRenderer is not assigned on '{gameObject.name}'. Anomaly will not function.", this);
-            return;
-        }
+        if (!IsConfigured) return;
 
-        // renderer.material creates a per-instance material, needed to toggle the shader keyword
-        // without affecting other characters sharing the same material asset.
-        _materialInstance = headRenderer.material;
+        _materialInstances = MaskedInstances("_EyeMaskMap", headRenderer);
         _propertyBlock = new MaterialPropertyBlock();
         headRenderer.GetPropertyBlock(_propertyBlock);
     }
@@ -45,9 +41,18 @@ public class BlackEyesAnomaly : PhysicalAnomaly
 
         ApplyStrength(0f);
 
-        if (_materialInstance == null) return;
-        _materialInstance.SetFloat(UseBlackEyesId, 0f);
-        _materialInstance.DisableKeyword(BlackEyesKeyword);
+        SetEyesEnabled(false);
+    }
+
+    private void SetEyesEnabled(bool enabled)
+    {
+        if (_materialInstances == null) return;
+        foreach (var material in _materialInstances)
+        {
+            material.SetFloat(UseBlackEyesId, enabled ? 1f : 0f);
+            if (enabled) material.EnableKeyword(BlackEyesKeyword);
+            else material.DisableKeyword(BlackEyesKeyword);
+        }
     }
 
     /// <summary>Enables the black eyes keyword and fades strength from 0 to 1.</summary>
@@ -57,8 +62,7 @@ public class BlackEyesAnomaly : PhysicalAnomaly
 
         if (headRenderer == null) return;
 
-        _materialInstance.SetFloat(UseBlackEyesId, 1f);
-        _materialInstance.EnableKeyword(BlackEyesKeyword);
+        SetEyesEnabled(true);
 
         StartFade(0f, 1f);
     }
@@ -70,11 +74,7 @@ public class BlackEyesAnomaly : PhysicalAnomaly
 
         if (headRenderer == null) return;
 
-        StartFade(1f, 0f, onComplete: () =>
-        {
-            _materialInstance.SetFloat(UseBlackEyesId, 0f);
-            _materialInstance.DisableKeyword(BlackEyesKeyword);
-        });
+        StartFade(1f, 0f, () => SetEyesEnabled(false));
     }
 
     private void StartFade(float from, float to, System.Action onComplete = null)

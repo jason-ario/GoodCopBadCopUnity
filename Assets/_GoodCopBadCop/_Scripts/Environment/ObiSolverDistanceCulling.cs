@@ -102,12 +102,12 @@ public class ObiSolverDistanceCulling : MonoBehaviour
 
     private void OnEnable()
     {
-        _wasHeld = pickableObject != null && pickableObject.IsHeld;
+        _wasHeld = IsHeld;
         _settling = false;
         _settleTimer = 0f;
     }
 
-    private bool IsHeld => pickableObject != null && pickableObject.IsHeld;
+    private bool IsHeld => pickableObject != null && (pickableObject.IsHeld || pickableObject is Mop { GuardTool: true });
 
     private System.Collections.IEnumerator Start()
     {
@@ -229,7 +229,7 @@ public class ObiSolverDistanceCulling : MonoBehaviour
             return;
         }
 
-        bool isHeld = pickableObject != null && pickableObject.IsHeld;
+        bool isHeld = IsHeld;
 
         // Held state just changed - reset the settle timer whenever we transition
         // from held to not-held (dropped/thrown), so the grace period always starts

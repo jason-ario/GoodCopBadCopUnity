@@ -899,8 +899,11 @@ public partial class LampDayEvent : NetworkBehaviour, IDailyTask
             SpawnRouteMutantServer();
         }
 
-        if (_leaderDistance >= _pathLength - 0.01f && _escortMutants.Count == 0)
-            BeginTrialServer();
+        if (_escortMutants.Count != 0) return;
+        float remaining = _pathLength - _leaderDistance;
+        if (remaining <= .01f) BeginTrialServer();
+        else if (remaining <= 11f && _returning.Count == 0 && _nextMutantSpawn >= _mutantSpawnSchedule.Count)
+            SendVigilServer();
     }
 
     /// <summary>

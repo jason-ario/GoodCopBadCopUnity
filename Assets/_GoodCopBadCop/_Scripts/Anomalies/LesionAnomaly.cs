@@ -19,24 +19,15 @@ public class LesionAnomaly : PhysicalAnomaly
     private MaterialPropertyBlock _propertyBlock;
     private Coroutine _activeCoroutine;
 
+    public override bool IsConfigured => renderers != null &&
+        System.Array.Exists(renderers, r => HasMask(r, "_LesionMaskMap"));
+
     private void Awake()
     {
-        if (renderers == null || renderers.Length == 0)
-        {
-            Debug.LogWarning($"[LesionAnomaly] No renderers assigned on '{gameObject.name}'. Anomaly will not function.", this);
-            return;
-        }
+        if (!IsConfigured) return;
 
         // Create per-instance materials upfront so keyword toggling doesn't affect shared assets.
-        _materialInstances = new Material[renderers.Length];
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            if (renderers[i] != null)
-                _materialInstances[i] = renderers[i].material;
-            else
-                Debug.LogWarning($"[LesionAnomaly] Renderer at index {i} is null on '{gameObject.name}'.", this);
-        }
-
+        _materialInstances = MaskedInstances("_LesionMaskMap", renderers);
         _propertyBlock = new MaterialPropertyBlock();
     }
 

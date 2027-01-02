@@ -7,8 +7,11 @@ public class RandomTentacleAnomaly : PhysicalAnomaly
     [SerializeField] private GameObject[] tentacles;
     [SerializeField] private Transform[] parentBones;
 
+    public override bool IsConfigured => HasAttachments(tentacles, parentBones);
+
     private void Awake()
     {
+        if (!IsConfigured) return;
         InitializeTentacles();
     }
 

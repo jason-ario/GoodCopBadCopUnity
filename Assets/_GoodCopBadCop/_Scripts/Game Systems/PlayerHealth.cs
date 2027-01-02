@@ -19,6 +19,14 @@ public class PlayerHealth : NetworkBehaviour
 
     public float MaxHealth => DefaultMaxHealth;
 
+    private readonly NetworkVariable<double> _coffeeUntil = new();
+    public bool HasCoffee => IsSpawned && !IsDead && _coffeeUntil.Value > NetworkManager.ServerTime.Time;
+
+    internal void DrinkCoffeeServer()
+    {
+        if (IsServer && !IsDead) _coffeeUntil.Value = NetworkManager.ServerTime.Time + 60d;
+    }
+
     [Header("Hit Effects")]
     [Tooltip("Particle prefab (e.g. blood spray) instantiated on all clients at the point of " +
              "impact whenever this player takes damage — mirrors MutantEnemy/SuspectCharacter's " +
@@ -271,6 +279,7 @@ public class PlayerHealth : NetworkBehaviour
         if (_playerInstance != null && _playerInstance.IsProtectedFromHarm)
             return;
 
+        if (HasCoffee && effectKey != EffectKeys.PlayerDeath) damage *= .8f;
         SetHealthServer(Health - damage, ToNetworkEffectKey(effectKey, EffectKeys.DefaultPlayerDamage));
 
         // Blood/impact feedback plays on every real hit, whether or not it's the killing blow —
@@ -293,6 +302,7 @@ public class PlayerHealth : NetworkBehaviour
 
     private void ApplyResetServer()
     {
+        _coffeeUntil.Value = 0;
         _networkIsDead.Value = false;
         SetHealthServer(DefaultMaxHealth, EffectKeys.PlayerHeal);
     }

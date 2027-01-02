@@ -164,7 +164,29 @@ public class VomitAnomaly : VitalsAnomaly
         {
             if (ps == null) continue;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            ps.Play();
+            // The dense jet breaks into slower, wider droplets as the head moves.
+            bool core = ps == _particles[0];
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Shape;
+            main.startDelay = core ? .32f : .39f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.38f, .64f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(core ? 1.8f : .8f, core ? 2.8f : 2.1f);
+            main.gravityModifier = 1.15f;
+            main.startSize = new ParticleSystem.MinMaxCurve(core ? .035f : .008f, core ? .072f : .028f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.34f,.32f,.12f), new Color(.61f,.56f,.25f));
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = core ? 5 : 19;
+            shape.radius = .006f / Mathf.Max(.001f, Mathf.Abs(ps.transform.lossyScale.x));
+            var collision = ps.collision;
+            collision.enabled = true;
+            collision.type = ParticleSystemCollisionType.World;
+            collision.collidesWith = 1 | LayerMask.GetMask("Ground", "Environment");
+            collision.bounce = .09f;
+            collision.dampen = .78f;
+            collision.lifetimeLoss = .55f;
+            ps.Play(false);
         }
 
         if (_suspect != null && !string.IsNullOrEmpty(vomitAnimTrigger))

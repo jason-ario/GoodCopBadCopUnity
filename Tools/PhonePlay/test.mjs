@@ -28,6 +28,7 @@ try {
   const elements = {}
   let wall=0
   const context = {
+    AbortController,
     performance:{now:()=>wall},
     window:{},
     document:{getElementById:id=>elements[id]??={style:{}},querySelector:()=>({})},
@@ -96,6 +97,36 @@ try {
   assert.equal(elements.quality.textContent,'540p')
   elements.quality.onclick()
   assert.equal(elements.quality.textContent,'720p')
+  // Simulate hung controller requests, a missing image load callback and audio-only traffic.
+  const recovery={...context,URL,Blob,window:{},document:{...context.document,getElementById:()=>({})}}
+  const deadlines=[]
+  recovery.setTimeout=(fn,ms)=>{if(ms===1200)deadlines.push(fn)}
+  recovery.fetch=(_,opts)=>new Promise((_,reject)=>opts.signal.onabort=()=>reject(Error('timeout')))
+  runInNewContext(page.split('<script>')[1].split('</script>')[0],recovery)
+  for(let i=0;i<3;i++)recovery.send('0,0,0,0,0,0,0')
+  assert.equal(deadlines.length,3)
+  deadlines.forEach(fn=>fn())
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(runInNewContext('inflight',recovery),0)
+  recovery.display(new Blob(['old']))
+  const oldUrl=runInNewContext('imageUrl',recovery)
+  wall+=1300
+  recovery.display(new Blob(['fresh']))
+  assert.notEqual(runInNewContext('imageUrl',recovery),oldUrl)
+  URL.revokeObjectURL(runInNewContext('imageUrl',recovery))
+  let check,signal,reads=0
+  recovery.setInterval=fn=>{check=fn}
+  recovery.fetch=async(path,opts)=>{
+    if(path!=='/stream')throw Error('polling')
+    signal=opts.signal
+    return {ok:true,body:{getReader:()=>({read:async()=>{
+      if(reads++){check();return {done:true}}
+      wall+=3000
+      return {value:Uint8Array.of(248,255,255,255,128,187,0,0,0,0,0,0)}
+    }})}}
+  }
+  recovery.clearInterval=()=>assert.equal(signal.aborted,true)
+  await recovery.stream()
   assert.equal((await request('/pair',{'x-pin':'000000'}))[0],403)
   assert.equal((await request('/frame'))[0],403)
   assert.equal((await request('/audio'))[0],403)
@@ -137,7 +168,12 @@ try {
   assert.equal((await request('/pad',{...auth,'x-pad':packets[1],'x-frame':'2'}))[0],200)
   await complete
   assert.deepEqual(parsed[3],[false,4])
-  stream.close()
+  // Switch to polling without requiring the old connection to close first.
+  const finished=once(stream,'end')
+  const fallback=request('/frame',auth)
+  await finished
+  host.stdin.write(Buffer.from([1,0,0,0,5]))
+  assert.deepEqual(await fallback,[200,'\x05'])
   let messages=''
   host.stdout.on('data',b=>{messages+=b})
   await request('/pad',{...auth,'x-pad':'3,0,0,0,0,0,0,0','x-quality':'fast'})

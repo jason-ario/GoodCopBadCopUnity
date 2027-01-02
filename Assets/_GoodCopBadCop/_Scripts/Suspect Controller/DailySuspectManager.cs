@@ -513,7 +513,8 @@ public class DailySuspectManager : MonoBehaviour
     private void ArrangeMutantSlots()
     {
         int mutantCount = _mutantSlotIndices.Count;
-        bool teaching = CampaignManager.Instance?.ActiveDay is Day_07;
+        var lesson = CampaignManager.Instance?.ActiveDay as Day_07;
+        bool teaching = lesson != null;
         if (mutantCount == 0 && !teaching) return;
 
         var realSuspects = new List<SuspectData>();
@@ -525,7 +526,13 @@ public class DailySuspectManager : MonoBehaviour
         for (int i = 0; i < shiftSuspects.Count; i++)
         {
             if (_mutantSlotIndices.Contains(i)) continue;
-            if (teaching && instructorSlot < 0 && shiftSuspects[i] != null && shiftSuspects[i].GivesPaperwork &&
+            if (teaching && shiftSuspects[i] != null && shiftSuspects[i] == lesson.Instructor &&
+                !_doppelgangerSlots.ContainsKey(i))
+            {
+                instructorSlot = realSuspects.Count;
+                _replacementSlotIndices.Add(i);
+            }
+            else if (teaching && instructorSlot < 0 && shiftSuspects[i] != null && shiftSuspects[i].GivesPaperwork &&
                 !_doppelgangerSlots.ContainsKey(i) && !_fullMutantSlotIndices.Contains(i) &&
                 !IsFullMutantSlotCandidate(i, SuspectRunRecords.Instance, false, out _))
                 instructorSlot = realSuspects.Count;

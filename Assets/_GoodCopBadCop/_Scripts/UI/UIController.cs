@@ -572,7 +572,7 @@ public class UIController : MonoBehaviour
         // Guard: a scripted phone call (e.g. Day 3's HQ power-outage call) keeps the HUD hidden
         // until the handset is put down. The scripted dialogue's own exit path calls
         // ShowPlayerUI() a frame before the auto hang-up, which would otherwise flash the HUD.
-        if (IsPhoneCallBackdropVisible)
+        if (IsPhoneCallBackdropVisible || (hqOrderScreenUI && hqOrderScreenUI.activeSelf))
             return;
 
         // Guard: the HUD stays hidden for the whole spectate session (dead player or dev

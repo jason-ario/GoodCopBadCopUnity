@@ -191,7 +191,12 @@ public class InspectionBench : NetworkBehaviour
         int score = resident && resident.IsInfected
             ? SuspectRunRecords.Instance?.GetRecord(resident.Data)?.infectionScore ?? 0
             : 0;
-        _tray.Value = Belongings.Draw(++_sequence, NeedsLesson(Today, _trained), categories.Length, Prohibited, score);
+        bool guided = NeedsLesson(Today, _trained);
+        ++_sequence;
+        _tray.Value = guided && resident && CampaignManager.Instance?.ActiveDay is Day_07 lesson &&
+                      resident.Data == lesson.Instructor
+            ? Belongings.VladLesson(_sequence)
+            : Belongings.Draw(_sequence, guided, categories.Length, Prohibited, score);
     }
 
     public void ArrivedAtWindow()

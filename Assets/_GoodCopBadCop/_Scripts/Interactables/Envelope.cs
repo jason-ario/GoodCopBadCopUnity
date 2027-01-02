@@ -95,12 +95,12 @@ public class Envelope : PickableObject
         }
 
         float t = (float)(now - _takingAt.Value) / TakeDuration;
-        // Clear the mouth before sweeping the full-size notes away to the left.
+        // Clear the mouth before sweeping the notes away to the left.
         float pull = Smooth(.28f, .63f, t);
-        float pocket = Smooth(.59f, .94f, t);
-        _coupons.localPosition = new Vector3(.001f * pull + .023f * pocket,
-            -.008f * pull + .025f * pocket, -.002f * Smooth(.53f, .66f, t) - .004f * pocket);
-        _coupons.localRotation = Quaternion.Euler(18 * pocket, 0, -6 * pull - 36 * pocket);
+        float pocket = Smooth(.62f, .97f, t);
+        _coupons.localPosition = new Vector3(.001f * pull + .018f * pocket,
+            -.008f * pull + .019f * pocket, -.002f * Smooth(.53f, .66f, t) - .004f * pocket);
+        _coupons.localRotation = Quaternion.Euler(18 * pocket, 0, -6 * pull - 23 * pocket);
 
         if (!IsServer || t < 1) return;
         if (!IsHeld || GlobalHostVariables.Instance == null)
@@ -131,7 +131,7 @@ public class Envelope : PickableObject
         if (weight <= 0) return;
 
         Vector3 contact = taking
-            ? _coupons.TransformPoint(.0052f, -.0038f, 0)
+            ? _coupons.TransformPoint(.0044f, -.0032f, 0)
             : _flap.TransformPoint(.0006f, -.00149f, .0071f);
         // Keep the fingertips on the camera side during approach and release.
         float pinch = Smooth(.18f, ReachDuration, age) * (1 - release);

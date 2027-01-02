@@ -227,7 +227,9 @@ public class PlayerAnimationController : NetworkBehaviour
     private Quaternion _armsBaseLocalRot;
     private bool _armsBaseCaptured;
     private bool _armsWaterOffsetApplied;
-    private float _axeIdleWeight;
+    private float _axeWeight;
+    private float _axeSwingStart = float.NegativeInfinity;
+    private bool _axeSwinging;
     private static readonly int MeleeSwingTag = Animator.StringToHash("MeleeSwing");
     private float _swimArmsWeight;
     private float _swimBackArmsWeight;
@@ -1461,14 +1463,17 @@ public class PlayerAnimationController : NetworkBehaviour
         const float Epsilon = 0.001f;
         if (_digShovel && (inWater || !_digShovel.IsHeld || Time.time - _digContact >= .42f))
             _digShovel = null;
-        // Move both grips together in first person. Return to the authored swing before contact.
+        // Offset the rig as a unit so the second grip stays attached.
         bool holdingAxe = IsOwner && !inWater && DiegeticViewController.Current == null
             && _playerPickupController && _playerPickupController.HeldObject is AxePickable;
-        bool axeIdle = holdingAxe && !IsArmsInTaggedState(MeleeSwingTag);
-        _axeIdleWeight = holdingAxe
-            ? Mathf.MoveTowards(_axeIdleWeight, axeIdle ? 1f : 0f, Time.deltaTime / (axeIdle ? .24f : .16f))
-            : 0f;
-        if (!_digShovel && _axeIdleWeight == 0f && _swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
+        bool swing = holdingAxe && IsArmsInTaggedState(MeleeSwingTag);
+        if (swing && !_axeSwinging) _axeSwingStart = Time.time;
+        _axeSwinging = swing;
+        if (!holdingAxe) _axeSwingStart = float.NegativeInfinity;
+        _axeWeight = holdingAxe ? Mathf.MoveTowards(_axeWeight, 1f, Time.deltaTime * 5f) : 0f;
+        float sip = IsOwner && !inWater && _playerPickupController &&
+                    _playerPickupController.HeldObject is CoffeeMug mug ? mug.SipPhase : 0f;
+        if (!_digShovel && sip == 0f && _axeWeight == 0f && _swimArmsWeight < Epsilon && _swimBackArmsWeight < Epsilon && _treadArmsWeight < Epsilon)
         {
             _swimArmsWeight = _swimBackArmsWeight = _treadArmsWeight = 0f;
             if (_armsWaterOffsetApplied)
@@ -1495,11 +1500,28 @@ public class PlayerAnimationController : NetworkBehaviour
             Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(swimBackArmsRotationOffset), _swimBackArmsWeight) *
             Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(treadArmsRotationOffset), _treadArmsWeight);
         Vector3 offsetPos = treadArmsPositionOffset * _treadArmsWeight;
-        if (_axeIdleWeight > 0f)
+        if (_axeWeight > 0f)
         {
-            float weight = Mathf.SmoothStep(0f, 1f, _axeIdleWeight);
-            offsetRot *= Quaternion.Euler(0f, 16f * weight, 0f);
-            offsetPos.x += .19f * weight;
+            float age = Time.time - _axeSwingStart;
+            // Brace high on the right, cut across at the .39 s hit, then recover.
+            float rise = Mathf.SmoothStep(0, 1, age / .21f);
+            float chop = Mathf.SmoothStep(0, 1, (age - .21f) / .21f);
+            float recover = Mathf.SmoothStep(0, 1, (age - .44f) / .29f);
+            float high = rise - chop;
+            float low = chop - recover;
+            float rest = 1f - high - low;
+            offsetPos += _axeWeight * (new Vector3(.26f, -.105f, .025f) * rest +
+                new Vector3(.24f, .075f, 0) * high + new Vector3(.065f, -.09f, .055f) * low);
+            offsetRot *= Quaternion.Euler(_axeWeight * new Vector3(9 * rest - 8 * high + 10 * low,
+                22 * rest + 18 * high + 3 * low, -5 * rest - 9 * high + 6 * low));
+        }
+        if (sip > 0f)
+        {
+            // A short cup needs a closer lift and a shallower tilt than a bottle.
+            float lift = Mathf.SmoothStep(0, 1, sip / .32f) - Mathf.SmoothStep(0, 1, (sip - .62f) / .38f);
+            float tip = Mathf.Sin(Mathf.PI * Mathf.Clamp01((sip - .32f) / .32f));
+            offsetPos += new Vector3(-.025f, -.023f, -.107f) * lift;
+            offsetRot *= Quaternion.Euler(12f * lift - 5f * tip, 0, -4f * lift);
         }
         // Forward swim and Swim Backward both anchor the rig's chest to its normal first-person spot.
         float anchorWeight = _swimArmsWeight + _swimBackArmsWeight;

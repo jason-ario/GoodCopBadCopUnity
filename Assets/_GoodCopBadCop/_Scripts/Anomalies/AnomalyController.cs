@@ -434,7 +434,7 @@ public class AnomalyController : MonoBehaviour
         {
             if (anomaly == null) continue;
 
-            if (wanted.Contains(anomaly.GetType().Name))
+            if (CanDisplay(anomaly) && wanted.Contains(anomaly.GetType().Name))
             {
                 ActivateAnomaly(anomaly);
                 totalActivated++;
@@ -782,16 +782,13 @@ public class AnomalyController : MonoBehaviour
     private List<Anomaly> FilterToUnlocked(List<Anomaly> pool)
     {
         AnomalyUnlockManager unlockManager = AnomalyUnlockManager.Instance;
-        // The replacement face already has black sockets. Never score an invisible symptom.
-        bool replacement = GetComponentInParent<SuspectCharacter>()?.IsReplacement == true;
-        if (unlockManager == null && !replacement) return pool;
 
         var unlocked = new List<Anomaly>(pool.Count);
         foreach (Anomaly a in pool)
         {
             if (a == null) continue;
 
-            if (!(replacement && a is BlackEyesAnomaly) &&
+            if (CanDisplay(a) &&
                 (unlockManager == null || unlockManager.IsAnomalyUnlocked(a.GetType().Name)))
                 unlocked.Add(a);
             else
@@ -801,7 +798,7 @@ public class AnomalyController : MonoBehaviour
     }
 
     /// <summary>
-    /// Collects all anomaly components from all five category lists.
+    /// Collects all serialized anomaly components in network ID order.
     /// Used by InitializeClean, InitializeWithExactAnomalyCount, and InitializeDisabledOnArrival.
     /// </summary>
     private Anomaly[] CollectAllAnomalies()
@@ -819,10 +816,18 @@ public class AnomalyController : MonoBehaviour
     // ── Debug API ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Returns all anomaly components across all five category lists.
+    /// Returns compatible anomalies across all categories, regardless of unlock day.
     /// Intended for debug / editor tooling only — not for gameplay logic.
     /// </summary>
-    public Anomaly[] GetAllAnomaliesDebug() => CollectAllAnomalies();
+    public Anomaly[] GetAllAnomaliesDebug() => CollectAllAnomalies().Where(CanDisplay).ToArray();
+
+    // Keep the full serialized list for network IDs. Filter only when choosing effects.
+    private bool CanDisplay(Anomaly anomaly)
+    {
+        if (!anomaly) return false;
+        if (anomaly is PhysicalAnomaly physical && !physical.IsConfigured) return false;
+        return anomaly is not BlackEyesAnomaly || GetComponentInParent<SuspectCharacter>()?.IsReplacement != true;
+    }
 
     /// <summary>
     /// Toggles a single anomaly on or off for in-editor debug purposes.
@@ -900,7 +905,7 @@ public class AnomalyController : MonoBehaviour
     /// </summary>
     private void ActivateAnomaly(Anomaly anomaly)
     {
-        if (anomaly == null || activeAnomalies.Contains(anomaly)) return;
+        if (!CanDisplay(anomaly) || activeAnomalies.Contains(anomaly)) return;
 
         activeAnomalies.Add(anomaly);
 

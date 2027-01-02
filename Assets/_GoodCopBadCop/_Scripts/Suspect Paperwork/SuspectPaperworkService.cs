@@ -210,7 +210,7 @@ namespace GoodCopBadCop.SuspectPaperwork
             string applicationSex = sex;
             string applicationIdNumber = idNumber;
             string expirationDate = data.EntryPermitExpiryDate;
-            string applicationExpirationDate = expirationDate;
+            string applicationExpirationDate = string.Empty;
             bool documentsVisible = !Has(active, nameof(MissingDocumentAnomaly));
             bool applicationVisible = documentsVisible;
             bool isFakeId = documentsVisible && Has(active, nameof(FakeIdAnomaly));
@@ -231,8 +231,14 @@ namespace GoodCopBadCop.SuspectPaperwork
             if (documentsVisible && Has(active, nameof(SexWrongAnomaly)))
                 applicationSex = MutateSex(applicationSex);
 
+            var today = ShiftManager.DateForDay(currentDay);
+            int offset = 1 + PositiveModulo(BuildSeed(data, currentDay, suspectIndex,
+                nameof(ExpirationDateAnomaly), expirationDate), 7);
             if (documentsVisible && Has(active, nameof(ExpirationDateAnomaly)))
-                applicationExpirationDate = MutateDocumentDate(applicationExpirationDate, BuildSeed(data, currentDay, suspectIndex, nameof(ExpirationDateAnomaly), applicationExpirationDate));
+                expirationDate = today.AddDays(-offset).ToString("dd MMM", CultureInfo.InvariantCulture).ToUpperInvariant();
+            else if (TryParseDocumentDate(expirationDate, out var expiry) &&
+                     (expiry.HasYear ? expiry.Date < today : expiry.Date.Month * 100 + expiry.Date.Day < today.Month * 100 + today.Day))
+                expirationDate = today.AddDays(offset).ToString("dd MMM", CultureInfo.InvariantCulture).ToUpperInvariant();
 
             // Dates and sex are mutated in the English/invariant form (digits only), then rendered in the local language.
             if (localize)

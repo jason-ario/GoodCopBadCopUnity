@@ -47,7 +47,7 @@ button{background:#ffb192;color:#1d2331}
 <script>
 const $ = id => document.getElementById(id)
 let token, seq=0, previous='', sent=0, inflight=0, frameTime=0
-let received=0, lastAck=0, decoding=false, pendingImage, imageUrl
+let received=0, lastAck=0, decoding=false, decodeStarted=0, pendingImage, imageUrl
 let fast=false
 let ending=false, ended=false
 let ctx, gain, nextAudio=0, hideTimer, tip='', muted=false
@@ -156,9 +156,10 @@ function schedule(samples,rate){
 async function audioLoop(){
   while(!ended){
     try{
-      const r=await post('audio')
-      if(!r.ok)throw Error()
-      schedule(new Int16Array(await r.arrayBuffer()),Number(r.headers.get('X-Sample-Rate')))
+      await post('audio',{},async r=>{
+        if(!r.ok)throw Error()
+        schedule(new Int16Array(await r.arrayBuffer()),Number(r.headers.get('X-Sample-Rate')))
+      })
     }catch{await new Promise(resolve=>setTimeout(resolve,500))}
   }
 }
@@ -201,15 +202,24 @@ function finishImage(){
 }
 function display(blob){
   if(ended)return
-  if(decoding){pendingImage=blob;return}
+  // Don't wait forever if Safari drops both load and error during an interruption.
+  const now=performance.now()
+  if(decoding && now-decodeStarted<1200){pendingImage=blob;return}
   pendingImage=null
   decoding=true
+  decodeStarted=now
   if(imageUrl)URL.revokeObjectURL(imageUrl)
   imageUrl=URL.createObjectURL(blob)
   $('screen').src=imageUrl
 }
-function post(path,headers={}) {
-  return fetch('/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,...headers}})
+async function post(path,headers={},readBody){
+  // Stalled requests must release their controller slots after a Wi-Fi interruption.
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),path==='pad'?1200:5000)
+  try{
+    const r=await fetch('/'+path,{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,...headers}})
+    return readBody ? await readBody(r) : r
+  }finally{clearTimeout(timeout)}
 }
 function send(data){
   inflight++
@@ -243,9 +253,10 @@ document.onvisibilitychange=()=>{
 async function frames(){
   while(!ended){
     try{
-      const r=await post('frame')
-      if(!r.ok)throw Error()
-      const blob=await r.blob()
+      const blob=await post('frame',{},r=>{
+        if(!r.ok)throw Error()
+        return r.blob()
+      })
       if(!blob.size)continue
       display(blob)
     }catch{await new Promise(resolve=>setTimeout(resolve,500))}
@@ -279,9 +290,10 @@ function packetReader(onPacket){
 }
 async function stream(){
   const controller=new AbortController()
-  let lastMedia=performance.now()
+  const started=performance.now()
   const watchdog=setInterval(()=>{
-    if(!document.hidden && performance.now()-lastMedia>2500)controller.abort()
+    // Continuing audio doesn't prove the phone is displaying new frames.
+    if(!document.hidden && performance.now()-Math.max(started,frameTime)>2500)controller.abort()
   },1000)
   try{
     const r=await fetch('/stream',{method:'POST',signal:controller.signal,
@@ -289,7 +301,6 @@ async function stream(){
     if(!r.ok)throw Error()
     const reader=r.body.getReader()
     const read=packetReader((data,audio)=>{
-      lastMedia=performance.now()
       if(audio){
         schedule(new Int16Array(data.buffer,4),new DataView(data.buffer).getUint32(0,true))
       }else{
@@ -307,6 +318,8 @@ async function stream(){
     controller.abort()
   }
   // Retain compatibility with Safari versions that buffer streaming responses.
+  decoding=false
+  pendingImage=null
   frames();audioLoop()
 }
 document.querySelector('form').onsubmit=async e=>{

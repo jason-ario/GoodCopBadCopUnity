@@ -166,7 +166,7 @@ public class ApplicationLetter : FolderItem
         SetText(birthDateText, state.ApplicationBirthDate);
         SetText(sexText, state.ApplicationSex);
         SetText(idNumberText, state.ApplicationIdNumber);
-        SetText(expirationDateText, state.ApplicationExpirationDate);
+        if (expirationDateText) expirationDateText.gameObject.SetActive(false);
         reasonForEntryText.text = state.EntryReason;
         SetDocumentVisible(state.ApplicationVisible);
         ApplyEntryReasonVisual(syncedShowDrawing.Value);

@@ -1,7 +1,6 @@
 using GoodCopBadCop.Ambient;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.Animations;
 
 [RequireComponent(typeof(InternalBattery))]
 public class RadiationScanner : PickableObject
@@ -38,6 +37,8 @@ public class RadiationScanner : PickableObject
     private PlayerRadiation wielderRadiation;
 
     private float currentReading;
+    public float Reading => currentReading;
+    public bool HasTarget { get; private set; }
     private float chaosTargetReading;
     private float chaosRerollTimer;
 
@@ -52,6 +53,7 @@ public class RadiationScanner : PickableObject
 
     public override void OnStartUse()
     {
+        if (isUsing || internalBattery.IsBatteryEmpty()) return;
         base.OnStartUse();
 
         isUsing = true;
@@ -72,7 +74,7 @@ public class RadiationScanner : PickableObject
             internalBattery.DrainBattery();
             if (internalBattery.IsBatteryEmpty())
             {
-                ShutOff();
+                OnStopUse();
             }
         }
     }
@@ -85,6 +87,7 @@ public class RadiationScanner : PickableObject
             readingCoroutine = null;
         }
 
+        HasTarget = false;
         currentReading = baselineRadiation;
         geigerNeedle.SetRadiationValue(currentReading);
     }
@@ -94,13 +97,14 @@ public class RadiationScanner : PickableObject
         base.OnStopUse();
 
         isUsing = false;
-        playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", false);
+        if (playerPickupController) playerPickupController.PlayerAnimationController.SetAnimBool("UsingTool", false);
         
         ShutOff();
     }
 
     private IEnumerator PerformReading()
     {
+        HasTarget = false;
         currentReading = baselineRadiation;
         geigerNeedle.SetRadiationValue(currentReading);
         chaosRerollTimer = 0f;
@@ -109,15 +113,38 @@ public class RadiationScanner : PickableObject
 
         FarmSite lastSite = FarmSite.None;
         float aimedAtSiteSeconds = 0f;
+        // The thermometer also scans past booth glass. Keep the first solid hit for farm samples.
+        var hits = new RaycastHit[32];
+        var wait = new WaitForSeconds(rereadInterval);
+        float previous = Time.time;
+        SuspectCharacter lastSubject = null;
         while (isUsing)
         {
             var farm = FarmerEvacuation.Instance;
             var ray = Camera.main.ViewportPointToRay(new Vector3(.5f, .5f, 0));
-            bool hasHit = Physics.Raycast(ray, out var hit, maxDistance);
-            var suspect = hasHit ? hit.collider.GetComponentInParent<SuspectCharacter>() : null;
+            float elapsed = Time.time - previous;
+            previous = Time.time;
+            bool hasHit = Physics.Raycast(ray, out var hit, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            SuspectCharacter suspect = null;
+            float nearest = float.PositiveInfinity;
+            int count = Physics.SphereCastNonAlloc(ray, .075f, hits, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < count; i++)
+            {
+                if (hits[i].distance >= nearest) continue;
+                var candidate = hits[i].collider.GetComponentInParent<SuspectCharacter>();
+                if (!candidate) continue;
+                nearest = hits[i].distance;
+                suspect = candidate;
+            }
+            if (suspect != lastSubject)
+            {
+                aimedAtSuspectSeconds = 0;
+                lastSubject = suspect;
+            }
             FarmSite site = FarmSite.None;
             float reading = 0f;
             if (farm && hasHit && !suspect) farm.TryRead(hit.point, out site, out reading);
+            HasTarget = suspect != null || site != FarmSite.None;
             if (lastSite != site) aimedAtSiteSeconds = 0;
             lastSite = site;
 
@@ -125,8 +152,8 @@ public class RadiationScanner : PickableObject
             {
                 aimedAtSuspectSeconds = 0;
                 currentReading = Mathf.MoveTowards(currentReading, reading + Random.Range(-readingJitter, readingJitter),
-                    rampUpSpeed * rereadInterval * 2f);
-                aimedAtSiteSeconds += rereadInterval;
+                    rampUpSpeed * elapsed * 2f);
+                aimedAtSiteSeconds += elapsed;
                 if (aimedAtSiteSeconds >= 1f && farm.NeedsSample(site) && !internalBattery.IsBatteryEmpty())
                 {
                     farm.SampleRpc(NetworkObject, hit.point);
@@ -135,7 +162,7 @@ public class RadiationScanner : PickableObject
             }
             else if (IsWielderInRadiationDanger())
             {
-                UpdateChaosReading();
+                UpdateChaosReading(elapsed);
             }
             else
             {
@@ -147,11 +174,11 @@ public class RadiationScanner : PickableObject
                     currentReading = Mathf.MoveTowards(
                         currentReading,
                         targetReading,
-                        rampUpSpeed * Time.deltaTime
+                        rampUpSpeed * elapsed
                     );
 
                     // Report once per use, after the needle has had time to settle on the suspect.
-                    aimedAtSuspectSeconds += rereadInterval;
+                    aimedAtSuspectSeconds += elapsed;
                     if (!reportedReaction && aimedAtSuspectSeconds >= ReactionReportAimSeconds)
                     {
                         reportedReaction = true;
@@ -164,14 +191,14 @@ public class RadiationScanner : PickableObject
                     currentReading = Mathf.MoveTowards(
                         currentReading,
                         baselineRadiation,
-                        falloffSpeed * Time.deltaTime
+                        falloffSpeed * elapsed
                     );
                 }
             }
 
             geigerNeedle.SetRadiationValue(currentReading);
 
-            yield return new WaitForSeconds(rereadInterval);
+            yield return wait;
         }
 
         readingCoroutine = null;
@@ -184,9 +211,9 @@ public class RadiationScanner : PickableObject
     /// Drives the needle with rapidly-rerolled, jittery random readings to simulate the
     /// scanner going haywire while the wielder is exposed to radiation.
     /// </summary>
-    private void UpdateChaosReading()
+    private void UpdateChaosReading(float elapsed)
     {
-        chaosRerollTimer -= rereadInterval;
+        chaosRerollTimer -= elapsed;
         if (chaosRerollTimer <= 0f)
         {
             chaosTargetReading = Random.Range(chaosMinReading, chaosMaxReading);
@@ -198,7 +225,7 @@ public class RadiationScanner : PickableObject
         currentReading = Mathf.MoveTowards(
             currentReading,
             jitteredTarget,
-            chaosRampSpeed * Time.deltaTime
+            chaosRampSpeed * elapsed
         );
     }
 }

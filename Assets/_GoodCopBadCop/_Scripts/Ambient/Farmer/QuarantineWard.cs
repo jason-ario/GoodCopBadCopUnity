@@ -2,8 +2,8 @@ using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
-// The five public beds mirror the board. The field intake bed is reserved for
-// the farmer, who is not a member of the booth roster.
+// The five public beds mirror the board. The bell ringer and farmer use the
+// field bed on separate days, outside the booth roster.
 public sealed class QuarantineWard : MonoBehaviour
 {
     public static QuarantineWard Instance { get; private set; }
@@ -76,11 +76,51 @@ public sealed class QuarantineWard : MonoBehaviour
 
     void DayChanged(int day) => Refresh();
 
+    const int LampDay = 5;
+    SuspectCharacter _bellRinger;
+    int _ringerDay;
+    string _sessionPatient;
+
+    internal bool AdmitBellRinger(string prefabName)
+    {
+        if (!NetworkManager.Singleton.IsServer || CampaignManager.Instance.CurrentDay != LampDay) return false;
+        RefreshBellRinger(LampDay, prefabName);
+        if (!_bellRinger || !_bellRinger.IsSpawned) return false;
+        var slot = SaveDataManager.Instance?.ActiveSlot;
+        if (slot != null) slot.LampDayWardPatient = prefabName;
+        else _sessionPatient = prefabName;
+        return true;
+    }
+
+    void RefreshBellRinger(int day, string prefabName)
+    {
+        bool staying = day >= LampDay && day < LampDay + SuspectRunRecords.QuarantineDurationDays &&
+                       !string.IsNullOrEmpty(prefabName);
+        if (_bellRinger && _bellRinger.IsSpawned)
+        {
+            if (staying && day == _ringerDay) return;
+            _bellRinger.NetworkObject.Despawn();
+        }
+        if (!staying || !fieldBed || !CultGateEvent.Instance) return;
+        var gate = CultGateEvent.Instance;
+        var prefab = gate.FindCultist(prefabName);
+        if (!prefab) return;
+        // A fresh, clean actor at dawn also removes the procedural growths on all peers.
+        _bellRinger = gate.SpawnMemberServer(prefab, fieldBed.position, fieldBed.rotation, "Ward");
+        if (!_bellRinger) return;
+        _ringerDay = day;
+        if (day == LampDay)
+            _bellRinger.InitializeWithForcedAnomalyTypes(new[] { nameof(HighTemperatureAnomaly),
+                nameof(HighRadiationAnomaly), nameof(HeartRateAnomaly) });
+        _bellRinger.AdmitToWard(day);
+    }
+
     public void Refresh()
     {
         var net = NetworkManager.Singleton;
         var records = SuspectRunRecords.Instance;
         if (!net || !net.IsServer || net.ShutdownInProgress || !records || !CampaignManager.Instance) return;
+        RefreshBellRinger(CampaignManager.Instance.CurrentDay, SaveDataManager.Instance?.ActiveSlot?.LampDayWardPatient ?? _sessionPatient);
         var active = records.GetActiveQuarantineRecords(CampaignManager.Instance.CurrentDay);
         for (int i = 0; i < _patients.Length; i++)
         {
@@ -125,6 +165,33 @@ public sealed class QuarantineWard : MonoBehaviour
         patient.animator.SetBool("Sitting", true);
         var dialogue = patient.GetComponent<SuspectWorldDialogue>();
         if (!dialogue) dialogue = patient.gameObject.AddComponent<SuspectWorldDialogue>();
+        bool ringer = patient.Data && (patient.Data.name is "Male Cultist" or "Female Cultist");
+        if (ringer)
+        {
+            foreach (var skin in patient.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (skin.name is "Cube.003" or "Cube.001") skin.enabled = false;
+            if (day == LampDay)
+            {
+                LampDayWitness.RevealFace(patient);
+                patient.GetComponentInChildren<HighTemperatureAnomaly>(true)?.SetReading(49.5f);
+                patient.radiationAmount = 110;
+            }
+            else
+            {
+                // The masked models have featureless skin under the shell.
+                var head = patient.animator.GetBoneTransform(HumanBodyBones.Head);
+                var faces = Resources.Load<GameObject>("Bell Ringer Faces");
+                var face = faces ? faces.transform.Find(patient.Data.name) : null;
+                if (face)
+                {
+                    var fitted = Instantiate(face, head, false);
+                    fitted.localScale /= head.lossyScale.x;
+                    fitted.localPosition /= head.lossyScale.x;
+                    foreach (var skin in patient.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (skin.name.StartsWith("Retopo_MetaHumanHead")) skin.enabled = false;
+                }
+            }
+        }
         int variant = 0;
         if (patient.Data)
             foreach (char c in patient.Data.name) variant = (variant + c) % 3;
@@ -136,6 +203,12 @@ public sealed class QuarantineWard : MonoBehaviour
             variant == 0 ? Loc.N("The fever broke last night. They brought me clean sheets this morning.") :
             variant == 1 ? Loc.N("They check my temperature every hour. I could do it myself by now.") :
             Loc.N("Better. The woman on nights smuggled me a real cup of tea.");
+        if (ringer)
+        {
+            greeting = day == LampDay ? Loc.N("I can still hear the bell from here.") : Loc.N("You keep looking at my face.");
+            answer = day == LampDay ? Loc.N("It burns. She told me it would pass by dawn.") :
+                Loc.N("The fever broke before sunrise. The nurse ran the counter over me three times. Quiet every time.");
+        }
         var dialogueToday = new SuspectWorldDialogue.DaySet
         {
             day = day,
@@ -143,7 +216,10 @@ public sealed class QuarantineWard : MonoBehaviour
             options = new[]
             {
                 new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("How are you feeling?"), npcResponse = answer },
-                new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("When do they let you out?"),
+                ringer && day > LampDay ?
+                    new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("Where will you go tomorrow?"),
+                        npcResponse = Loc.N("Back to the grove. Someone has to ring the bell.") } :
+                    new SuspectWorldDialogue.DialogueOption { playerLine = Loc.N("When do they let you out?"),
                     npcResponse = Loc.N("Two days under observation. That's what they told me when I came in.") }
             }
         };

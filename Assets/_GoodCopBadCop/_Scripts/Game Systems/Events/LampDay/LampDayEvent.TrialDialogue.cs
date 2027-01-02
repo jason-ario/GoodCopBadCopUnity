@@ -19,10 +19,10 @@ public partial class LampDayEvent
     private ScriptedDialogue Opening()
     {
         var scene = TrialLines("The bell",
-            Loc.N("Inspector. Hear that?"),
-            Loc.N("No bell. The one who rang it at your gate is here, and for once I have asked for silence."),
-            Loc.N("Sandro leaves a lamp burning for me. If I came home changed, would he still open the door?"),
-            Loc.N("The First Root heard me ask. Tonight our Mother has brought me someone who can answer."));
+            Loc.N("Inspector. Do you remember the bell this morning?"),
+            Loc.N("The one who rang it has been waiting all day to meet you."),
+            Loc.N("At your gate, I watched you study every face for signs of the change."),
+            Loc.N("Tell me something. When you find it, how do you know what to do?"));
         scene.nodes[1].cameraTrigger = KneelShot;
         return scene;
     }
@@ -30,41 +30,48 @@ public partial class LampDayEvent
     private ScriptedDialogue Unmasking()
     {
         var scene = TrialLines("The offering",
-            Loc.N("Kneel, little bell. Let the inspector see what has flowered under there."),
-            Loc.N("Use your instruments. Take all the time you need."),
-            Loc.N("The tree that sheltered us after the blast is a goddess to me. This is how she answers a prayer."),
-            Loc.N("Let this one walk, put them in irons, or take their life. I want to know whose law you keep when the gate is gone."));
+            Loc.N("Kneel, little bell. Show the inspector what you asked our Mother for."),
+            Loc.N("Go on. Take a reading."),
+            Loc.N("You call it a mutation. We pray to the tree that gave us this gift."),
+            Loc.N("Here there's no gate. Let the bell ringer pass, take them into quarantine, or kill them. I want to see what you choose."));
         scene.nodes[0].cameraTrigger = KneelShot;
         scene.nodes[0].unskippable = true;
         scene.nodes[1].cameraTrigger = FaceShot;
         return scene;
     }
 
-    private ScriptedDialogue Appeal()
+    private ScriptedDialogue ProfessionOfFaith()
     {
-        var scene = TrialLines("A voice", Loc.N("I rang until you came this morning. I knew you could hear me. Can I go home?"));
+        var scene = TrialLines("A voice", Loc.N("I asked the First Root to change me. Whatever you decide, I serve her."));
         var node = scene.nodes[0];
         node.cameraTrigger = FaceShot;
         node.type = ScriptedDialogueNodeType.Choice;
         node.choices = new[]
         {
-            new ScriptedDialogueChoice { playerChoiceText = Loc.N("Pass. Go home."), npcResponse = Loc.N("I'll go quietly.") },
-            new ScriptedDialogueChoice { playerChoiceText = Loc.N("Kill the bell ringer."), npcResponse = Loc.N("Please. Turn my lamp away.") }
+            new ScriptedDialogueChoice { playerChoiceText = Loc.N("Pass the bell ringer."), npcResponse = Loc.N("Then I'll ring for her again.") },
+            new ScriptedDialogueChoice { playerChoiceText = Loc.N("Kill the bell ringer."), npcResponse = Loc.N("May she take root where I fall.") }
         };
+        return scene;
+    }
+
+    private ScriptedDialogue AcceptCustody()
+    {
+        var scene = TrialLines("In irons", Loc.N("I'll go with you. Our Mother has roots beneath the ward, too."));
+        scene.nodes[0].cameraTrigger = FaceShot;
         return scene;
     }
 
     private ScriptedDialogue Response() => Decision switch
     {
         Verdict.Mercy => TrialLines("Mercy",
-            Loc.N("You saw every sign. And you opened the door."),
-            Loc.N("I thought I was testing your faith in her. Perhaps I was testing my faith in Sandro. I'll go home tonight.")),
+            Loc.N("You let our bell ringer walk. Even with all these people here."),
+            Loc.N("Did you trust the one who knelt before you? Or are you beginning to trust our Mother?")),
         Verdict.Custody => TrialLines("Custody",
-            Loc.N("You have a key now. That makes you responsible for the life on the other side of the lock."),
-            Loc.N("The First Root grows under your ward, too. When the bell rings there, go and answer it.")),
+            Loc.N("Quarantine. How curious. You've put a lock on a door you could have closed forever."),
+            Loc.N("When you go back to that cell, Inspector, what will you be hoping to find?")),
         _ => TrialLines("Death",
-            Loc.N("I promised that child you would listen. I was right about that much."),
-            Loc.N("Tell Sandro to put out my lamp. The Mother can have what is left of me."))
+            Loc.N("You knew the bell ringer would kneel there and let you do it."),
+            Loc.N("I wonder who you thought you were saving. The people behind you? Or the one on their knees?"))
     };
 
     private ScriptedDialogue WitnessChat(LampDayVillager v)

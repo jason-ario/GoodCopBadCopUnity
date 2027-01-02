@@ -426,11 +426,7 @@ public class ReviveManager : NetworkBehaviour
     private static bool ShouldReviveAtBooth()
     {
         ShiftManager shift = ShiftManager.Instance;
-        if (shift == null || shift.CurrentDay != 1)
-            return false;
-
-        bool shiftEnded = shift.CurrentPhase == ShiftManager.DayPhase.PostShift && !shift.shiftStarted.Value;
-        return !shiftEnded;
+        return shift != null && shift.IsBeforeFirstShiftEnd;
     }
 
     // ── ServerRpc ──────────────────────────────────────────────────────────────

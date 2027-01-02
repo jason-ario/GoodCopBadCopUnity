@@ -38,6 +38,26 @@ public class DaySevenTests
     }
 
     [Test]
+    public void VladReturnsWithHisOwnBelongingsAndOnlyTheKnifeIsBanned()
+    {
+        var vlad = UnityEditor.AssetDatabase.LoadAssetAtPath<SuspectData>(
+            "Assets/_GoodCopBadCop/_Data/Suspects/Suspect Datas/Vlad.asset");
+        Assert.IsTrue(vlad.GivesPaperwork && vlad.replacementIntroDialogue.isForced);
+        var state = UnityEngine.Random.state;
+        try
+        {
+            var tray = Belongings.VladLesson(1);
+            Assert.IsTrue(tray.Guided);
+            var items = Enumerable.Range(0, tray.Count).Select(i => (PersonalEffect)tray.Item(i)).ToArray();
+            CollectionAssert.AreEquivalent(
+                new[] { PersonalEffect.HouseKeys, PersonalEffect.FamilyPhoto, PersonalEffect.PocketKnife }, items);
+            CollectionAssert.AreEqual(new[] { PersonalEffect.PocketKnife },
+                items.Where(item => InspectionOrder.Prohibited(7, (int)item)).ToArray());
+        }
+        finally { UnityEngine.Random.state = state; }
+    }
+
+    [Test]
     public void OneBannedItemForEveryDailyList()
     {
         for (int a = 0; a < 9; a++)

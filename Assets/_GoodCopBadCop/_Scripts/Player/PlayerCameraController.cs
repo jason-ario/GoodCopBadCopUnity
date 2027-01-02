@@ -105,6 +105,8 @@ public class PlayerCameraController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_coffeeView) Destroy(_coffeeView.gameObject);
+        _coffee = false;
         if (_pickup) _pickup.OnHeldObjectChanged -= OnHeldItemChanged;
         _shotgunEquipped = _closeItemActive = false;
         if (camera && _nearClipPlaneCached) SetLensNearClipPlane(_defaultNearClipPlane);
@@ -146,8 +148,16 @@ public class PlayerCameraController : MonoBehaviour
     /// only engage while the player is both sprinting AND actually moving forward — holding sprint
     /// while stationary or only strafing/backpedaling should not trigger them.
     /// </summary>
-    public void UpdateMovementShake(bool isRunning, bool isMovingForward)
+    public void UpdateMovementShake(bool isRunning, bool isMovingForward, bool coffee = false)
     {
+        if (_coffee != coffee)
+        {
+            _coffee = coffee;
+            if (coffee && !_coffeeView)
+                _coffeeView = GoodCopBadCop.Effects.DrunkScreenEffectView.CreateCoffeeView();
+            if (_coffeeView) _coffeeView.SetCoffee(coffee);
+            FadeSpeedLines(_runningEffectsActive && _runningHeldTime >= speedLinesSustainedRunDelay);
+        }
         bool runningEffectsActive = isRunning && isMovingForward;
         if (_runningEffectsActive == runningEffectsActive)
             return;
@@ -219,12 +229,14 @@ public class PlayerCameraController : MonoBehaviour
         ApplyCameraFeedbackOffsets();
     }
 
+    private bool _coffee;
+    private GoodCopBadCop.Effects.DrunkScreenEffectView _coffeeView;
     private void FadeSpeedLines(bool show)
     {
         if (!EnsureSpeedLinesReady())
             return;
 
-        float target = show && runningEffectsEnabled ? speedLinesMaxAlpha : 0f;
+        float target = runningEffectsEnabled ? speedLinesMaxAlpha * (show ? 1f : _coffee ? .36f : 0f) : 0f;
 
         _speedLinesTween?.Kill();
         _speedLinesTween = DOTween.To(

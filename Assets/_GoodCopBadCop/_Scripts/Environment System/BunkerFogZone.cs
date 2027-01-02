@@ -265,6 +265,9 @@ namespace GoodCopBadCop.EnvironmentSystem
                 RenderSettings.ambientGroundColor = preset.ambientLighting.groundColor * tint;
             }
 
+            // The lit ward has a local fog void. Keep the outdoor preset visible through openings.
+            if (alwaysLit) return;
+
             Color baseColor = RenderSettings.fogColor;
             float baseDensity = RenderSettings.fogDensity;
 
@@ -274,14 +277,14 @@ namespace GoodCopBadCop.EnvironmentSystem
                 baseDensity = preset.fogDensity;
             }
 
-            Color zoneColor = alwaysLit ? poweredFogColor : Color.Lerp(bunkerFogColor, poweredFogColor, _poweredBlend);
+            Color zoneColor = Color.Lerp(bunkerFogColor, poweredFogColor, _poweredBlend);
             RenderSettings.fogColor = Color.Lerp(baseColor, zoneColor, _blend);
 
             float darkDensity = bunkerFogDensity >= 0f ? bunkerFogDensity : baseDensity;
             float litDensity = poweredFogDensity >= 0f ? poweredFogDensity : baseDensity;
             float zoneDensity = Mathf.Lerp(darkDensity, litDensity, _poweredBlend);
-            if (alwaysLit || bunkerFogDensity >= 0f || _poweredBlend > 0f)
-                RenderSettings.fogDensity = Mathf.Lerp(baseDensity, alwaysLit ? litDensity : zoneDensity, _blend);
+            if (bunkerFogDensity >= 0f || _poweredBlend > 0f)
+                RenderSettings.fogDensity = Mathf.Lerp(baseDensity, zoneDensity, _blend);
 
             if (_blend > 0f)
                 ApplyBlendedVolumetricFog(preset);
@@ -326,7 +329,6 @@ namespace GoodCopBadCop.EnvironmentSystem
 
         private VolumetricFogProfile ResolveTargetVolumetricProfile(VolumetricFogProfile baseProfile)
         {
-            if (alwaysLit) return ResolveLitVolumetricProfile(baseProfile);
             VolumetricFogProfile dark = ResolveDarkVolumetricProfile(baseProfile);
             if (_poweredBlend <= 0f)
                 return dark;

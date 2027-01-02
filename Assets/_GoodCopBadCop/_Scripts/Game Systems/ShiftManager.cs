@@ -61,8 +61,13 @@ public partial class ShiftManager : NetworkBehaviour
     [Header("Set Up")]
     private int _currentDay = 1;
     public int CurrentDay => _currentDay;
-    private readonly DateTime _startDate = new DateTime(1989, 10, 20);
-    public DateTime CurrentGameDate => _startDate.AddDays(_currentDay - 1);
+
+    // PostShift begins with the last suspect. EndShift clears shiftStarted later.
+    public bool IsBeforeFirstShiftEnd => CurrentDay == 1 &&
+        (CurrentPhase != DayPhase.PostShift || shiftStarted.Value);
+    private static readonly DateTime _startDate = new DateTime(1989, 10, 20);
+    public static DateTime DateForDay(int day) => _startDate.AddDays(System.Math.Max(1, day) - 1);
+    public DateTime CurrentGameDate => DateForDay(_currentDay);
     
     [SerializeField] private StartShiftScreen _startShiftScreen;
     [SerializeField] private AudioSource bellSound;

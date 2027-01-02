@@ -38,7 +38,17 @@ public class TwitchingAnomaly : VitalsAnomaly
             return;
         }
 
+        if (suspectCharacter.HasDeathPose || _activeCoroutine != null) return;
         _activeCoroutine = AnomalyRoutines.Start(this, TwitchLoop());
+    }
+
+    internal void StopForDeath()
+    {
+        if (!suspectCharacter || !suspectCharacter.animator) return;
+        DeactivateAnomaly();
+        var rig = suspectCharacter.animator;
+        int layer = rig.GetLayerIndex("Twitching Layer");
+        if (layer >= 0) rig.SetLayerWeight(layer, 0f);
     }
 
     public override void DeactivateAnomaly()

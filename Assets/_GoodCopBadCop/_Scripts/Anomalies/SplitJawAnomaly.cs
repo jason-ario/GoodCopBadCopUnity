@@ -20,6 +20,10 @@ public sealed class SplitJawAnomaly : PhysicalAnomaly, ISeededAnomaly
     private bool _applied;
     private Bounds _previousBounds;
 
+    public override bool IsConfigured => _face && _intact && _split && _tissue &&
+        (_face.sharedMesh == _intact || _face.sharedMesh == _split) &&
+        _split.blendShapeCount >= 2 && _split.subMeshCount == 2;
+
     public override void ActivateAnomaly() => ActivateWithSeed(PickSeed());
     public int PickSeed() => Random.Range(1, int.MaxValue);
 

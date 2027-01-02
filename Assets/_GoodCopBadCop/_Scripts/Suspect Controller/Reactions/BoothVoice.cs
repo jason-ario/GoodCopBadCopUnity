@@ -36,9 +36,9 @@ namespace GoodCopBadCop.Booth
 
         public float CommentChance => temperament switch
         {
-            EBoothTemperament.Reserved => 0.15f,
-            EBoothTemperament.Playful => 0.55f,
-            _ => 0.35f
+            EBoothTemperament.Reserved => 0.32f,
+            EBoothTemperament.Playful => 0.82f,
+            _ => 0.62f
         };
 
         public SuspectStimulus Gesture => temperament switch

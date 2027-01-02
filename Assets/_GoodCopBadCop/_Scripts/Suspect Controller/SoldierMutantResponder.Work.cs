@@ -396,9 +396,9 @@ public partial class SoldierMutantResponder
             if (item == null || item.PickUpPrefab == null || !item.PickUpPrefab.TryGetComponent(out T prefab))
                 continue;
             var tool = Instantiate(prefab, position, Quaternion.identity);
-            if (tool is Mop mop) mop.GuardTool = true;
-            else tool.AssignRuntimeItemIdentity(item);
+            if (tool is not Mop) tool.AssignRuntimeItemIdentity(item);
             tool.NetworkObject.Spawn(destroyWithScene: true);
+            if (tool is Mop mop) mop.GuardTool = true;
             tool.LockInteractableNetworked();
             tool.GetComponent<PickableColliderController>().SetHeld();
             if (tool.TryGetComponent(out Rigidbody body)) body.isKinematic = true;

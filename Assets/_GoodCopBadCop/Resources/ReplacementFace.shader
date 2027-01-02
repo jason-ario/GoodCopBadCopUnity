@@ -14,7 +14,7 @@ Shader "Hidden/GoodCopBadCop/ReplacementFace"
             sampler2D _MainTex;
             float4 _Eyes;
             float2 _Mouth;
-            float _Stage, _SplitMask, _Grin;
+            float _Stage, _SplitMask, _Grin, _EyesOnly;
             float4 _Detached;
 
             float4 frag(v2f_img input) : SV_Target
@@ -43,11 +43,12 @@ Shader "Hidden/GoodCopBadCop/ReplacementFace"
                         return float4(.002 + 1-smoothstep(.95,1.75,d).xxx,skin.a);
                 }
                 float2 e = mul(float2x2(x,y),uv-eye)/span;
-                float2 p = mul(float2x2(x,y),uv-mouth)/span;
-                p /= _Grin;
                 float r = length(e*float2(1,1.06)) / (.305 + .023*_Stage);
+                // Keep the original skin outside the sockets on eyes-only replacements.
+                if (_EyesOnly > 0 && r >= 1.7) return skin;
                 float2 center = (left+right)*.5;
                 float fade = 1-smoothstep(.75,1.48,length(uv-lerp(center,mouth,.5))/span);
+                if (_EyesOnly > 0) fade *= 1-smoothstep(1.02,1.7,r);
                 float lum = dot(skin.rgb,float3(.2126,.7152,.0722));
                 skin.rgb = lerp(skin.rgb,lum*float3(.82,.89,.76),fade*.52);
 
@@ -59,7 +60,11 @@ Shader "Hidden/GoodCopBadCop/ReplacementFace"
                 float pupil = 1-smoothstep(.091,.165,length(e+float2(.005,.008))/.305);
                 skin.rgb = lerp(skin.rgb, float3(.002,.001,.003)+pupil*.98,1-smoothstep(.91,1.02,folds));
 
+                if (_EyesOnly > 0) return skin;
+
                 // A tight lip crease with one corner pulled slightly higher.
+                float2 p = mul(float2x2(x,y),uv-mouth)/span;
+                p /= _Grin;
                 float u = p.x / (.73 + .052 * _Stage);
                 float a = abs(u);
                 float arc = p.y + (.205 + .028 * _Stage) * u*u + .026*u - .018;

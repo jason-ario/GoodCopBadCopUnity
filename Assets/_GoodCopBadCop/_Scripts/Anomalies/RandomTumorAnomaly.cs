@@ -12,8 +12,11 @@ public class RandomTumorAnomaly : PhysicalAnomaly
     [Tooltip("Maximum number of tumors shown when the anomaly activates (clamped to the tumor count).")]
     [SerializeField, Min(1)] private int maxActiveTumors = 3;
 
+    public override bool IsConfigured => HasAttachments(tumors, parentBones);
+
     private void Awake()
     {
+        if (!IsConfigured) return;
         InitializeTumors();
     }
 

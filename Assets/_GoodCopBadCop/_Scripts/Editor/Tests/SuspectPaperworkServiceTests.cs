@@ -62,7 +62,7 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.AreEqual("Male", state.ApplicationSex);
             Assert.AreEqual("1234567", state.IdNumber);
             Assert.AreEqual("1234567", state.ApplicationIdNumber);
-            Assert.AreEqual("31/12/2030", state.ApplicationExpirationDate);
+            Assert.IsEmpty(state.ApplicationExpirationDate);
             Assert.AreEqual("Work", state.EntryReason);
             Assert.AreEqual("31/12/2030", state.ExpirationDate);
             Assert.IsTrue(state.DocumentsVisible);
@@ -280,45 +280,20 @@ namespace GoodCopBadCop.Editor.Tests
             return "Other:" + (int)c;
         }
 
-        [Test]
-        public void BuildForPreview_ExpirationDateAnomaly_ChangesOnlyApplicationExpirationDate()
+        [TestCase(1)]
+        [TestCase(5)]
+        [TestCase(14)]
+        public void PermitExpiryUsesShiftCalendar(int day)
         {
-            string[] anomalies = { nameof(ExpirationDateAnomaly) };
-            data.EntryPermitExpiryDate = "27 OCT";
-
-            SuspectPaperworkState first = service.BuildForPreview(data, null, anomalies, 2, 3);
-            SuspectPaperworkState second = service.BuildForPreview(data, null, anomalies, 2, 3);
-
-            Assert.AreEqual(first.ApplicationExpirationDate, second.ApplicationExpirationDate);
-            Assert.AreEqual(data.EntryPermitExpiryDate, first.ExpirationDate);
-            Assert.AreNotEqual(data.EntryPermitExpiryDate, first.ApplicationExpirationDate);
-            AssertDocumentDate(data.EntryPermitExpiryDate, "dd MMM");
-            AssertDocumentDate(first.ApplicationExpirationDate, "dd MMM");
-        }
-
-        [Test]
-        public void BuildForPreview_ExpirationDateAnomaly_WithTextMonth_ChangesToValidDate()
-        {
-            string[] anomalies = { nameof(ExpirationDateAnomaly) };
-            data.EntryPermitExpiryDate = "27 OCT";
-
-            SuspectPaperworkState state = service.BuildForPreview(data, null, anomalies, 3, 1);
-
-            Assert.AreNotEqual(data.EntryPermitExpiryDate, state.ApplicationExpirationDate);
-            AssertDocumentDate(state.ApplicationExpirationDate, "dd MMM");
-        }
-
-        [Test]
-        public void BuildForPreview_ExpirationDateAnomaly_FallsBackToNonSimilarDigitWhenSimilarDigitsCannotMakeValidDate()
-        {
-            string[] anomalies = { nameof(ExpirationDateAnomaly) };
-            data.EntryPermitExpiryDate = "31 MAY";
-
-            SuspectPaperworkState state = service.BuildForPreview(data, null, anomalies, 1, 0);
-
-            Assert.AreNotEqual(data.EntryPermitExpiryDate, state.ApplicationExpirationDate);
-            AssertDocumentDate(state.ApplicationExpirationDate, "dd MMM");
-            AssertHasNonSimilarDigitChange(data.EntryPermitExpiryDate, state.ApplicationExpirationDate, preserve: ' ');
+            data.EntryPermitExpiryDate = "19 OCT";
+            var expired = service.BuildForPreview(data, null, new[] { nameof(ExpirationDateAnomaly) }, day, 1);
+            var valid = service.BuildForPreview(data, null, new string[0], day, 1);
+            Assert.IsEmpty(expired.ApplicationExpirationDate);
+            Assert.IsEmpty(valid.ApplicationExpirationDate);
+            var today = ShiftManager.DateForDay(day);
+            DateTime Read(string value) => DateTime.ParseExact(value + " 1989", "dd MMM yyyy", CultureInfo.InvariantCulture);
+            Assert.Less(Read(expired.ExpirationDate), today);
+            Assert.GreaterOrEqual(Read(valid.ExpirationDate), today);
         }
 
         [Test]
@@ -375,7 +350,7 @@ namespace GoodCopBadCop.Editor.Tests
             Assert.AreEqual(data.DateOfBirth, state.ApplicationBirthDate);
             Assert.AreEqual(data.IDNumber, state.ApplicationIdNumber);
             Assert.AreEqual(data.Sex, state.ApplicationSex);
-            Assert.AreEqual(data.EntryPermitExpiryDate, state.ApplicationExpirationDate);
+            Assert.IsEmpty(state.ApplicationExpirationDate);
             Assert.AreEqual("Work", state.EntryReason);
             Assert.AreSame(currentPhoto, state.IdPhoto);
         }

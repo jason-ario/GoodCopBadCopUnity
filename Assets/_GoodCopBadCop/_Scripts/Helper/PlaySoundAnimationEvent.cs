@@ -8,7 +8,7 @@ public class PlaySoundAnimationEvent : MonoBehaviour
     /// <summary>Plays a single audio clip as a one-shot sound.</summary>
     public void PlaySound(AudioClip clip)
     {
-        audioSource.PlayOneShot(clip);
+        if (audioSource && clip) audioSource.PlayOneShot(clip);
     }
     
     /// <summary>Plays a sound from an AudioRandomContainer by assigning it as the audio source's resource and calling Play.</summary>

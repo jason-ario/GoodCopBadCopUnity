@@ -4932,7 +4932,9 @@ public partial class MutantEnemy : NetworkBehaviour
 
                 if (_isFullMutant && IsFleeStuck() && TryStepAroundBlockage(_agent))
                 {
-                    _fleeApproachUntil = _fleeCommitUntil = 0f;
+                    _fleeApproachUntil = 0;
+                    _fleeCommitTarget = _agent.destination;
+                    _fleeCommitUntil = Time.time + Mathf.Clamp(3f / Mathf.Max(.1f, _agent.speed), .65f, 1.6f);
                     _hasFleeDestination = false;
                     ResetFleeStuckAnchor();
                     elapsed += FleeTickSeconds;
@@ -5024,20 +5026,34 @@ public partial class MutantEnemy : NetworkBehaviour
     // Recalculating the same path can send a turned resident straight back into
     // the same obstruction. Take a short clear lateral step before routing again.
     private static readonly float[] EscapeAngles = { 75f, -75f, 120f, -120f, 180f };
-    internal static bool TryStepAroundBlockage(NavMeshAgent agent)
+    internal static bool TryStepAroundBlockage(NavMeshAgent agent, Vector3? exit = null)
     {
         Vector3 forward = agent.desiredVelocity;
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.01f) forward = agent.transform.forward;
         var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+        var path = new NavMeshPath();
+        Vector3 best = default;
+        float bestScore = float.NegativeInfinity;
+        // Allow backing out of a narrow fence lane before trying another lateral turn.
         foreach (float angle in EscapeAngles)
         {
             Vector3 step = Quaternion.AngleAxis(angle, Vector3.up) * forward.normalized * 3f;
             if (!NavMesh.SamplePosition(agent.nextPosition + step, out var hit, 1f, filter) ||
-                agent.Raycast(hit.position, out _)) continue;
-            if (agent.SetDestination(hit.position)) return true;
+                agent.Raycast(hit.position, out _) ||
+                !NavMesh.FindClosestEdge(hit.position, out var edge, filter)) continue;
+            float score = Mathf.Min(edge.distance, 2f);
+            if (exit.HasValue)
+            {
+                if (!NavMesh.CalculatePath(hit.position, exit.Value, filter, path) ||
+                    path.status != NavMeshPathStatus.PathComplete) continue;
+                score -= Vector3.Distance(hit.position, exit.Value) * .2f;
+            }
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = hit.position;
         }
-        return false;
+        return bestScore > float.NegativeInfinity && agent.SetDestination(best);
     }
 
     /// <summary>True when the committed flee destination should be replaced.</summary>

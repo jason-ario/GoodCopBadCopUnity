@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -73,64 +72,33 @@ public class DailyFaxContentsController : MonoBehaviour
         string date = LocalizedDate.Format(StartDate.AddDays(index), LocalizedDate.Style.Named, uppercase: true);
         dateText.text = date;
 
-        headerText.text = Loc.T("DAILY INTELLIGENCE BRIEFING");
-        subheaderText.text = Loc.T("NEWLY CLASSIFIED THREATS");
+        headerText.text = $"{Loc.T("DAY")} {day}    /    {Loc.T("NEW ANOMALIES")}";
+        subheaderText.text = string.Empty;
 
         string[] newUnlocks = _unlockProgression != null
             ? _unlockProgression.GetNewUnlocksForDay(day)
             : Array.Empty<string>();
 
         var sb = new StringBuilder();
-        foreach (string typeName in newUnlocks)
-            sb.AppendLine($"• {FormatAnomalyName(typeName)}");
-
-        if (day == 8)
-        {
-            subheaderText.text = Loc.T("EVACUATION ORDER");
-            sb.Insert(0, Loc.T("At dusk, meet the farmer at the barn. Verify radiation levels before enforcing the evacuation order.") + "\n");
-        }
-        else if (day is 13 or 15 && GoodCopBadCop.Ambient.FarmerEvacuation.Instance is { } farmer)
-        {
-            if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Harvest)
-                sb.AppendLine(Loc.T("The farmer called. He has something for you at the barn."));
-            else if (day == 13 && farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Vacant)
-                sb.AppendLine(Loc.T("Evacuation confirmed. The farmer arrived safely at the resettlement centre."));
-            else if (farmer.Status == GoodCopBadCop.Ambient.FarmStatus.Mutated &&
-                     (day == 13 || farmer.HasRepairedWater))
-                sb.AppendLine(Loc.T("The farmer missed his radio check. Check on him by the barn."));
-        }
+        for (int i = 0; i < newUnlocks.Length; i++)
+            sb.AppendLine($"<size=75%>{i + 1:00}</size><space=0.6em>{FormatAnomalyName(newUnlocks[i])}");
 
         if (sb.Length == 0)
             sb.AppendLine(Loc.T("NO NEW THREATS CLASSIFIED TODAY"));
 
         unlockListText.text = sb.ToString().TrimEnd();
-        footerText.text = Loc.T("CONFIDENTIAL — AUTHORIZED PERSONNEL ONLY");
+        footerText.text = string.Empty;
+        unlockListText.alignment = TMPro.TextAlignmentOptions.TopLeft;
+        unlockListText.paragraphSpacing = 28;
+        if (!unlockListText.enableAutoSizing) unlockListText.fontSizeMax = unlockListText.fontSize;
+        unlockListText.fontSizeMin = Mathf.Min(unlockListText.fontSizeMin, unlockListText.fontSizeMax * .55f);
+        unlockListText.enableAutoSizing = true;
 
         StartCoroutine(CameraSnapshot());
     }
 
-    /// <summary>
-    /// Player-facing anomaly name for the fax: the shared <see cref="AnomalyDisplayNames"/> entry (matching the
-    /// guidebook), translated through the guidebook's localized display names, then upper-cased in document style.
-    /// </summary>
     private static string FormatAnomalyName(string typeName)
-    {
-        string name = Loc.TranslateSource(AnomalyDisplayNames.Get(typeName));
-        return DocumentUpper(name);
-    }
-
-    /// <summary>
-    /// Upper-cases with the current language's culture. Georgian is left as-is: its Mtavruli capitals are rarely
-    /// covered by fonts, and the source text is already caseless in practice.
-    /// </summary>
-    private static string DocumentUpper(string text)
-    {
-        if (string.IsNullOrEmpty(text) || text.IndexOf(Loc.Marker, StringComparison.Ordinal) >= 0) return text;
-        string lang = Loc.CurrentLanguage ?? "";
-        if (lang.StartsWith("ka", StringComparison.OrdinalIgnoreCase)) return text;
-        try { return text.ToUpper(CultureInfo.GetCultureInfo(lang)); }
-        catch (CultureNotFoundException) { return text.ToUpperInvariant(); }
-    }
+        => Loc.TranslateSource(AnomalyDisplayNames.Get(typeName));
 
     /// <summary>
     /// Activates the render camera for exactly one frame after TMP geometry has been submitted,

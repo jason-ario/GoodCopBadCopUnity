@@ -32,7 +32,8 @@ using UnityEngine;
 /// </summary>
 public class Mop : PickableObject
 {
-    internal bool GuardTool { get; set; }
+    private readonly Unity.Netcode.NetworkVariable<bool> _guardTool = new();
+    internal bool GuardTool { get => _guardTool.Value; set => _guardTool.Value = value; }
     public override bool IsPersistedInSave => !GuardTool && base.IsPersistedInSave;
 
     private const string UsingToolAnimBool = "UsingTool";

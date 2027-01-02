@@ -230,13 +230,13 @@ public partial class LampDayVillager : TorchBearer, ISuspectTalkOverride, IMutan
         _fear = Mathf.MoveTowards(_fear, danger ? 1 : shaken ? .54f : 0, Time.deltaTime * (danger ? 3 : 1.5f));
         if (_song)
         {
-            bool performing = marching || (_owner && _owner.Phase == LampDayEvent.LampDayPhase.Arrived);
+            bool performing = marching || (_owner && _owner.CanSingAtFire);
             if (performing && !_song.isPlaying && Time.timeScale > 0)
             {
                 _song.time = _owner.SongOffset;
                 _song.Play();
             }
-            bool sing = performing && !shaken && !attacker && !(DialogueManager.Instance && DialogueManager.Instance.IsSpeaking);
+            bool sing = performing && !attacker && !(DialogueManager.Instance && DialogueManager.Instance.IsSpeaking);
             _song.volume = Mathf.MoveTowards(_song.volume, sing ? .42f : 0, Time.deltaTime * .55f);
             if (!performing && _song.volume == 0 && _song.isPlaying) _song.Stop();
         }

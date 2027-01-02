@@ -215,7 +215,7 @@ public class SuspectReactionController : NetworkBehaviour
         {
             if (stimulus == SuspectStimulus.Idle)
             {
-                if (!SuppressBarks && Time.time - _visit.QuietSince > 5f)
+                if (!SuppressBarks && Time.time > _pendingUntil && Time.time - _visit.QuietSince > 5f)
                     QueueReaction(stimulus, null, false);
                 return true;
             }
@@ -312,7 +312,7 @@ public class SuspectReactionController : NetworkBehaviour
     {
         _pendingAction = action;
         _pendingLine = casual && UnityEngine.Random.value >= _visit.Voice.CommentChance ? null : line;
-        _pendingUntil = Time.time + (casual || line == null ? 2f : 6.5f);
+        _pendingUntil = Time.time + (casual || line == null ? 4.5f : 6.5f);
     }
 
     private IEnumerator PressureRoutine()

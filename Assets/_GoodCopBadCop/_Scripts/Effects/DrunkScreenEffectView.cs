@@ -40,7 +40,23 @@ namespace GoodCopBadCop.Effects
         private VolumeProfile _profile;
         private LensDistortion _lensDistortion;
 
+        private Vignette _coffeeTint;
         private float _weight;
+
+        // Coffee shares the sustained fade but leaves the camera and colour channels steady.
+        public static DrunkScreenEffectView CreateCoffeeView()
+        {
+            var view = CreateDefaultView();
+            view.name = "Coffee edge tint";
+            view._volume.priority = VolumePriority - 1;
+            view._profile.Remove<LensDistortion>();
+            view._profile.Remove<ChromaticAberration>();
+            view._profile.TryGet(out view._coffeeTint);
+            view._coffeeTint.color.value = new Color(.65f, .29f, .09f);
+            return view;
+        }
+
+        public void SetCoffee(bool active) => _targetWeight = active ? 1f : 0f;
         private float _targetWeight;
 
         public static DrunkScreenEffectView CreateDefaultView()
@@ -98,6 +114,12 @@ namespace GoodCopBadCop.Effects
             if (_volume.enabled != visible)
                 _volume.enabled = visible;
             if (!visible) return;
+
+            if (_coffeeTint)
+            {
+                _coffeeTint.intensity.value = .31f + .035f * Mathf.Sin(Time.time * 4f);
+                return;
+            }
 
             // Slow, uneven sway so the world seems to swim rather than pulse on a beat.
             float t = Time.unscaledTime;

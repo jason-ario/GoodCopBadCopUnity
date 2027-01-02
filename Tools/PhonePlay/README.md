@@ -33,7 +33,7 @@ Start reuses a running session. Stop it before changing the start point. If the 
 ## Limits and troubleshooting
 
 - Video defaults to 1280 × 720 at up to 30 fps for a 16:9 Game view. Tap the picture and then **720p** to switch to **540p** for a slower connection. Tap again to restore detail. Other aspect ratios fit inside that size. A smaller source will be upscaled.
-- The browser receives audio and video over one continuous response. If a frame falls behind, the server keeps the newest one. On browsers that buffer the stream, the page falls back to separate frame and audio requests.
+- The browser receives audio and video over one continuous response. If video stops updating for 2.5 seconds, the page switches to separate frame and audio requests, even if sound still works. Stalled controller requests expire after 1.2 seconds so input can recover without re-pairing.
 - The phone plays the Unity listener mix in stereo. PC playback is unchanged. Audio resumes when returning to the page unless muted. If Safari requires a gesture, tap the picture. The stream does not capture system audio or the phone microphone.
 - Use Safari in the foreground. If you see video and no controls, press a face button and check the controller connection. Safari must expose a standard gamepad to the page. The Unity Input System device only exists during a connection. After half a second without packets the Editor releases it.
 - If pairing fails, check the address, private network firewall settings for TCP 8443 and Wi-Fi client isolation. Only one phone can control a session. After disconnecting wait two seconds before pairing again. Eight failed codes require restarting Play Mode.

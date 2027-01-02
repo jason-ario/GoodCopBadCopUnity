@@ -425,7 +425,11 @@ public class CorpseResurrectionController : NetworkBehaviour
 
         _hasBeenBurned = false;
         _hasActiveCorpse = true;
-        _resurrectionCoroutine = StartCoroutine(ResurrectionCountdown());
+
+        // Decide at death so unlocking the booth or moving the body cannot start a delayed mutation.
+        var shift = ShiftManager.Instance;
+        if (shift == null || !shift.IsBeforeFirstShiftEnd || !BoothBoundaryTrigger.IsInCheckpointBooth(transform.position))
+            _resurrectionCoroutine = StartCoroutine(ResurrectionCountdown());
 
         if (corpseJunkItem != null)
         {

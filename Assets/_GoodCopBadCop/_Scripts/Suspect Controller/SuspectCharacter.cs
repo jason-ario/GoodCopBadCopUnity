@@ -872,17 +872,6 @@ public partial class SuspectCharacter : Interactable
     /// <summary>Last mutant-voice state set through <see cref="SetMutantVoiceClientRpc"/> on this peer.</summary>
     private bool _mutantVoiceActive;
 
-    [ClientRpc]
-    private void PlayUncannyArriveSoundClientRpc()
-    {
-        if (_uncannyArrivesSound != null)
-            SFXController.Instance?.Play(_uncannyArrivesSound);
-    }
-
-    [Header("Sounds")]
-    [Tooltip("Arrival sting for replacements that have not fully turned.")]
-    [SerializeField] private AudioClip _uncannyArrivesSound;
-
     [Header("Cameras")]
     [Tooltip("Per-character wide-shot camera used during dialogue. When assigned, this overrides the shared " +
              "scene-level 'At Booth Cam' for this specific character. Assign a child CinemachineCamera GameObject.")]
@@ -1523,12 +1512,11 @@ public partial class SuspectCharacter : Interactable
         SetLegsAnimatorsBlend(1f);
     }
 
-    /// <summary>Signals a replacement arrival or scripted scare.</summary>
+    /// <summary>Signals an explicitly scripted scare.</summary>
     public static event Action<SuspectCharacter, int> OnSuspectPresentingUncanny;
 
     /// <summary>
-    /// Fires the same "uncanny presence" signal as <see cref="InitializeAsReplacement"/>. This is
-    /// what drives <see cref="GlitchController"/>'s screen glitch/film-grain effect. Use this for
+    /// Drives <see cref="GlitchController"/>'s screen glitch/film-grain effect. Use this for
     /// scripted encounters that need that same glitch beat without touching InfectionScore or
     /// spawning an actual mutant form (e.g. Ocho's booth jumpscare in <c>OchoBoothEncounter</c>).
     /// The effect clears on <see cref="ClearUncannyGlitchPresence"/> or the next time
@@ -1839,19 +1827,23 @@ public partial class SuspectCharacter : Interactable
 
     public void InitializeAsReplacement()
     {
-        InitializeByInfectionStage();
-        // Fully turned replacements arrive without the replacement scare.
-        if (!_fullMutantFormActive)
+        // Scripted visitors such as Vlad have no persistent resident record.
+        // Replicate their replacement identity without adding them to the random pool.
+        if (SuspectRunRecords.Instance.GetRecord(suspectData) == null)
         {
-            OnSuspectPresentingUncanny?.Invoke(this, 100);
-            PlayUncannyArriveSoundClientRpc();
+            _generation.Value = 1;
+            InitializeClean();
         }
+        else
+            InitializeByInfectionStage();
     }
 
     private void ApplyReplacementFace(int previous, int generation)
     {
         if (generation <= 0 || !suspectData || _replacementFace) return;
-        _replacementFace = ReplacementFace.Apply(suspectData.name, _baseVersion ? _baseVersion : gameObject, generation);
+        // Vlad has his art beside Base Version. Keep the search scoped for other residents.
+        var model = _baseVersion && suspectData.name != "Vlad" ? _baseVersion : gameObject;
+        _replacementFace = ReplacementFace.Apply(suspectData.name, model, generation);
     }
 
     private void MarkSuspectShown(SuspectRecord record)
@@ -2934,6 +2926,7 @@ public partial class SuspectCharacter : Interactable
     private void DisableLegsAnimators()
     {
         _deathVisualsApplied = true;
+        GetComponentInChildren<TwitchingAnomaly>(true)?.StopForDeath();
 
         foreach (LegsAnimator legsAnimator in GetComponentsInChildren<LegsAnimator>(true))
         {

@@ -325,11 +325,14 @@ public class CultGateEvent : NetworkBehaviour, IDailyTask
         foreach (var key in names)
         {
             var prefab = _leaderPrefab && _leaderPrefab.name == key ? _leaderPrefab :
-                _cultistPrefab && _cultistPrefab.name == key ? _cultistPrefab :
-                Array.Find(_cultistPrefabVariants, p => p && p.name == key);
+                FindCultist(key);
             if (prefab) _morning.Add(prefab);
         }
     }
+
+    internal SuspectCharacter FindCultist(string key) =>
+        _cultistPrefab && _cultistPrefab.name == key ? _cultistPrefab :
+        _cultistPrefabVariants == null ? null : Array.Find(_cultistPrefabVariants, p => p && p.name == key);
 
     internal List<SuspectCharacter> VigilRoster()
     {

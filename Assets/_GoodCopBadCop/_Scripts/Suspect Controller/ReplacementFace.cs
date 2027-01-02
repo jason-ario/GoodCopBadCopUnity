@@ -23,6 +23,7 @@ namespace GoodCopBadCop.Residents
 
         private static Layout GetLayout(string resident) => resident switch
         {
+            "Vlad" => new Layout(91, 176, 119, 175, 106, 202),
             "Dionise" => new Layout(191, 199, 191, 165, 212, 182, "Face"),
             "Emzar" => new Layout(172, 112, 207, 113, 190, 135),
             "Guram" => new Layout(181, 205, 183, 174, 202, 190),
@@ -130,6 +131,7 @@ namespace GoodCopBadCop.Residents
             paint.SetVector("_Mouth", layout.Mouth);
             paint.SetFloat("_Stage", Mathf.Clamp(generation - 1, 0, 2));
             paint.SetFloat("_SplitMask", resident == "Tina" ? 1 : 0);
+            paint.SetFloat("_EyesOnly", resident == "Vlad" ? 1 : 0);
             // Detached eye islands on the miner and Shorena.
             if (resident == "Diko") paint.SetVector("_Detached", new Vector4(216, 168, 229, 197));
             if (resident == "Shorena") paint.SetVector("_Detached", new Vector4(231, 218, 230, 250));

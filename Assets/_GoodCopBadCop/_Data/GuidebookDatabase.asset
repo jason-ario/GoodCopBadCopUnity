@@ -148,8 +148,8 @@ MonoBehaviour:
   - AnomalyTypeName: ExpirationDateAnomaly
     DisplayName: Expired Document
     Illustration: {fileID: 21300000, guid: d7fc7867517594966bfa720d705dff7d, type: 3}
-    Description: Expired or altered.
-    HowToDetect: Check against today's date.
+    Description: The ID has expired.
+    HowToDetect: Compare the ID expiry with today’s date on the fax. An ID expiring today is still valid.
   - AnomalyTypeName: IDNumberWrongAnomaly
     DisplayName: Wrong ID Number
     Illustration: {fileID: 21300000, guid: 47fdeb5a74b8f4ea1a24cfe0e4076f4d, type: 3}

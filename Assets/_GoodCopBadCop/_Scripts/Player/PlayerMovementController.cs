@@ -800,10 +800,11 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         // actually moving forward, not just holding sprint while stationary or strafing/backpedaling.
         bool isMovingForward = MoveZ > 0.1f;
         if (_playerCameraController != null)
-            _playerCameraController.UpdateMovementShake(isRunning, isMovingForward);
+            _playerCameraController.UpdateMovementShake(isRunning, isMovingForward, _playerHealth && _playerHealth.HasCoffee);
 
         // Pick speed
         float currentSpeed = _isCrouching ? crouchSpeed : (isRunning ? runSpeed : characterSpeed);
+        if (_playerHealth && _playerHealth.HasCoffee) currentSpeed *= 1.2f;
         if (_isUnderwater) currentSpeed *= underwaterSpeedMultiplier;
 
         // Calculate desired direction based on input

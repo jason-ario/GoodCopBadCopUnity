@@ -166,6 +166,8 @@ public partial class SoldierMutantResponder
         NetworkObject enemy = null;
         bool aiming = !working && _aimTarget.Value != NoTarget &&
                       NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(_aimTarget.Value, out enemy);
+        if (working || releasing) _carryWeight = 0f;
+        else WalkWithRifle(!aiming && !_workAnimator.GetBool("FiringRifle") && _workAnimator.GetBool("Walking"));
         if (!working && !aiming && _aimWeight == 0f && Mathf.Abs(_lookPitch) + Mathf.Abs(_lookYaw) < 0.05f && _reach <= 0f)
         {
             SupportRifle();
@@ -321,6 +323,30 @@ public partial class SoldierMutantResponder
         Quaternion pose = Quaternion.Slerp(wrist.rotation, rotation, weight);
         Grip(arm, elbow, wrist, point - rotation * PalmOffset, weight);
         wrist.rotation = pose;
+    }
+
+    private float _carryWeight;
+
+    // Walking low ready. The walk clip still drives stride, spine and shoulder travel.
+    // Solve the trigger hand first so the support hand follows the actual moving foregrip.
+    private void WalkWithRifle(bool walking)
+    {
+        if (!_rifleModel || !_chest || !_rightArm || !_rightElbow) return;
+        _carryWeight = Mathf.MoveTowards(_carryWeight, walking ? 1f : 0f, Time.deltaTime * 6f);
+        if (_carryWeight <= 0f) return;
+        float phase = _workAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime * 2f * Mathf.PI;
+        float stride = Mathf.Sin(phase);
+        float settle = Mathf.Sin(phase * 2f - .45f);
+        Quaternion facing = transform.rotation;
+        Quaternion barrel = facing * Quaternion.Euler(17f + 2f * settle, -19f + 3f * stride, -5f);
+        Quaternion wrist = barrel * Quaternion.Euler(0, 90, 0) * Quaternion.Inverse(_rifleModel.localRotation);
+        Vector3 grip = _chest.position + facing * new Vector3(.145f + stride * .015f, -.095f + settle * .012f, .255f);
+        float weight = Mathf.SmoothStep(0, 1, _carryWeight);
+        Quaternion rotation = Quaternion.Slerp(_rightHand.rotation, wrist, weight);
+        Vector3 pole = _rightArm.position + facing * new Vector3(.28f, -.45f, -.12f);
+        PlayerAnimationController.SolveTwoBoneIK(_rightArm, _rightElbow, _rightHand,
+            grip - wrist * PalmOffset, pole, weight);
+        _rightHand.rotation = rotation;
     }
 
     private void SupportRifle()

@@ -845,11 +845,11 @@ public class MutantSuspectBehaviour : NetworkBehaviour
                     }
                     else if ((transform.position - anchor).sqrMagnitude < 0.25f)
                     {
-                        detouring = MutantEnemy.TryStepAroundBlockage(_agent);
+                        detouring = MutantEnemy.TryStepAroundBlockage(_agent, exit);
                         if (!detouring) _agent.SetDestination(exit);
                     }
                     anchor = transform.position;
-                    checkAt = Time.time + 0.75f;
+                    checkAt = Time.time + (detouring ? 1.5f : .75f);
                 }
                 yield return new WaitForSeconds(ArrivalPollInterval);
             }

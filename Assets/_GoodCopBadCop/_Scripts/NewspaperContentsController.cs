@@ -108,11 +108,26 @@ public class NewspaperContentsController : MonoBehaviour
             return;
         }
 
-        headerText.text = newspaperContentScriptable.headerText;
-        subheaderText.text = newspaperContentScriptable.subheaderText;
-        descriptionText.text = newspaperContentScriptable.descriptionText;
-        footerText.text = newspaperContentScriptable.footerText;
+        FitColumn(headerText, newspaperContentScriptable.headerText);
+        FitColumn(subheaderText, newspaperContentScriptable.subheaderText);
+        descriptionText.alignment = TextAlignmentOptions.TopLeft;
+        FitColumn(descriptionText, newspaperContentScriptable.descriptionText);
+        FitColumn(footerText, newspaperContentScriptable.footerText);
         ApplyImage(newspaperContentScriptable.image);
+    }
+
+    private static void FitColumn(TMP_Text field, string copy)
+    {
+        if (!field) return;
+        if (!field.enableAutoSizing) field.fontSizeMax = field.fontSize;
+        field.fontSizeMin = Mathf.Min(field.fontSizeMin, field.fontSizeMax * .45f);
+        field.enableAutoSizing = true;
+        field.characterSpacing = 0;
+        field.lineSpacing = 0;
+        field.paragraphSpacing = 6;
+        field.textWrappingMode = TextWrappingModes.Normal;
+        field.text = System.Text.RegularExpressions.Regex.Replace(
+            (copy ?? "").Trim().Replace("\r", ""), @"[ \t]*\n\s*", "\n");
     }
 
     /// <summary>Content for <paramref name="index"/>, or the nearest earlier authored entry; null if none.</summary>

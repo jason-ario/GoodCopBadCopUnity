@@ -582,6 +582,10 @@ public class MeleeWeaponHitbox : NetworkBehaviour
     {
         if (!IsServer) return;
 
+        if (NetworkManager.ConnectedClients.TryGetValue(senderClientId, out var attacker) &&
+            attacker.PlayerObject && attacker.PlayerObject.TryGetComponent(out PlayerHealth health) && health.HasCoffee)
+            damage *= 1.35f;
+
         if (kind == HitKind.Glass)
         {
             BreakableGlassController glass = BreakableGlassController.Instance;

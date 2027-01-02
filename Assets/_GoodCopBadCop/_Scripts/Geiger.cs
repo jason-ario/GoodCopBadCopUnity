@@ -1,5 +1,4 @@
 using UnityEngine;
-using System.Collections;
 
 public class GeigerNeedle : MonoBehaviour
 {
@@ -40,9 +39,11 @@ public class GeigerNeedle : MonoBehaviour
         transform.localRotation = Quaternion.Euler(currentX, lockedY, lockedZ);
     }
 
-    void Update()
+    void Update() => Advance(Time.deltaTime);
+
+    private void Advance(float deltaTime)
     {
-        displayedRadiation = Mathf.Lerp(displayedRadiation, targetRadiation, Time.deltaTime * smoothSpeed);
+        displayedRadiation = Mathf.Lerp(displayedRadiation, targetRadiation, deltaTime * smoothSpeed);
 
         float bandMinX;
         float bandMaxX;
@@ -52,7 +53,9 @@ public class GeigerNeedle : MonoBehaviour
         {
             bandMinX = normalMinX;
             bandMaxX = normalMaxX;
-            bandT = Mathf.InverseLerp(0f, 60f, displayedRadiation);
+            // Expand the quiet end of the green band so a normal subject (10)
+            // is visibly different from background (5), without shifting thresholds.
+            bandT = Mathf.Sqrt(Mathf.InverseLerp(5f, 60f, displayedRadiation));
         }
         else if (displayedRadiation < 100f)
         {
@@ -78,7 +81,7 @@ public class GeigerNeedle : MonoBehaviour
         targetX = baseX + (twitch * bandSize * twitchAmount);
         targetX = Mathf.Clamp(targetX, bandMinX, bandMaxX);
 
-        currentX = Mathf.Lerp(currentX, targetX, Time.deltaTime * smoothSpeed);
+        currentX = Mathf.Lerp(currentX, targetX, deltaTime * smoothSpeed);
         transform.localRotation = Quaternion.Euler(currentX, lockedY, lockedZ);
     }
 

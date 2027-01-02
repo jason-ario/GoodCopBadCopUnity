@@ -15,7 +15,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
         private readonly Dictionary<object, ActivePreset> activePresets = new();
         private RuntimeAnimatorController originalController;
         private PlayableGraph graph;
-        private AnimationMixerPlayable mixerPlayable;
+        private AnimationLayerMixerPlayable mixerPlayable;
         private AnimatorControllerPlayable controllerPlayable;
         private AnimationClipPlayable clipPlayable;
         private AnimationClipPlayable baseClipPlayable;
@@ -67,6 +67,35 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 originalController = animator.runtimeAnimatorController;
         }
 
+        private AvatarMask upperBody;
+        private void ConfigureLayers()
+        {
+            if (!originalController || !animator.isHuman) return;
+            if (!upperBody)
+            {
+                upperBody = new AvatarMask();
+                foreach (var part in new[] { AvatarMaskBodyPart.Root, AvatarMaskBodyPart.LeftLeg,
+                    AvatarMaskBodyPart.RightLeg, AvatarMaskBodyPart.LeftFootIK, AvatarMaskBodyPart.RightFootIK })
+                    upperBody.SetHumanoidBodyPartActive(part, false);
+            }
+            for (uint i = 1; i < mixerPlayable.GetInputCount(); i++)
+                mixerPlayable.SetLayerMaskFromAvatarMask(i, upperBody);
+            foreach (var p in animator.parameters)
+                if (p.type == AnimatorControllerParameterType.Bool)
+                    controllerPlayable.SetBool(p.nameHash, animator.GetBool(p.nameHash));
+            var state = animator.GetCurrentAnimatorStateInfo(0);
+            if (state.fullPathHash != 0 && controllerPlayable.HasState(0, state.fullPathHash))
+                controllerPlayable.Play(state.fullPathHash, 0, state.normalizedTime);
+        }
+
+        private void OnDestroy()
+        {
+            if (upperBody) Destroy(upperBody);
+        }
+
+        private float speechWeight;
+        private float speechTime;
+
         // Reaction clips were authored in open space. At the inspection window,
         // tuck the arm back from the sill without translating the hips or the feet.
         private void LateUpdate()
@@ -79,6 +108,21 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 booth.CurrentSuspect.IsFullMutantInPlay) return;
             var stand = booth.StandPoint;
             if ((booth.CurrentSuspect.transform.position - stand.position).sqrMagnitude > .36f) return;
+
+            // Follow the actual voice bursts, including pauses between syllables.
+            var speaker = booth.CurrentSuspect.Speaking;
+            bool voiced = speaker && speaker.AudioSource && speaker.AudioSource.isPlaying;
+            speechWeight = Mathf.MoveTowards(speechWeight, voiced ? 1f : 0f, Time.deltaTime * (voiced ? 7f : 4f));
+            if (speechWeight > 0f && Time.deltaTime > 0f && animator.speed > 0f)
+            {
+                speechTime += Time.deltaTime;
+                float nod = Mathf.Sin(10f * speechTime) + .35f * Mathf.Sin(16f * speechTime);
+                float turn = Mathf.Sin(4f * speechTime);
+                var chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+                var head = animator.GetBoneTransform(HumanBodyBones.Head);
+                if (chest) chest.Rotate(stand.up, turn * 3f * speechWeight, Space.World);
+                if (head) head.Rotate(stand.right, (1f + nod * 3.5f) * speechWeight, Space.World);
+            }
 
             ClearSill(stand, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm,
                 HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleDistal);
@@ -227,13 +271,13 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
         private IEnumerator PlayOneShotRoutine(ActivePreset active)
         {
             Play(active, 0f);
-            yield return FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds);
+            yield return FadeClipWeight(0f, 1f, Mathf.Max(.32f, active.Preset.BlendInSeconds));
 
             float clipSeconds = active.Clip.length / active.Preset.PlaybackSpeed;
             if (active.Preset.MaxPlaySeconds > 0f)
                 clipSeconds = Mathf.Min(clipSeconds, active.Preset.MaxPlaySeconds);
 
-            float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds - active.Preset.BlendOutSeconds);
+            float playSeconds = Mathf.Max(0f, clipSeconds - Mathf.Max(.32f, active.Preset.BlendInSeconds) - active.Preset.BlendOutSeconds);
             if (playSeconds > 0f)
                 yield return new WaitForSeconds(playSeconds);
 
@@ -379,7 +423,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 }
 
                 Play(active, 0f);
-                transitionCoroutine = AnomalyRoutines.Start(this, FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds));
+                transitionCoroutine = AnomalyRoutines.Start(this, FadeClipWeight(0f, 1f, Mathf.Max(.32f, active.Preset.BlendInSeconds)));
                 return;
             }
 
@@ -410,13 +454,13 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 previousClip = clip;
                 ActivePreset cycle = new(active.Source, active.Preset, clip, active.SequenceSeed);
                 Play(cycle, 0f);
-                yield return FadeClipWeight(0f, 1f, active.Preset.BlendInSeconds);
+                yield return FadeClipWeight(0f, 1f, Mathf.Max(.32f, active.Preset.BlendInSeconds));
 
                 float clipSeconds = clip.length / active.Preset.PlaybackSpeed;
                 if (active.Preset.MaxPlaySeconds > 0f)
                     clipSeconds = Mathf.Min(clipSeconds, active.Preset.MaxPlaySeconds);
 
-                float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds - active.Preset.BlendOutSeconds);
+                float playSeconds = Mathf.Max(0f, clipSeconds - Mathf.Max(.32f, active.Preset.BlendInSeconds) - active.Preset.BlendOutSeconds);
                 if (playSeconds > 0f)
                     yield return new WaitForSeconds(playSeconds);
 
@@ -437,7 +481,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
             ActivePreset baseActive = new(active.Source, active.Preset, baseClip, active.SequenceSeed);
             CreateBaseOverrideGraph(baseActive, null, 0f, 0f);
-            yield return FadeBaseOverrideWeights(0f, 1f, 0f, 0f, active.Preset.BlendInSeconds);
+            yield return FadeBaseOverrideWeights(0f, 1f, 0f, 0f, Mathf.Max(.32f, active.Preset.BlendInSeconds));
 
             int cycleIndex = 0;
             AnimationClip previousOverrideClip = null;
@@ -459,13 +503,13 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
                 ActivePreset overrideActive = new(active.Source, active.Preset, overrideClip, active.SequenceSeed);
                 CreateBaseOverrideGraph(baseActive, overrideActive, 1f, 0f);
                 currentClip = overrideClip;
-                yield return FadeBaseOverrideWeights(1f, 0f, 0f, 1f, active.Preset.BlendInSeconds);
+                yield return FadeBaseOverrideWeights(1f, 0f, 0f, 1f, Mathf.Max(.32f, active.Preset.BlendInSeconds));
 
                 float clipSeconds = overrideClip.length / active.Preset.PlaybackSpeed;
                 if (active.Preset.MaxPlaySeconds > 0f)
                     clipSeconds = Mathf.Min(clipSeconds, active.Preset.MaxPlaySeconds);
 
-                float playSeconds = Mathf.Max(0f, clipSeconds - active.Preset.BlendInSeconds);
+                float playSeconds = Mathf.Max(0f, clipSeconds - Mathf.Max(.32f, active.Preset.BlendInSeconds));
                 if (playSeconds > 0f)
                     yield return new WaitForSeconds(playSeconds);
 
@@ -496,20 +540,21 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             int clipInputIndex = 0;
             if (originalController != null)
             {
-                mixerPlayable = AnimationMixerPlayable.Create(graph, 2);
+                mixerPlayable = AnimationLayerMixerPlayable.Create(graph, 2);
                 controllerPlayable = AnimatorControllerPlayable.Create(graph, originalController);
                 graph.Connect(controllerPlayable, 0, mixerPlayable, 0);
-                mixerPlayable.SetInputWeight(0, 1f - Mathf.Clamp01(initialClipWeight));
+                mixerPlayable.SetInputWeight(0, 1f);
                 clipInputIndex = 1;
             }
             else
             {
-                mixerPlayable = AnimationMixerPlayable.Create(graph, 1);
+                mixerPlayable = AnimationLayerMixerPlayable.Create(graph, 1);
             }
 
             graph.Connect(clipPlayable, 0, mixerPlayable, clipInputIndex);
             mixerPlayable.SetInputWeight(clipInputIndex, Mathf.Clamp01(initialClipWeight));
 
+            ConfigureLayers();
             output = AnimationPlayableOutput.Create(graph, "Behavior Animation", animator);
             output.SetSourcePlayable(mixerPlayable);
             graph.Play();
@@ -531,7 +576,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
 
             int inputCount = originalController != null ? 3 : 2;
-            mixerPlayable = AnimationMixerPlayable.Create(graph, inputCount);
+            mixerPlayable = AnimationLayerMixerPlayable.Create(graph, inputCount);
 
             int baseInputIndex = originalController != null ? 1 : 0;
             int overrideInputIndex = originalController != null ? 2 : 1;
@@ -557,6 +602,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
             SetBaseOverrideWeights(baseWeight, overrideWeight);
 
+            ConfigureLayers();
             output = AnimationPlayableOutput.Create(graph, "Behavior Animation", animator);
             output.SetSourcePlayable(mixerPlayable);
             graph.Play();
@@ -626,7 +672,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             while (elapsed < duration && graph.IsValid() && mixerPlayable.IsValid())
             {
                 elapsed += AnomalyRoutines.DeltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
+                float t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
                 SetClipWeight(Mathf.Lerp(from, to, t));
                 yield return null;
             }
@@ -642,7 +688,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             float clamped = Mathf.Clamp01(weight);
             int clipInputIndex = originalController != null ? 1 : 0;
             if (originalController != null)
-                mixerPlayable.SetInputWeight(0, 1f - clamped);
+                mixerPlayable.SetInputWeight(0, 1f);
 
             mixerPlayable.SetInputWeight(clipInputIndex, clamped);
         }
@@ -667,7 +713,7 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
             while (elapsed < duration && graph.IsValid() && mixerPlayable.IsValid())
             {
                 elapsed += AnomalyRoutines.DeltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
+                float t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
                 SetBaseOverrideWeights(
                     Mathf.Lerp(fromBase, toBase, t),
                     Mathf.Lerp(fromOverride, toOverride, t));
@@ -684,14 +730,11 @@ namespace GoodCopBadCop.SuspectBehaviorAnimation
 
             float baseClamped = Mathf.Clamp01(baseWeight);
             float overrideClamped = Mathf.Clamp01(overrideWeight);
-            // Both clips contribute during a crossfade. Giving the controller any
-            // of that weight again lifts the rig off the floor halfway through.
-            float controllerWeight = Mathf.Clamp01(1f - baseClamped - overrideClamped);
-
             if (originalController != null)
             {
-                mixerPlayable.SetInputWeight(0, controllerWeight);
-                mixerPlayable.SetInputWeight(1, baseClamped);
+                // Override is composited over the base layer, which already includes locomotion.
+                mixerPlayable.SetInputWeight(0, 1f);
+                mixerPlayable.SetInputWeight(1, overrideClamped < 1f ? Mathf.Clamp01(baseClamped / (1f - overrideClamped)) : 0f);
                 mixerPlayable.SetInputWeight(2, overrideClamped);
             }
             else

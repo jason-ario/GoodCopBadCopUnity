@@ -44,9 +44,7 @@ public class KeyController : PickableObject
     public bool MustBeUsed => _mustBeUsed.Value;
 
     public override bool CanBeThrownByPlayer => !MustBeUsed && base.CanBeThrownByPlayer;
-    public override bool CanBeStowedByPlayer => MustBeUsed
-        ? LockId == GoodCopBadCop.Broadcast.RadioStudio.GateLockId
-        : base.CanBeStowedByPlayer;
+    public override bool CanBeStowedByPlayer => MustBeUsed || base.CanBeStowedByPlayer;
     public override bool CanBePlacedByPlayer => !MustBeUsed && base.CanBePlacedByPlayer;
 
     /// <summary>

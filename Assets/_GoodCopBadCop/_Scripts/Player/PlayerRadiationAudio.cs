@@ -37,13 +37,15 @@ public class PlayerRadiationAudio : NetworkBehaviour
 
     // ── Internals ──────────────────────────────────────────────────────────────
 
+    [SerializeField] private AudioClip scannerIdleClip;
+    private PlayerPickupController _pickup;
     private PlayerRadiation _playerRadiation;
     private AudioSource _audioSource;
 
     private float _previousRadiation;
     private float _smoothedRate;
 
-    private enum RadiationSoundState { None, Medium, High }
+    private enum RadiationSoundState { None, Low, Medium, High }
     private RadiationSoundState _currentState = RadiationSoundState.None;
 
     // ── Unity lifecycle ────────────────────────────────────────────────────────
@@ -51,6 +53,7 @@ public class PlayerRadiationAudio : NetworkBehaviour
     private void Awake()
     {
         _playerRadiation = GetComponent<PlayerRadiation>();
+        _pickup = GetComponent<PlayerPickupController>();
 
         _audioSource = gameObject.AddComponent<AudioSource>();
         _audioSource.loop = true;
@@ -69,7 +72,7 @@ public class PlayerRadiationAudio : NetworkBehaviour
 
         // Only active (living) players hear the geiger ticker — never a dead body or a
         // resurrected corpse running around as an AI enemy (the dead owner / host still owns it).
-        if (!_playerRadiation.IsActivePlayer)
+        if (!_playerRadiation.IsActivePlayer || Time.deltaTime <= 0f)
         {
             _previousRadiation = _playerRadiation.CurrentRadiation;
             _smoothedRate = 0f;
@@ -115,12 +118,23 @@ public class PlayerRadiationAudio : NetworkBehaviour
         else
             target = RadiationSoundState.None;
 
+        // One local ticker. Real exposure always takes priority over a quieter scan.
+        if (_pickup && _pickup.HeldObject is RadiationScanner scanner && scanner.IsBeingUsed)
+        {
+            if (scanner.Reading >= 60f) target = RadiationSoundState.High;
+            else if (target == RadiationSoundState.None)
+                target = scanner.HasTarget ? RadiationSoundState.Medium : RadiationSoundState.Low;
+        }
+
         if (target == _currentState) return;
 
         _currentState = target;
 
         switch (target)
         {
+            case RadiationSoundState.Low:
+                PlayLoop(scannerIdleClip);
+                break;
             case RadiationSoundState.High:
                 PlayLoop(highRadiationClip);
                 break;

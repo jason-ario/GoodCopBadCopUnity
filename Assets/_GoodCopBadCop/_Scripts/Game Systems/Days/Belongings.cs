@@ -90,6 +90,19 @@ public struct Belongings : INetworkSerializeByMemcpy
     public static bool DropsFinger(int score, float roll) =>
         score >= 60 && score < AnomalyController.FULLY_MUTATED_THRESHOLD && roll < .2f;
 
+    public static Belongings VladLesson(int sequence)
+    {
+        var items = new List<int>
+        {
+            (int)PersonalEffect.FamilyPhoto, (int)PersonalEffect.HouseKeys, (int)PersonalEffect.PocketKnife
+        };
+        return new Belongings
+        {
+            Sequence = sequence, Guided = true, ItemCount = 3,
+            First = Take(items), Second = Take(items), Third = Take(items), Fourth = -1, Fifth = -1
+        };
+    }
+
     public static Belongings Draw(int sequence, bool guided, int count, Predicate<int> prohibited,
         int infectionScore = 0)
     {

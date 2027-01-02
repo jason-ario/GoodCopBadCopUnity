@@ -12,55 +12,165 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ec4ba6a512adabf4b8a74985cb2f4d14, type: 3}
   m_Name: Day 7 - Personal effects
   m_EditorClassIdentifier: Assembly-CSharp::ScriptedDialogue
-  isForced: 0
+  isForced: 1
   nodes:
   - type: 0
-    npcLine: New orders, officer. Check every resident's belongings.
-    animationTrigger: 
-    expression: 
-    cameraTrigger: Megaphone
-    wobbleProfileOverride: {fileID: 11400000, guid: 0ae68bc6a03601b448bb9bc0c8f8bb57, type: 2}
-    fontOverride: {fileID: 11400000, guid: 5eca02ca38bc75f499ef9b47f92b8db2, type: 2}
+    npcLine: "Well, look at you! Awake before me for once!"
+    animationTrigger: "TalkBigCocky"
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
     playLaughSfx: 0
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Inspect all three items at the outdoor bench.
-    animationTrigger: 
-    expression: 
+    npcLine: "How are you, my friend? Still spending half your pay at that damn locker?"
+    animationTrigger: "TalkPoint"
+    expression: ""
+    cameraTrigger: SuspectCam
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Me? Took a little break. Slept like a baby. I feel better than ever."
+    animationTrigger: "TalkShrug"
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "I'm going back to my old line of work. So that's it. I'm not your boss anymore."
+    animationTrigger: "TalkDismissing"
+    expression: ""
+    cameraTrigger: SuspectCam
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "You can tell me to go fuck myself now."
+    animationTrigger: "ShortLaugh"
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 1
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "After you let me through, obviously."
+    animationTrigger: ""
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Oh, you got the new orders? You've got to check everybody's pockets now."
+    animationTrigger: "TalkPoint"
+    expression: ""
+    cameraTrigger: SuspectCam
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Here, we'll do mine. I left everything on the bench outside."
+    animationTrigger: ""
+    expression: ""
     cameraTrigger: InspectionBench
     wobbleProfileOverride: {fileID: 11400000, guid: 0ae68bc6a03601b448bb9bc0c8f8bb57, type: 2}
-    fontOverride: {fileID: 11400000, guid: 5eca02ca38bc75f499ef9b47f92b8db2, type: 2}
+    fontOverride: {fileID: 0}
     playLaughSfx: 0
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Check today's prohibited list.
-    animationTrigger: 
-    expression: 
+    npcLine: "Check each thing against today's list. They change it on you."
+    animationTrigger: ""
+    expression: ""
     cameraTrigger: InspectionList
     wobbleProfileOverride: {fileID: 11400000, guid: 0ae68bc6a03601b448bb9bc0c8f8bb57, type: 2}
-    fontOverride: {fileID: 11400000, guid: 5eca02ca38bc75f499ef9b47f92b8db2, type: 2}
+    fontOverride: {fileID: 0}
     playLaughSfx: 0
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Confiscate listed items. Use the evidence box.
-    animationTrigger: 
-    expression: 
+    npcLine: "Anything on there goes in the evidence box."
+    animationTrigger: ""
+    expression: ""
     cameraTrigger: InspectionEvidence
     wobbleProfileOverride: {fileID: 11400000, guid: 0ae68bc6a03601b448bb9bc0c8f8bb57, type: 2}
-    fontOverride: {fileID: 11400000, guid: 5eca02ca38bc75f499ef9b47f92b8db2, type: 2}
+    fontOverride: {fileID: 0}
     playLaughSfx: 0
     unskippable: 0
     choices: []
   - type: 0
-    npcLine: Return the rest to the tray.
-    animationTrigger: 
-    expression: 
+    npcLine: "The rest goes in the return tray. Easy."
+    animationTrigger: ""
+    expression: ""
     cameraTrigger: InspectionReturns
     wobbleProfileOverride: {fileID: 11400000, guid: 0ae68bc6a03601b448bb9bc0c8f8bb57, type: 2}
-    fontOverride: {fileID: 11400000, guid: 5eca02ca38bc75f499ef9b47f92b8db2, type: 2}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Shit. I just sharpened that knife."
+    animationTrigger: "TalkLookAway"
+    expression: ""
+    cameraTrigger: SuspectCam
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Hey, remember what I told you by the locker?"
+    animationTrigger: "TalkSarcasticNod"
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Let this job get to you and you'll end up on the other side of the glass."
+    animationTrigger: ""
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 0
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "Well, here I am!"
+    animationTrigger: "ShortLaugh"
+    expression: ""
+    cameraTrigger: SuspectCam
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
+    playLaughSfx: 1
+    unskippable: 0
+    choices: []
+  - type: 0
+    npcLine: "It's good to see you again, my friend."
+    animationTrigger: ""
+    expression: ""
+    cameraTrigger: suspect face
+    wobbleProfileOverride: {fileID: 0}
+    fontOverride: {fileID: 0}
     playLaughSfx: 0
     unskippable: 0
     choices: []

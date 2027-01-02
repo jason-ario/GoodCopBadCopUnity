@@ -33,36 +33,45 @@ MonoBehaviour:
     animatorTriggerDuration: 1.2
     perStimulusCooldown: 10
   - stimulus: 1
-    lineChance: 0.35
+    lineChance: 0.65
     lines:
     - Is that thing even clean?
     - I feel fine, honestly.
     - Am I running a fever?
     - That's cold.
-    oneShots: []
-    animChance: 0
+    oneShots:
+    - {fileID: 11400000, guid: 4df73c6e4fac6114e9b143487b7d72a7, type: 2}
+    - {fileID: 11400000, guid: 84c48848b53eff5459ce3f348398e200, type: 2}
+    - {fileID: 11400000, guid: 2b7e9e1902d0380458f13ac1677b10bb, type: 2}
+    animChance: 0.85
     animatorTrigger: 
     animatorTriggerDuration: 1.2
     perStimulusCooldown: 15
   - stimulus: 2
-    lineChance: 0.35
+    lineChance: 0.65
     lines:
     - Is that ticking normal?
     - Should I be worried about that noise?
     - I haven't been anywhere near the zone.
-    oneShots: []
-    animChance: 0
+    oneShots:
+    - {fileID: 11400000, guid: 4df73c6e4fac6114e9b143487b7d72a7, type: 2}
+    - {fileID: 11400000, guid: 84c48848b53eff5459ce3f348398e200, type: 2}
+    - {fileID: 11400000, guid: 2b7e9e1902d0380458f13ac1677b10bb, type: 2}
+    animChance: 0.85
     animatorTrigger: 
     animatorTriggerDuration: 1.2
     perStimulusCooldown: 15
   - stimulus: 3
-    lineChance: 0.35
+    lineChance: 0.65
     lines:
     - I just had coffee, that's all.
     - Is my pulse okay?
     - Lines like this always make me nervous.
-    oneShots: []
-    animChance: 0
+    oneShots:
+    - {fileID: 11400000, guid: 4df73c6e4fac6114e9b143487b7d72a7, type: 2}
+    - {fileID: 11400000, guid: 84c48848b53eff5459ce3f348398e200, type: 2}
+    - {fileID: 11400000, guid: 2b7e9e1902d0380458f13ac1677b10bb, type: 2}
+    animChance: 0.85
     animatorTrigger: 
     animatorTriggerDuration: 1.2
     perStimulusCooldown: 15
@@ -831,7 +840,7 @@ MonoBehaviour:
     outburstInterval: {x: 30, y: 45}
     outburstStimulus: 0
     benignBlend: 0.25
-  globalCooldown: 6
-  idleFidgetInterval: {x: 12, y: 25}
-  takingTooLongSeconds: 75
-  takingWayTooLongSeconds: 150
+  globalCooldown: 4.5
+  idleFidgetInterval: {x: 7, y: 14}
+  takingTooLongSeconds: 42
+  takingWayTooLongSeconds: 95

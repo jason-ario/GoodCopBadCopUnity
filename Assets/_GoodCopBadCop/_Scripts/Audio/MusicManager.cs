@@ -56,6 +56,8 @@ public class MusicManager : MonoBehaviour
 
     /// <summary>Priority of the track currently active on the source (or last active one).</summary>
     public MusicPriority CurrentPriority => _currentPriority;
+    // Includes a pending cross-fade so an outgoing encounter cannot stop its successor.
+    internal AudioClip RequestedClip { get; private set; }
 
     /// <summary>
     /// True while a scripted moment (e.g. the Day 1 Soldier/Alexei tension build-up) has
@@ -137,6 +139,7 @@ public class MusicManager : MonoBehaviour
         }
 
         _currentPriority = priority;
+        RequestedClip = clip;
 
         float fadeIn = fadeInDuration < 0f ? _defaultFadeInDuration : fadeInDuration;
 
@@ -171,6 +174,7 @@ public class MusicManager : MonoBehaviour
     /// </param>
     public void FadeOut(float duration = -1f)
     {
+        RequestedClip = null;
         if (!_source.isPlaying) return;
 
         float d = duration < 0f ? _defaultFadeOutDuration : duration;
@@ -185,6 +189,7 @@ public class MusicManager : MonoBehaviour
     /// <summary>Stops playback immediately with no fade. Resets priority to <see cref="MusicPriority.Ambient"/>.</summary>
     public void Stop()
     {
+        RequestedClip = null;
         _source.DOKill();
         _source.Stop();
         _source.volume = 1f;

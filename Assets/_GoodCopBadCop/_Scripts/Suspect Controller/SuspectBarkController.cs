@@ -14,9 +14,9 @@ using UnityEngine;
 [RequireComponent(typeof(SuspectCharacter))]
 public class SuspectBarkController : NetworkBehaviour
 {
-    private const float EntryCooldownSeconds = 20f;
+    private const float EntryCooldownSeconds = 12f;
     private const float SpokeCooldownSeconds = 15f;
-    private static readonly Vector2 BarkIntervalRange = new Vector2(20f, 60f);
+    private static readonly Vector2 BarkIntervalRange = new Vector2(14f, 32f);
 
     private SuspectCharacter _suspect;
     private Coroutine _barkCoroutine;

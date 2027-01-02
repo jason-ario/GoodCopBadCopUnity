@@ -155,23 +155,14 @@ public class BlueVeinsAnomaly : PhysicalAnomaly
         PushActiveLights();
     }
 
+    public override bool IsConfigured => renderers != null &&
+        System.Array.Exists(renderers, r => HasMask(r, "_VeinMap"));
+
     private void InitializeRuntime()
     {
-        if (renderers == null || renderers.Length == 0)
-        {
-            Debug.LogWarning($"[BlueVeinsAnomaly] No renderers assigned on '{gameObject.name}'. Anomaly will not function.", this);
-            return;
-        }
+        if (!IsConfigured) return;
 
-        _materialInstances = new Material[renderers.Length];
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            if (renderers[i] != null)
-                _materialInstances[i] = renderers[i].material;
-            else
-                Debug.LogWarning($"[BlueVeinsAnomaly] Renderer at index {i} is null on '{gameObject.name}'.", this);
-        }
-
+        _materialInstances = MaskedInstances("_VeinMap", renderers);
         _propertyBlock = new MaterialPropertyBlock();
     }
 

@@ -13,6 +13,8 @@ public partial class LampDayEvent
     internal enum Verdict : byte { None, Mercy, Custody, Death }
     private readonly NetworkVariable<Trial> _trial = new();
     private readonly NetworkVariable<Verdict> _verdict = new();
+    private readonly NetworkVariable<double> _addressTime = new();
+    private AudioClip _trialMusic;
     private readonly NetworkVariable<double> _revealTime = new();
     private readonly NetworkVariable<double> _decisionTime = new();
     private readonly NetworkVariable<bool> _admitted = new();
@@ -23,12 +25,14 @@ public partial class LampDayEvent
     private bool _addressDone, _responseStarted;
     private float _started;
     private int _generation;
+    private string _ringerPrefab;
     private SuspectCharacter Witness => _returning[0];
     private SuspectCharacter Irakli => _returning[1];
     internal Trial Stage => _trial.Value;
     internal Verdict Decision => _verdict.Value;
     internal float RevealAge => (float)(NetworkManager.ServerTime.Time - _revealTime.Value);
     internal float DecisionAge => (float)(NetworkManager.ServerTime.Time - _decisionTime.Value);
+    internal bool CanSingAtFire => Phase == LampDayPhase.Arrived && NetworkManager.ServerTime.Time >= _songStart.Value;
     internal bool Shaken => Decision == Verdict.Death && DecisionAge < 55f;
     internal bool EscortingWitness => Decision == Verdict.Custody && !_admitted.Value && Stage == Trial.None;
     private static Vector3 Station(int i) => i switch
@@ -45,12 +49,35 @@ public partial class LampDayEvent
         return GroundToNavMesh(BonfireCentre + new Vector3(sign * (21 + i * .7f), 0, -5 + i * 2));
     }
 
+    // Walk in during the last few seconds of the march. Keep the procession,
+    // its song and the escort objective running until the residents arrive.
+    private bool SendVigilServer()
+    {
+        if (_returning.Count > 0) return true;
+        var gate = CultGateEvent.Instance;
+        var cast = gate ? gate.VigilRoster() : null;
+        if (cast == null || cast.Count < 2 || !ScriptedDialogueRunner.Instance) return false;
+        for (int i = 0; i < cast.Count; i++)
+        {
+            if (i == 0) _ringerPrefab = cast[i].name;
+            var start = Woodline(i);
+            var end = GroundToNavMesh(Station(i));
+            var c = gate.SpawnMemberServer(cast[i], start, Quaternion.LookRotation(Flat(end - start)), "Vigil " + i);
+            if (!c) { ResetTrialServer(); return false; }
+            c.SetImmuneToDamage(true);
+            c.SetDialogueInteractionDisabled(true);
+            _returning.Add(c);
+            _pilgrims.Add(c.NetworkObjectId);
+            c.SetLocomotionState(true);
+            c.NavigateTo(end, () => SettleCultist(c), 2.45f);
+        }
+        return true;
+    }
+
     private void BeginTrialServer()
     {
         if (!IsServer || Phase != LampDayPhase.Marching) return;
-        var gate = CultGateEvent.Instance;
-        var cast = gate ? gate.VigilRoster() : null;
-        if (cast == null || cast.Count < 2 || !ScriptedDialogueRunner.Instance)
+        if (!SendVigilServer())
         {
             Debug.LogWarning("[LampDayEvent] Missing gate cast or dialogue runner. Continuing to the fire.");
             ArriveServer();
@@ -76,19 +103,6 @@ public partial class LampDayEvent
             var p = new Vector3(253.8f + x, .5f, 274.4f - slot / 4 * 1.65f);
             SendToSpotServer(v, GroundToNavMesh(p), _walkAnimReferenceSpeed * v.SpeedFactor);
         }
-        for (int i = 0; i < cast.Count; i++)
-        {
-            var start = Woodline(i);
-            var end = GroundToNavMesh(Station(i));
-            var c = gate.SpawnMemberServer(cast[i], start, Quaternion.LookRotation(Flat(end - start)), "Vigil " + i);
-            if (!c) { ResetTrialServer(); ArriveServer(); return; }
-            c.SetImmuneToDamage(true);
-            c.SetDialogueInteractionDisabled(true);
-            _returning.Add(c);
-            _pilgrims.Add(c.NetworkObjectId);
-            c.SetLocomotionState(true);
-            c.NavigateTo(end, () => SettleCultist(c), 2.45f);
-        }
     }
 
     private static void SettleCultist(SuspectCharacter c)
@@ -103,7 +117,17 @@ public partial class LampDayEvent
     {
         foreach (var v in _villagers)
         {
-            if (!v || !v.Character || v.ReachedFinalSpot || !TickWalkToSpotServer(v, Time.deltaTime)) continue;
+            if (!v || !v.Character) continue;
+            // The back rows can still be walking in when the first shot starts.
+            // Redirect anyone pushed into the camera aisle, including settled agents.
+            var pos = v.transform.position;
+            if (Stage != Trial.Approach && pos.z >= 274.85f && pos.x >= 251.25f && pos.x <= 256.4f)
+            {
+                var agent = GetActiveAgent(v);
+                if (agent == null) v.transform.position = v.FinalSpot;
+                else if (!agent.Warp(v.FinalSpot)) continue;
+            }
+            else if (v.ReachedFinalSpot || !TickWalkToSpotServer(v, Time.deltaTime)) continue;
             SettleServer(v);
             TurnTowardsServer(v, Station(0) - v.transform.position, .55f);
         }
@@ -131,19 +155,7 @@ public partial class LampDayEvent
             var officer = NearestLivingPlayer(Irakli.transform.position);
             if (!officer || Vector3.Distance(officer.position, Irakli.transform.position) > 5 ||
                 !runner.CanStartSpeakerSequenceNow(Irakli)) return;
-            // Crowd avoidance can strand a resident between the dialogue cameras
-            // and the speakers. Clear only that aisle as the opening shot takes over.
-            foreach (var resident in _villagers)
-            {
-                if (!resident || !resident.Character) continue;
-                var pos = resident.transform.position;
-                if (pos.z < 274.85f || pos.x < 251.25f || pos.x > 256.4f) continue;
-                var agent = GetActiveAgent(resident);
-                if (agent == null) resident.transform.position = resident.FinalSpot;
-                else if (!agent.Warp(resident.FinalSpot)) continue;
-                SettleServer(resident);
-                TurnTowardsServer(resident, Station(0) - resident.transform.position, .55f);
-            }
+            _addressTime.Value = NetworkManager.ServerTime.Time;
             _trial.Value = Trial.Address;
             Speak(Irakli, Opening(), Trial.Address, () =>
             {
@@ -167,7 +179,9 @@ public partial class LampDayEvent
         if (Stage == Trial.Answer && !_responseStarted && DecisionAge > 1.2f && runner.CanStartSpeakerSequenceNow(Irakli))
         {
             _responseStarted = true;
-            Speak(Irakli, Response(), Trial.Answer, () => StartCoroutine(WithdrawServer()));
+            void Respond() => Speak(Irakli, Response(), Trial.Answer, () => StartCoroutine(WithdrawServer()));
+            if (Decision == Verdict.Custody) Speak(Witness, AcceptCustody(), Trial.Answer, Respond);
+            else Respond();
         }
     }
 
@@ -208,7 +222,8 @@ public partial class LampDayEvent
         if (EscortingWitness)
         {
             var ward = QuarantineWard.Instance;
-            if (ward && ward.AtIntake(officer.position) && ward.AtIntake(Witness.transform.position))
+            if (ward && ward.AtIntake(officer.position) && ward.AtIntake(Witness.transform.position) &&
+                ward.AdmitBellRinger(_ringerPrefab))
             {
                 _escort.StopEscort();
                 _admitted.Value = true;
@@ -222,7 +237,7 @@ public partial class LampDayEvent
         _trial.Value = Trial.Decide;
         int result = -1;
         void Cancel() => _trial.Value = Trial.Examine;
-        Speak(Witness, Appeal(), Trial.Decide, () =>
+        Speak(Witness, ProfessionOfFaith(), Trial.Decide, () =>
         {
             if (result < 0) Cancel();
             else ResolveTrial(result == 0 ? Verdict.Mercy : Verdict.Death);
@@ -272,26 +287,123 @@ public partial class LampDayEvent
             if (v && v.Character) v.Character.PlayFlinch();
     }
 
+    // Two unlit members take a wrist each. Move the three network roots as one
+    // formation so agent avoidance cannot separate the hands from the body.
+    private readonly NetworkVariable<double> _liftTime = new(-1);
+    internal float LiftAge => _liftTime.Value < 0 ? -1 : (float)(NetworkManager.ServerTime.Time - _liftTime.Value);
+
+    internal bool DragPair(out SuspectCharacter left, out SuspectCharacter right)
+    {
+        left = LocalPilgrim(3);
+        right = LocalPilgrim(5);
+        return left && right;
+    }
+
+    private IEnumerator CollectBody()
+    {
+        var left = _returning[3];
+        var right = _returning[5];
+        var body = Witness;
+        var root = body.transform;
+        var rig = body.animator;
+        var hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+        var head = rig.GetBoneTransform(HumanBodyBones.Head);
+        var forward = Flat(head.position - hips.position).normalized;
+        if (forward.sqrMagnitude < .5f) forward = -root.forward;
+        var facing = Quaternion.LookRotation(forward);
+        var side = facing * Vector3.right;
+        var centre = GroundToNavMesh(head.position + forward * .28f);
+        var origin = Quaternion.Inverse(facing) * (root.position - centre);
+        var rotation = Quaternion.Inverse(facing) * root.rotation;
+        int waiting = 2;
+        void Approach(SuspectCharacter member, float sign)
+        {
+            member.SetLocomotionState(true);
+            member.NavigateTo(GroundToNavMesh(centre + side * (.57f * sign)), () =>
+            {
+                if (!member) return;
+                member.SetLocomotionState(false);
+                waiting--;
+            }, 2.65f);
+        }
+        Approach(left, -1);
+        Approach(right, 1);
+        float deadline = Time.time + 8f;
+        while (waiting > 0 && Time.time < deadline && body && left && right) yield return null;
+        if (!body || !left || !right || waiting > 0) yield break;
+        Vector3 a = left.transform.position, b = right.transform.position;
+        Quaternion qa = left.transform.rotation, qb = right.transform.rotation;
+        for (float t = 0; t < 1; t += Time.deltaTime * 1.8f)
+        {
+            float u = Mathf.SmoothStep(0, 1, t);
+            left.transform.SetPositionAndRotation(Vector3.Lerp(a, centre - side * .57f, u), Quaternion.Slerp(qa, facing, u));
+            right.transform.SetPositionAndRotation(Vector3.Lerp(b, centre + side * .57f, u), Quaternion.Slerp(qb, facing, u));
+            yield return null;
+        }
+        _liftTime.Value = NetworkManager.ServerTime.Time;
+        // Finish lifting before the bearers pivot toward the woodline.
+        yield return new WaitForSeconds(2.12f);
+        var path = new NavMeshPath();
+        var exit = Woodline(forward.x < 0 ? 6 : 5);
+        if (!NavMesh.CalculatePath(centre, exit, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+            yield break;
+        left.SetLocomotionState(true);
+        right.SetLocomotionState(true);
+        float departureTime = Time.time;
+        foreach (var corner in path.corners)
+        {
+            while (FlatDistance(centre, corner) > .08f)
+            {
+                if (!body || !left || !right) yield break;
+                var desired = Quaternion.LookRotation(Flat(corner - centre));
+                float turnRate = Mathf.SmoothStep(32f, 95f, (Time.time - departureTime) / 1.6f);
+                facing = Quaternion.RotateTowards(facing, desired, turnRate * Time.deltaTime);
+                float pace = Mathf.Lerp(.25f, 1.65f, Mathf.Clamp01(1 - Quaternion.Angle(facing, desired) / 75f));
+                centre = Vector3.MoveTowards(centre, corner, pace * Time.deltaTime);
+                side = facing * Vector3.right;
+                left.transform.SetPositionAndRotation(GroundToNavMesh(centre - side * .57f), facing);
+                right.transform.SetPositionAndRotation(GroundToNavMesh(centre + side * .57f), facing);
+                root.SetPositionAndRotation(GroundToNavMesh(centre + facing * origin), facing * rotation);
+                yield return null;
+            }
+        }
+    }
+
     private IEnumerator WithdrawServer()
     {
         _trial.Value = Trial.Leaving;
         yield return new WaitForSeconds(.85f);
+        bool collect = Decision == Verdict.Death && _returning.Count > 5 && Witness && _returning[3] && _returning[5];
         for (int i = 0; i < _returning.Count; i++)
         {
             var c = _returning[i];
-            if (!c || i == 0 && Decision != Verdict.Mercy) continue;
+            if (!c || i == 0 && Decision != Verdict.Mercy || collect && (i == 3 || i == 5)) continue;
             c.SetLocomotionState(true);
             c.NavigateTo(Woodline(i), () =>
             {
                 if (c && c.IsSpawned) c.NetworkObject.Despawn();
             }, 2.7f);
         }
-        yield return new WaitForSeconds(3.2f);
+        if (collect)
+        {
+            yield return CollectBody();
+            RemovePilgrim(_returning[3]);
+            RemovePilgrim(_returning[5]);
+        }
+        else yield return new WaitForSeconds(3.2f);
+        if (Decision == Verdict.Death) RemovePilgrim(Witness);
         _trial.Value = Trial.None;
+        _songStart.Value = double.MaxValue;
         ArriveServer();
-        yield return new WaitForSeconds(13);
-        for (int i = 1; i < _returning.Count; i++) RemovePilgrim(_returning[i]);
-        if (Decision == Verdict.Mercy) RemovePilgrim(Witness);
+        int first = Decision == Verdict.Mercy ? 0 : 1;
+        float deadline = Time.time + 13f;
+        for (int i = first; i < _returning.Count; i++)
+        {
+            var departing = _returning[i];
+            while (departing && departing.IsSpawned && Time.time < deadline) yield return null;
+            RemovePilgrim(departing);
+        }
+        _songStart.Value = NetworkManager.ServerTime.Time + 30d;
     }
 
     private static void RemovePilgrim(SuspectCharacter c)
@@ -304,6 +416,7 @@ public partial class LampDayEvent
     private void ResetTrialServer()
     {
         ++_generation;
+        _liftTime.Value = -1;
         _escort.StopEscort();
         foreach (var c in _returning) RemovePilgrim(c);
         _returning.Clear();
@@ -338,8 +451,8 @@ public partial class LampDayEvent
         while (_bound < _pilgrims.Count)
         {
             var member = LocalPilgrim(_bound);
-            if (!member && (Stage != Trial.None && Stage != Trial.Leaving ||
-                _bound == 0 && (EscortingWitness || Decision == Verdict.Death))) break;
+            if (!member && LiftAge < 0 && (Stage != Trial.None && Stage != Trial.Leaving ||
+                _bound == 0 && (EscortingWitness || Decision == Verdict.Death && Stage != Trial.None))) break;
             if (member)
             {
                 member.SetDialogueInteractionDisabled(true);
@@ -358,6 +471,19 @@ public partial class LampDayEvent
             (Phase != LampDayPhase.Judgment || _markedTarget == TrialMarker())) return;
         _displayStage = Stage;
         _displayEscort = EscortingWitness;
+        UpdateTrialMusic();
+        if (Stage is Trial.Address or Trial.Reveal or Trial.Answer)
+        {
+            var speaker = LocalPilgrim(1);
+            var shot = ScriptedDialogueRunner.Instance?.GetRegisteredCamera(LeaderShot);
+            if (shot && speaker && speaker.animator && speaker.animator.isHuman)
+            {
+                var head = speaker.animator.GetBoneTransform(HumanBodyBones.Head).position;
+                var lens = speaker.transform.position + new Vector3(-.36f, 0, -2.67f);
+                lens.y = head.y - .22f;
+                shot.transform.SetPositionAndRotation(lens, Quaternion.LookRotation(head - Vector3.up * .24f - lens));
+            }
+        }
         SetObjectiveLocal(ref _approachTask, Stage is Trial.Approach or Trial.Waiting,
             Loc.N("Approach Irakli"), Loc.N("Meet the cultists at the fire."));
         SetObjectiveLocal(ref _inspectTask, Stage == Trial.Examine,
@@ -367,8 +493,34 @@ public partial class LampDayEvent
         RefreshMarkersLocal();
     }
 
+    private void UpdateTrialMusic()
+    {
+        if (Stage is not (Trial.Address or Trial.Reveal or Trial.Examine or Trial.Decide or Trial.Answer))
+        {
+            ReleaseTrialMusic();
+            return;
+        }
+        var music = MusicManager.Instance;
+        if (_trialMusic || !music || !AmbientMusicManager.Instance) return;
+        // Main's first ambient track is Ambient v1. Start in the rising strings.
+        var clip = AmbientMusicManager.Instance.GetTrack(0);
+        float offset = 15f + Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - _addressTime.Value));
+        if (!clip || offset >= clip.length) return;
+        _trialMusic = clip;
+        music.Play(clip, loop: false, fadeInDuration: 3f, priority: MusicPriority.Encounter, startTime: offset);
+    }
+
+    private void ReleaseTrialMusic()
+    {
+        var music = MusicManager.Instance;
+        if (_trialMusic && music && music.CurrentPriority == MusicPriority.Encounter && music.RequestedClip == _trialMusic)
+            music.FadeOut(2.5f);
+        _trialMusic = null;
+    }
+
     private void ClearTrialUi()
     {
+        ReleaseTrialMusic();
         SetObjectiveLocal(ref _approachTask, false, null, null);
         SetObjectiveLocal(ref _inspectTask, false, null, null);
         SetObjectiveLocal(ref _escortTask, false, null, null);
