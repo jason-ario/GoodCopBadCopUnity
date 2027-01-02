@@ -17,7 +17,7 @@ public partial class CultGateEvent
     private readonly RaycastHit[] _sightHits = new RaycastHit[32];
     private readonly Dictionary<ulong, float> _warnings = new();
     private const float Notice = 26f, Boundary = 13f, Retreat = 34f;
-    private enum Pose : byte { Idle, Walk, Aim, Fire, Dead }
+    private enum Pose : byte { Idle, Walk, Aim, Fire, Dead, Seated, Rest, Stroll }
     private struct SentryState : INetworkSerializeByMemcpy, IEquatable<SentryState>
     {
         public ulong Id;
@@ -56,6 +56,8 @@ public partial class CultGateEvent
     private void ClearGrove()
     {
         _views.Clear();
+        StopRounds();
+        _residents.Clear();
         _warnings.Clear();
         foreach (var post in _posts) post.Actor = null;
         Standing = Fallen = _watchDay = 0;
@@ -69,6 +71,10 @@ public partial class CultGateEvent
             post.Actor = null;
             post.Target = null;
         }
+        StopRounds();
+        foreach (var resident in _residents)
+            if (resident && resident.IsSpawned) resident.NetworkObject.Despawn(true);
+        _residents.Clear();
         _sentries.Clear();
         _warnings.Clear();
     }
@@ -85,6 +91,7 @@ public partial class CultGateEvent
     {
         if (!_root) _root = FindAnyObjectByType<FirstRootInteractable>();
         if (!_root || !ShiftManager.Instance) { _nextScan += 1f; return; }
+        if (!_camp) _camp = GameObject.Find("Pilgrim camp")?.transform;
         var center = _root.transform.position;
         int day = ShiftManager.Instance.CurrentDay;
         if (day != _watchDay)
@@ -97,7 +104,11 @@ public partial class CultGateEvent
         float nearest = float.PositiveInfinity;
         foreach (var client in NetworkManager.ConnectedClientsList)
             if (client.PlayerObject)
-                nearest = Mathf.Min(nearest, Vector3.Distance(client.PlayerObject.transform.position, center));
+            {
+                var pos = client.PlayerObject.transform.position;
+                nearest = Mathf.Min(nearest, Vector3.Distance(pos, center));
+                if (_camp) nearest = Mathf.Min(nearest, Vector3.Distance(pos, _camp.position));
+            }
         if (nearest > 100f)
         {
             if (_sentries.Count > 0) StandDown();
@@ -125,10 +136,142 @@ public partial class CultGateEvent
                 post.Index = _sentries.Count;
                 _sentries.Add(new SentryState { Id = post.Actor.NetworkObjectId });
             }
+            PopulateCamp();
         }
         foreach (var post in _posts)
             if (post.Actor && !post.Actor.IsDead && post.Actor.IsSpawned)
                 Patrol(post, center);
+    }
+
+    // Residents share the watch's distance and replication lifecycle, but never its weapons or targeting.
+    private Transform _camp;
+    private readonly List<SuspectCharacter> _residents = new();
+    // One visitor at a time. After crossing to the other cabin, they trade
+    // places with the person nearest that door, alternating the two seats.
+    private Coroutine _rounds;
+    private int _firstResident;
+
+    private void StopRounds()
+    {
+        if (_rounds != null) StopCoroutine(_rounds);
+        _rounds = null;
+        foreach (var resident in _residents)
+            if (resident && resident.IsSpawned) resident.StopNavigation();
+    }
+
+    private void PopulateCamp()
+    {
+        if (!_camp) return;
+        var seats = new[] { _camp.Find("East sitter"), _camp.Find("South sitter") };
+        var doors = new[] { _camp.Find("Log cabin stop"), _camp.Find("Quarters stop") };
+        if (!seats[0] || !seats[1] || !doors[0] || !doors[1]) return;
+        _firstResident = _sentries.Count;
+        SpawnResident(seats[0], 0, Pose.Seated);
+        SpawnResident(seats[1], 1, Pose.Seated);
+        SpawnResident(doors[0], 0, Pose.Rest);
+        if (_residents.Count == 3) _rounds = StartCoroutine(CampRounds(seats, doors));
+    }
+
+    private SuspectCharacter SpawnResident(Transform marker, int variant, Pose action)
+    {
+        if (!marker) return null;
+        var prefab = _cultistPrefabVariants is { Length: > 0 }
+            ? _cultistPrefabVariants[variant % _cultistPrefabVariants.Length] : _cultistPrefab;
+        if (!prefab) return null;
+        Vector3 position = marker.position;
+        var actor = SpawnMemberServer(prefab, position, marker.rotation, "Camp " + marker.name);
+        if (!actor) return null;
+        actor.SetCanInteract(false);
+        actor.InitNavigation();
+        _residents.Add(actor);
+        _sentries.Add(new SentryState { Id = actor.NetworkObjectId, Action = action });
+        return actor;
+    }
+
+    private void CampPose(int index, Pose pose)
+    {
+        var state = _sentries[_firstResident + index];
+        state.Action = pose;
+        _sentries[_firstResident + index] = state;
+    }
+
+    private System.Collections.IEnumerator CampRounds(Transform[] seats, Transform[] doors)
+    {
+        int[] occupants = { 0, 1 };
+        int visitor = 2;
+        yield return new WaitForSeconds(2f);
+        yield return CampWalk(visitor, doors[1].position, doors[1].rotation);
+        for (int side = 1; ; side = 1 - side)
+        {
+            yield return new WaitForSeconds(UnityEngine.Random.Range(3f, 5f));
+
+            int leaving = occupants[side];
+            Transform seat = seats[side];
+            Vector3 feet = seat.position + seat.forward * .94f;
+            yield return ChangeSeat(leaving, seat, feet, false);
+
+            // Walk out on the inside of the bend. The replacement waits at
+            // the door until the previous occupant is clear of the fire.
+            var aisle = _camp.TransformPoint(new Vector3(1.9f, 0, -1.42f));
+            var porch = _camp.TransformPoint(side == 0 ? new Vector3(1.75f, 0, -3.8f) : new Vector3(3.6f, 0, -1.6f));
+            var entry = _camp.TransformPoint(side == 0 ? new Vector3(1.55f, 0, 1.94f) : new Vector3(-.98f, 0, -1.9f));
+            yield return CampWalk(leaving, doors[1 - side].position, doors[1 - side].rotation, aisle, porch);
+            yield return CampWalk(visitor, feet, seat.rotation, entry);
+            yield return ChangeSeat(visitor, seat, feet, true);
+            occupants[side] = visitor;
+            visitor = leaving;
+            yield return new WaitForSeconds(UnityEngine.Random.Range(7f, 12f));
+        }
+    }
+
+    private System.Collections.IEnumerator CampWalk(int index, Vector3 goal, Quaternion facing, params Vector3[] bends)
+    {
+        var actor = _residents[index];
+        CampPose(index, Pose.Stroll);
+        foreach (var bend in bends)
+            yield return WalkLeg(actor, bend);
+        yield return WalkLeg(actor, goal);
+        CampPose(index, Pose.Rest);
+        var tr = actor.transform;
+        var start = tr.rotation;
+        for (float t = 0; t < 1; t += Time.deltaTime / .65f)
+        {
+            tr.rotation = Quaternion.Slerp(start, facing, Mathf.SmoothStep(0, 1, t));
+            yield return null;
+        }
+        tr.rotation = facing;
+    }
+
+    private System.Collections.IEnumerator WalkLeg(SuspectCharacter actor, Vector3 goal)
+    {
+        // The cabin pad is level, but the baked mesh climbs half a metre
+        // over the stump rims. Follow the clear aisle using resident walk tweens.
+        var tr = actor.transform;
+        var facing = Quaternion.LookRotation(goal - tr.position);
+        while (Quaternion.Angle(tr.rotation, facing) > 3f)
+        {
+            tr.rotation = Quaternion.RotateTowards(tr.rotation, facing, 235f * Time.deltaTime);
+            yield return null;
+        }
+        bool arrived = false;
+        actor.WalkTo(goal, () => arrived = true);
+        while (!arrived && actor && actor.IsSpawned) yield return null;
+    }
+
+    private System.Collections.IEnumerator ChangeSeat(int index, Transform seat, Vector3 feet, bool sit)
+    {
+        var tr = _residents[index].transform;
+        Vector3 from = tr.position;
+        Vector3 to = sit ? seat.position : feet;
+        CampPose(index, sit ? Pose.Seated : Pose.Rest);
+        // The seated clip puts the ankles forward of the root. Counter that
+        // motion during the crossfade to keep the feet by the fire.
+        for (float t = 0; t < 1; t += Time.deltaTime / .84f)
+        {
+            tr.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, t));
+            yield return null;
+        }
+        tr.position = to;
     }
 
     private void SetPose(Post post, Pose pose)
@@ -304,11 +447,14 @@ public partial class CultGateEvent
                 actor.SetCanInteract(false);
                 if (actor.lookAnimator) actor.lookAnimator.enabled = false;
                 view = _views[state.Id] = new View { Actor = actor };
-                if (_armory) _armory.FitSentryRifle(actor.animator, out view.Flash, out view.Shot);
-                view.Source = obj.gameObject.AddComponent<AudioSource>();
-                view.Source.spatialBlend = 1f;
-                view.Source.minDistance = 5f;
-                view.Source.maxDistance = 55f;
+                if (state.Action is not (Pose.Seated or Pose.Rest or Pose.Stroll))
+                {
+                    if (_armory) _armory.FitSentryRifle(actor.animator, out view.Flash, out view.Shot);
+                    view.Source = obj.gameObject.AddComponent<AudioSource>();
+                    view.Source.spatialBlend = 1f;
+                    view.Source.minDistance = 5f;
+                    view.Source.maxDistance = 55f;
+                }
                 view.Parts = obj.GetComponentsInChildren<Renderer>(true);
             }
             bool hidden = player && Vector3.Distance(player.transform.position, view.Actor.transform.position) > 70f;
@@ -318,9 +464,21 @@ public partial class CultGateEvent
                 view.Hidden = hidden;
             }
             if (state.Action == view.Last) continue;
+            var previous = view.Last;
             view.Last = state.Action;
             var anim = view.Actor.animator;
-            anim.SetBool("Walking", state.Action == Pose.Walk);
+            anim.SetBool("Walking", state.Action is Pose.Walk or Pose.Stroll);
+            if (state.Action == Pose.Seated)
+            {
+                anim.SetBool("Sitting", true);
+                if (previous == null) anim.Play("Base Layer.Sitting Idle", 0, (state.Id % 7) / 7f);
+                else anim.CrossFadeInFixedTime("Base Layer.Sitting Idle", .84f, 0);
+            }
+            else if (previous == Pose.Seated)
+            {
+                anim.SetBool("Sitting", false);
+                anim.CrossFadeInFixedTime("Base Layer.Idle", .84f, 0);
+            }
             anim.SetBool("Aiming Rifle", state.Action is Pose.Aim or Pose.Fire);
             anim.SetBool("FiringRifle", state.Action == Pose.Fire);
             if (state.Action == Pose.Fire && !hidden)
