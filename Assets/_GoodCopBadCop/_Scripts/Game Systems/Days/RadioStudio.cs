@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace GoodCopBadCop.Broadcast
 {
-    public sealed class RadioStudio : MonoBehaviour
+    public sealed partial class RadioStudio : MonoBehaviour
     {
         public Transform Seat, Switch, TowerSwitch, LadderFoot;
         public const string GateLockId = "DistrictRadio.Perimeter";
@@ -14,6 +14,7 @@ namespace GoodCopBadCop.Broadcast
         public Material[] YardOriginals, YardSketch;
         [SerializeField] private Transform yardLayout;
         public PatchBay Bay;
+        public RadioBreaker Breaker { get; private set; }
         public TreelineWatcher Watcher;
 
         private PostBox _mailbox;
@@ -95,6 +96,14 @@ namespace GoodCopBadCop.Broadcast
 
         public void Show(RadioState state)
         {
+            if (!Breaker)
+            {
+                var lever = Resources.Load<RadioBreaker>("RadioBreaker");
+                var rack = Bay.transform;
+                Breaker = Instantiate(lever, rack.position + rack.right * 1.02f + rack.forward * .1f,
+                    rack.rotation * Quaternion.Euler(0, 180, 0), transform);
+            }
+            Breaker.Show(_state, state, Bay);
             if (_monitor == null) _monitor = NewsReceiver.Create(Seat, 13);
             LiveSign.SetActive(state.Audible);
             Bay.Show(state);
@@ -132,6 +141,12 @@ namespace GoodCopBadCop.Broadcast
                     _objective = new ScriptedObjectiveThreat(Loc.N("Investigate the radio station"),
                         Loc.N("Check on the operator in the studio under the radio tower."));
                 }
+                else if (state.Phase == RadioPhase.Breaker)
+                {
+                    _marked = Breaker.transform;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Restore station power"),
+                        Loc.N("Throw the breaker beside the patch bay in the tape archive."));
+                }
                 else if (state.Phase == RadioPhase.Patching)
                 {
                     _marked = Bay.transform;
@@ -143,6 +158,17 @@ namespace GoodCopBadCop.Broadcast
                     _marked = Switch;
                     _objective = new ScriptedObjectiveThreat(Loc.N("Tune the transmitter"),
                         Loc.N("Tune the control room transmitter beside the studio window to 93.7 FM."));
+                }
+                else if (state.Phase == RadioPhase.ReturnToStudio)
+                {
+                    _marked = Seat;
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Return to the operator"),
+                        Loc.N("Go back downstairs and check on the operator in the broadcast booth."));
+                }
+                else if (state.Fighting)
+                {
+                    _objective = new ScriptedObjectiveThreat(Loc.N("Stop the radio operator"),
+                        Loc.N("Overload the transmitter to stun him. Press Jump to break his grip."));
                 }
                 else if (state.Phase == RadioPhase.Tower)
                 {
@@ -157,6 +183,7 @@ namespace GoodCopBadCop.Broadcast
                         TutorialMarkerManager.Instance?.Mark(_marked, _marked == _entrance ? 2 : .5f);
                 }
             }
+            PresentOperator(_state, state);
             _state = state;
         }
 
@@ -164,7 +191,17 @@ namespace GoodCopBadCop.Broadcast
         {
             var shift = ShiftManager.Instance;
             if (shift == null || !shift.IsSpawned || _monitor == null) return;
-            if (_state.Audible && !_lod.IsWholeLocationCulled) Flicker(shift.NetworkManager.ServerTime.Time);
+            double now = shift.NetworkManager.ServerTime.Time;
+            UpdateChair(now);
+            if (_state.Fighting && !_lod.IsWholeLocationCulled)
+            {
+                bool feedback = (_state.ScreamAt > 0 && now - _state.ScreamAt < 1.75) ||
+                    (_state.OverloadAt > 0 && now - _state.OverloadAt < 3.6);
+                LiveSign.SetActive(!feedback || LampPower(now * 2) > .73f);
+                if (feedback) _monitor.Tune();
+                Flicker(now);
+            }
+            else if (_state.Audible && !_lod.IsWholeLocationCulled) Flicker(now);
             bool near = PlayerInstance.Instance != null &&
                 (PlayerInstance.Instance.transform.position - Seat.position).sqrMagnitude < 196;
             _monitor.Listen(near && !DiegeticViewController.IsAnyViewActive, false, _state, shift.NetworkManager.ServerTime.Time);

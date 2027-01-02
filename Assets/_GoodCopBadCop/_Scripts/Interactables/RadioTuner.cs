@@ -106,7 +106,7 @@ namespace GoodCopBadCop.Broadcast
             }
             if (state.Phase != _opened.Phase)
             {
-                if (state.Phase != RadioPhase.Tower && !(state.Phase == RadioPhase.Visited && state.Tuned)) { Close(); return; }
+                if (state.Phase != RadioPhase.Tower && !state.Tuned) { Close(); return; }
                 if (_closeAt == 0)
                 {
                     _closeAt = Time.unscaledTime + 1.6f;

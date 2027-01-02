@@ -659,10 +659,10 @@ public partial class MutantEnemy : NetworkBehaviour
     /// Dormant player-corpse mutants stay false so shots still reach PlayerHealth.
     /// </summary>
     public bool CanBeDamagedByPlayers =>
-        _isActive.Value || _passiveOperator.Value ||
+        _isActive.Value ||
         (_suspectBehaviour != null && _suspectBehaviour.IsWindowAttackHittable);
 
-    // A dormant operator can be hit without registering as an active threat to guards.
+    // The captive stays protected until the server releases him.
     private readonly NetworkVariable<bool> _passiveOperator = new();
 
     private void UpdateOperatorSeat(bool previous, bool seated)
@@ -858,6 +858,7 @@ public partial class MutantEnemy : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        RestoreOperatorData();
         _passiveOperator.OnValueChanged -= UpdateOperatorSeat;
         base.OnNetworkDespawn();
         _attackCue.OnValueChanged -= OnSignatureChanged;
@@ -909,7 +910,11 @@ public partial class MutantEnemy : NetworkBehaviour
     private void RefreshBossHealthBar()
     {
         if (IsBoss)
+        {
             BossHealthBarUI.Register(this);
+            if (transform.Find("Chair restraints") && !TryGetComponent<OperatorEffects>(out _))
+                gameObject.AddComponent<OperatorEffects>();
+        }
         else
             BossHealthBarUI.Unregister(this);
     }
@@ -1335,6 +1340,7 @@ public partial class MutantEnemy : NetworkBehaviour
                     // Match the folded-arm sprint stride on Noe's scaled rig.
                     if (_signature.Headbutts) _agent.speed = Mathf.Max(data.moveSpeed, 6.8f);
                     if (_signature.Ambushes) _agent.speed = Mathf.Min(data.moveSpeed, 1.45f);
+                    if (_operatorOriginal) _agent.speed = data.moveSpeed;
                 }
                 Vector3 destination = _signature.Predicts ? PredictCrossing(0f) : _currentTarget.position;
                 bool parkingAttendant = _signature.Blocks || _signature.Advances;
@@ -2353,6 +2359,12 @@ public partial class MutantEnemy : NetworkBehaviour
     private void Update()
     {
         if (!IsServer || !_isActive.Value || !_agent.isActiveAndEnabled) return;
+        if (_operatorOriginal && _resumeOperator > 0 && Time.time >= _resumeOperator)
+        {
+            _resumeOperator = 0;
+            SetHeld(false);
+            InvalidateDestination();
+        }
 
         // Always sync locomotion state so clients see movement during flee even though _isDead is true.
         // A committed charge uses agent.Move while path following is stopped.
@@ -3129,6 +3141,8 @@ public partial class MutantEnemy : NetworkBehaviour
                 animator.runtimeAnimatorController = selected;
         }
         if (current.Style == FullMutantStyle.LiftSlash) return;
+        if (IsBoss && current.Start >= 0 && transform.Find("Chair restraints"))
+            GoodCopBadCop.Broadcast.OperatorKit.BindAttack(animator, current.Style);
         if (current.Start < 0d || !animator.isActiveAndEnabled) return;
 
         float elapsed = Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - current.Start));
@@ -3716,6 +3730,7 @@ public partial class MutantEnemy : NetworkBehaviour
         if (_signature.CommandsBees && !_isDead) _swarm.Value = new SwarmState { Phase = BeePhase.Orbit };
         // Keep the drawn state across target changes and for late joiners.
         _attackCue.Value = new AttackCue { Start = -1d, Style = _signature.Chops ? _signature.Style : default };
+        OperatorStrikeEnded();
         if (_agent == null) return;
         _agent.updateRotation = true;
         if (!_isDead && _agent.isActiveAndEnabled && _agent.isOnNavMesh && _knockbackCoroutine == null)
@@ -4002,13 +4017,7 @@ public partial class MutantEnemy : NetworkBehaviour
 
         if (!_isActive.Value)
         {
-            if (_passiveOperator.Value)
-            {
-                if (amount <= 0f) return;
-                _passiveOperator.Value = false;
-                InitialiseServer();
-            }
-            else if (_suspectBehaviour == null || !_suspectBehaviour.TryActivateFromWindowHit())
+            if (_passiveOperator.Value || _suspectBehaviour == null || !_suspectBehaviour.TryActivateFromWindowHit())
                 return;
         }
 
@@ -4042,6 +4051,12 @@ public partial class MutantEnemy : NetworkBehaviour
             }
         }
 
+        if (_operatorOriginal)
+        {
+            // A shot from a teammate breaks a hold. Normal fire cannot stun-lock the boss.
+            if (_attackCue.Value.CaughtPlayerPlusOne != 0) PauseOperator(1.4f, false);
+            return;
+        }
         if (knockbackDirection.HasValue)
         {
             if (enableHitAnimation)

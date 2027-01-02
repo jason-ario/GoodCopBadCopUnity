@@ -99,7 +99,7 @@ public partial class ShiftManager
         if (!IsServer || !_studio.Watcher) return;
         if (before.Phase == RadioPhase.Tower && after.Tuned)
             _tower.Value = new TowerVisit { Active = true, Start = NetworkManager.ServerTime.Time };
-        else if (after.Phase != RadioPhase.Visited && _tower.Value.Active)
+        else if (after.Phase != RadioPhase.Visited && after.Phase != RadioPhase.ReturnToStudio && _tower.Value.Active)
             FinishTowerVisit();
     }
 
@@ -314,6 +314,23 @@ public partial class ShiftManager
     internal void CheckStudioVisit()
     {
         if (!IsServer) return;
+        if (Broadcast.Fighting) { TickOperator(); return; }
+        if (Broadcast.Phase == RadioPhase.ReturnToStudio)
+        {
+            if (_tower.Value.Active) return;
+            foreach (var officer in NetworkManager.ConnectedClientsList)
+            {
+                var body = officer.PlayerObject;
+                if (!body || !body.TryGetComponent<PlayerHealth>(out var hp) || hp.IsDead) continue;
+                var pos = body.transform.position;
+                if (!_studio.InsideBooth(pos) || (pos - _studio.Seat.position).sqrMagnitude > 25f) continue;
+                var returning = Broadcast;
+                returning.StartStruggle(NetworkManager.ServerTime.Time);
+                _radio.Value = returning;
+                break;
+            }
+            return;
+        }
         if (Broadcast.Phase == RadioPhase.CollectKey)
         {
             OfferStationKey();
@@ -350,7 +367,7 @@ public partial class ShiftManager
             var player = client.PlayerObject;
             if (player == null || (player.TryGetComponent<PlayerHealth>(out var health) && health.IsDead)) continue;
             if (!_studio.InsideBooth(player.transform.position)) continue;
-            SetRadioPhase(RadioPhase.Patching);
+            SetRadioPhase(RadioPhase.Breaker);
             break;
         }
     }
@@ -405,10 +422,13 @@ public partial class ShiftManager
             return;
         }
 
-        state.Phase = RadioPhase.Visited;
-        state.Investigated = true;
-        state.Tuned = true;
+        state.LockRelay();
         _radio.Value = state;
+        if (state.Investigated) CompleteRadioVisit();
+    }
+
+    private void CompleteRadioVisit()
+    {
         SaveRadio();
         var finished = _finishVisit;
         _finishVisit = null;
@@ -429,9 +449,10 @@ public partial class ShiftManager
     {
         if (_announcer == null || !_announcer.DiedPermanently) return;
         var state = Broadcast;
-        state.Dead = true;
+        state.LoseOperator();
         _radio.Value = state;
-        SaveRadio();
+        if (state.Investigated) CompleteRadioVisit();
+        else SaveRadio();
     }
 
     [Rpc(SendTo.Server)]
@@ -462,7 +483,7 @@ public partial class ShiftManager
         _stationDelivery = false;
         RemoveStationKey();
         // A spared broadcaster stays at his post between shifts.
-        if (Broadcast.Attacked || Broadcast.Dead) RemoveRadioOperator();
+        if (Broadcast.Fighting || Broadcast.Attacked || Broadcast.Dead) RemoveRadioOperator();
         if (_radioDialogue != null) Destroy(_radioDialogue);
         _finishVisit = null;
         _lockStarted.Clear();

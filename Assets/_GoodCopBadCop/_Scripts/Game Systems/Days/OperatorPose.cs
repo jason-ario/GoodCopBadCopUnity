@@ -3,13 +3,15 @@ using static UnityEngine.HumanBodyBones;
 
 namespace GoodCopBadCop.Broadcast
 {
-    // Temporary humanoid pose, layered after locomotion until the first accepted hit.
+    // Temporary humanoid pose, layered after locomotion until the restraints snap.
     public sealed class OperatorPose : MonoBehaviour
     {
         private Animator _rig;
         private Vector3 _hips;
         private AnimatorCullingMode _original;
         private Transform _harness;
+        private Vector3 _strapPosition;
+        private Quaternion _strapRotation;
         private float _alert;
         private SkinnedMeshRenderer _skin;
         private Mesh _restMesh, _speechMesh;
@@ -25,7 +27,12 @@ namespace GoodCopBadCop.Broadcast
             _hips = Bone(Hips).localPosition;
             BindGrin();
             _harness = transform.Find("Chair restraints");
-            if (_harness) _harness.gameObject.SetActive(true);
+            if (_harness)
+            {
+                _strapPosition = _harness.localPosition;
+                _strapRotation = _harness.localRotation;
+                _harness.gameObject.SetActive(true);
+            }
         }
 
         private Transform Bone(HumanBodyBones id) => _rig.GetBoneTransform(id);
@@ -98,6 +105,18 @@ namespace GoodCopBadCop.Broadcast
             if (state.Repeating && beat == 5)
                 pull = Pulse(t, .46f, .56f, .81f) + Pulse(t, .77f, .87f, 1.65f);
             float effort = focus * strain * (pull - .38f * brace);
+            int connections = (state.Correct(0) ? 1 : 0) + (state.Correct(1) ? 1 : 0) + (state.Correct(2) ? 1 : 0);
+            if (connections > 0)
+            {
+                float tension = connections / 3f;
+                effort += tension * (.3f + .9f * Mathf.Pow(Mathf.Max(0, Mathf.Sin((float)time * 5)), 4));
+            }
+            if (state.Fighting)
+            {
+                float release = (float)(time - state.BreakAt);
+                effort = 2.4f * Pulse(release, -.87f, -.13f, .25f);
+                breath = 0;
+            }
             float shake = effort * Mathf.Sin(t * 47);
             // The backrest holds the spine and neck upright even between lines.
             // The broadcast rhythm reads through the shoulders and restrained hands.
@@ -119,6 +138,19 @@ namespace GoodCopBadCop.Broadcast
             Aim(RightFoot, RightToes, new Vector3(.18f, -.42f, 1));
             PinArm(true, effort + .25f * accent, shake);
             PinArm(false, .8f * effort + .2f * accent, -shake);
+
+            float rock = state.Rock(time);
+            var tilt = Quaternion.AngleAxis(rock, transform.forward);
+            var lift = Vector3.up * (.36f * Mathf.Abs(Mathf.Sin(rock * Mathf.Deg2Rad)));
+            var hips = Bone(Hips);
+            hips.position = transform.position + tilt * (hips.position - transform.position) + lift;
+            hips.rotation = tilt * hips.rotation;
+            Bone(Head).rotation = Quaternion.AngleAxis(-.35f * state.Rock(time + .11), transform.forward) * Bone(Head).rotation;
+            if (_harness)
+            {
+                _harness.position = transform.position + tilt * transform.TransformVector(_strapPosition) + lift;
+                _harness.rotation = tilt * transform.rotation * _strapRotation;
+            }
         }
 
         private void PinArm(bool left, float tension, float shake)

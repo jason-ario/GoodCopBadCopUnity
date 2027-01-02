@@ -691,6 +691,8 @@ public partial class PlayerMovementController : NetworkBehaviour, IPlayerControl
         
         if (MutantEnemy.TryGetBite(this, out _, out _))
         {
+            if (IsJumpDown && ShiftManager.Instance && ShiftManager.Instance.Broadcast.Fighting)
+                ShiftManager.Instance.StruggleFreeRpc();
             ClearMovementInput();
             ApplyGravityOnly();
             if (CanLook) Rotate();

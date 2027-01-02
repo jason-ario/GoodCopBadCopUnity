@@ -121,11 +121,11 @@ public class MutantAttackHitbox : MonoBehaviour
         swingDamage /= attack.SwipeCount;
         // Subdivide on slow ticks so a chord across the circle cannot hit the safe inside lane.
         float end = Mathf.Min(elapsed, attack.SweepEnd);
-        Vector3 from = rig.TransformPoint(attack.SweepPosition(previous));
+        Vector3 from = owner.SweepWorld(rig, attack, previous);
         do
         {
             previous = Mathf.Min(previous + 1f / 30f, end);
-            Vector3 to = rig.TransformPoint(attack.SweepPosition(previous));
+            Vector3 to = owner.SweepWorld(rig, attack, previous);
             int count = Physics.OverlapCapsuleNonAlloc(from, to, attack.HalfWidth, ContactBuffer,
                 Physics.AllLayers, QueryTriggerInteraction.Ignore);
             if (DamageFirstTarget(ContactBuffer, count, swingDamage, owner, attack))

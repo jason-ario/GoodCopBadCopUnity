@@ -9,6 +9,58 @@ namespace GoodCopBadCop.Tests.Editor
     public class RadioStationTests
     {
         [Test]
+        public void BothPanelsPrecedeTheReturnAndOnlyDefeatCompletesTheVisit()
+        {
+            var state = new RadioState { Phase = RadioPhase.Tuning };
+            state.StartStruggle(2);
+            Assert.False(state.Fighting);
+            state.Phase = RadioPhase.Tower;
+            state.LockRelay();
+            Assert.AreEqual(RadioPhase.ReturnToStudio, state.Phase);
+            Assert.True(state.Tuned);
+            Assert.False(state.Investigated);
+            state.StartStruggle(10);
+            Assert.True(state.Fighting);
+            Assert.AreNotEqual(0f, state.Rock(11));
+            Assert.False(state.CanOverload(11));
+            state.Released = true;
+            Assert.AreEqual(0f, state.Rock(15));
+            Assert.True(state.CanOverload(15));
+            state.OverloadAt = 15;
+            Assert.False(state.CanOverload(28.99));
+            Assert.True(state.CanOverload(29));
+            state.LoseOperator();
+            Assert.True(state.Investigated && state.Dead);
+            Assert.AreEqual(RadioPhase.Visited, state.Phase);
+            Assert.False(state.CanOverload(30));
+        }
+
+        [Test]
+        public void OldSaveWithDeadOperatorDoesNotRequireAReturn()
+        {
+            var state = RadioState.Load(new SaveSlot { RadioOperatorDead = true });
+            state.Phase = RadioPhase.Tower;
+            state.LockRelay();
+            Assert.True(state.Investigated);
+            Assert.AreEqual(RadioPhase.Visited, state.Phase);
+        }
+
+        [Test]
+        public void OperatorUsesHumanoidAttacksAndScalesWithTeam()
+        {
+            var kit = Resources.Load<OperatorKit>("OperatorKit");
+            Assert.IsTrue(kit.Growth && kit.Cable && kit.Snap && kit.Feedback && kit.Creak && kit.Viscera && kit.Tissue);
+            foreach (string part in new[] { "Mantle", "Lash", "Sickle", "Cilia" })
+            {
+                Mesh mesh = kit.Viscera.transform.Find(part).GetComponent<MeshFilter>().sharedMesh;
+                Assert.True(mesh.isReadable && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color));
+            }
+            foreach (var attack in new[] { kit.Shoulder, kit.Sweep, kit.Grab })
+                Assert.True(attack["Dog Jump"].humanMotion);
+            Assert.Greater(OperatorKit.Health(2), OperatorKit.Health(1));
+        }
+
+        [Test]
         public void WatcherLocksTheBitePointAndAllowsADodge()
         {
             var visit = new TowerVisit { Start = 10, Noticed = 13, Aim = Vector3.up * 1.45f };
@@ -23,6 +75,9 @@ namespace GoodCopBadCop.Tests.Editor
         [Test]
         public void PatchBayRequiresTheWholeSignalChain()
         {
+            var off = new RadioState { Phase = RadioPhase.Breaker };
+            Assert.False(off.TryPatch(0, 1));
+            Assert.False(off.NeedsTuning);
             var state = new RadioState { Phase = RadioPhase.Patching };
             Assert.IsFalse(state.TryPatch(-1, 0));
             Assert.IsFalse(state.TryPatch(0, 3));
@@ -50,11 +105,22 @@ namespace GoodCopBadCop.Tests.Editor
         }
 
         [Test]
-        public void ExistingSlotsReceiveNormalNews()
+        public void BoothRepeatsBeforeMissionAndFallsSilentPermanentlyAfterDeath()
         {
             var state = RadioState.Load(JsonUtility.FromJson<SaveSlot>("{}"));
-            Assert.IsTrue(state.Audible);
-            Assert.IsFalse(state.Repeating);
+            Assert.IsTrue(state.Audible && state.Repeating);
+            state.Phase = RadioPhase.Tower;
+            state.LockRelay();
+            Assert.True(state.Repeating);
+            state.StartStruggle(10);
+            Assert.True(state.Repeating);
+            state.Released = true;
+            Assert.False(state.Audible);
+            state.LoseOperator();
+            var slot = new SaveSlot();
+            state.Save(slot);
+            var restored = RadioState.Load(JsonUtility.FromJson<SaveSlot>(JsonUtility.ToJson(slot)));
+            Assert.IsFalse(restored.Audible || restored.Repeating);
         }
 
         [Test]

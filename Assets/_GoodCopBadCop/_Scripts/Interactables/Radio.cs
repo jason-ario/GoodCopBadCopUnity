@@ -21,7 +21,7 @@ public class Radio : Interactable
 
     /// <summary>Whether the radio is currently switched on (audible), for systems outside the audio pipeline (e.g. AmbientMusicManager).</summary>
     public bool IsOn => _isOn.Value;
-    private readonly NetworkVariable<bool> _news = new();
+    private readonly NetworkVariable<bool> _news = new(true);
     private NewsReceiver _receiver;
 
     public override string GetHoldInteractVerb(PlayerInteractionController player) =>
@@ -124,8 +124,9 @@ public class Radio : Interactable
     /// </summary>
     private void HandleDayTransitionBlackout()
     {
-        if (!IsServer || !_isOn.Value) return;
+        if (!IsServer) return;
         _isOn.Value = false;
+        _news.Value = true;
     }
 
     // -------------------------------------------------------------------------

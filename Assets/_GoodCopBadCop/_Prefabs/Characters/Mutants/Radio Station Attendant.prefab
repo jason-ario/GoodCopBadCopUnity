@@ -1536,6 +1536,10 @@ PrefabInstance:
       propertyPath: m_LocalPosition.z
       value: 6.4474825e-10
       objectReference: {fileID: 0}
+    - target: {fileID: 5484695116155043877, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
+      propertyPath: finalScaleReference
+      value: 2.692833
+      objectReference: {fileID: 0}
     - target: {fileID: 5499426613566504747, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
       propertyPath: m_Name
       value: Attendant
@@ -2366,13 +2370,134 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8483913266837149717, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3053854374389910507}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5499426613566504747, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7421842797592165970}
+    - targetCorrespondingSourceObject: {fileID: 5499426613566504747, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1629821102275765605}
   m_SourcePrefab: {fileID: 100100000, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
 --- !u!4 &95447184852809282 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5009235268378858005, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
   m_PrefabInstance: {fileID: 4960565845666489431}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &614348843115813756 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5499426613566504747, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}
+  m_PrefabInstance: {fileID: 4960565845666489431}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7421842797592165970
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 614348843115813756}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc3f3ac566366a24cba600e26d729d2d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlaySoundAnimationEvent
+  audioSource: {fileID: 1629821102275765605}
+--- !u!82 &1629821102275765605
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 614348843115813756}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 2
+  MaxDistance: 16
+  Pan2D: 0
+  rolloffMode: 1
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!4 &727020229494881179 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5674989977762684876, guid: ac30861f16449984d9278b85c42f1d8b, type: 3}

@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &-7141696770374736539
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Ksenia Bite
+  m_Controller: {fileID: 9100000, guid: 8fe4f6ba4b1d1d94399a3043be508f3e, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: c356732a44ce7b948aaf243174b1e091, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: cb974a8043bec364f82d6689570c8cdd, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6745ffc32503f5843ac8910ae1af483c, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: aff834e743644442cac1f72b62df55ac, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 7575fcd94a9efc447a6e174712fb4ae5, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 2bd7b993cdf630f4b839c82ee953772a, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 89d9cc1748fca5b45a0f91a5a67dfe31, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 85a3059776a53854b8f2e892e6e9da04, type: 2}
+--- !u!221 &-5323605115619736829
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Diko Shoulder Check
+  m_Controller: {fileID: 9100000, guid: 8fe4f6ba4b1d1d94399a3043be508f3e, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: c356732a44ce7b948aaf243174b1e091, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: cb974a8043bec364f82d6689570c8cdd, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6745ffc32503f5843ac8910ae1af483c, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: af2ff25f505af4fcd951957a277065a4, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 7575fcd94a9efc447a6e174712fb4ae5, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 2bd7b993cdf630f4b839c82ee953772a, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 89d9cc1748fca5b45a0f91a5a67dfe31, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 85a3059776a53854b8f2e892e6e9da04, type: 2}
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6dcb67dbc02bef44086130ba5a91ca04, type: 3}
+  m_Name: OperatorKit
+  m_EditorClassIdentifier: Assembly-CSharp::GoodCopBadCop.Broadcast.OperatorKit
+  Shoulder: {fileID: -5323605115619736829}
+  Sweep: {fileID: 8541427183293470330}
+  Grab: {fileID: -7141696770374736539}
+  Growth: {fileID: 3448208715061429989, guid: b7efa69c289f4854fb6083fd02feaa52, type: 3}
+  Viscera: {fileID: 919132149155446097, guid: 84bf3a58776d7124283ffe81bd9c0315, type: 3}
+  Snap: {fileID: 8300000, guid: dd5a9b880ba0e91409fde03415f3c6d5, type: 3}
+  Feedback: {fileID: 8300000, guid: e427812a046838744a37c35d40576379, type: 3}
+  Creak: {fileID: 8300000, guid: baebf3eb033232248a241ef9831d6758, type: 3}
+  Cable: {fileID: 2100000, guid: 1d173ebd7abd0744ab7caf391482fac0, type: 2}
+  Tissue: {fileID: 2100000, guid: 5878eca8a19d9d548beef3c410b6874f, type: 2}
+--- !u!221 &8541427183293470330
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Sandro Whip
+  m_Controller: {fileID: 9100000, guid: 8fe4f6ba4b1d1d94399a3043be508f3e, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: c356732a44ce7b948aaf243174b1e091, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: cb974a8043bec364f82d6689570c8cdd, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6745ffc32503f5843ac8910ae1af483c, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: b1955e693f92644928393da678035b79, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 7575fcd94a9efc447a6e174712fb4ae5, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 2bd7b993cdf630f4b839c82ee953772a, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 364a89c22dd239842be92c16a8b8ee30, type: 3}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 9d902e4161a4c4a44a90a0d50233ad7f, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 89d9cc1748fca5b45a0f91a5a67dfe31, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 85a3059776a53854b8f2e892e6e9da04, type: 2}
