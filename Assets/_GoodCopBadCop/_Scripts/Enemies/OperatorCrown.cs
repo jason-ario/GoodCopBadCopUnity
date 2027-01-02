@@ -7,6 +7,7 @@ using UnityEngine;
 // All peers pose the same curve from the host's attack clock.
 internal sealed class OperatorCrown
 {
+    internal const float HeadScale = .6f;
     private const int Joints = 18;
     private readonly Transform[][] _chains = new Transform[6][];
     private readonly Transform _neck, _root, _mouth, _sickle;
@@ -91,10 +92,11 @@ internal sealed class OperatorCrown
         var right = actor.right;
         var forward = actor.forward;
         growth = Mathf.Max(.003f, growth);
-        _mouth.SetPositionAndRotation(origin + up * (.065f * growth),
+        float size = growth * HeadScale;
+        _mouth.SetPositionAndRotation(origin + up * (.065f * size),
             actor.rotation * Quaternion.Euler(-8 + 5 * Mathf.Sin(3 * time), 9 * Mathf.Sin(4 * time), -13));
         float pulse = Mathf.Sin(6.1f * time);
-        _mouth.localScale = growth * new Vector3(1.03f - .046f * pulse, 1.04f + .07f * pulse, 1.02f);
+        _mouth.localScale = size * new Vector3(1.03f - .046f * pulse, 1.04f + .07f * pulse, 1.02f);
         for (int i = 0; i < _chains.Length; ++i)
         {
             var chain = _chains[i];
@@ -103,7 +105,7 @@ internal sealed class OperatorCrown
             float wave = time * (lead ? 3.15f : 3.73f + i * .36f) + i * 2.47f;
             float curl = Mathf.Sin(wave);
             float width = lead ? 1.03f : i == 1 ? 1.19f : .92f - i * .067f;
-            var basePoint = origin + growth * (right * (.16f * side) + up * (lead ? .21f : .17f - .05f * i));
+            var basePoint = origin + size * (right * (.16f * side) + up * (lead ? .21f : .17f - .05f * i));
             var first = up * (lead ? 1.44f : i == 1 ? .84f : .38f * Mathf.Sin(i * 4.2f))
                 - right * (.26f * side) + forward * (.19f * curl);
             var second = up * ((lead ? 1.21f : .31f) + .28f * curl) +
@@ -120,6 +122,11 @@ internal sealed class OperatorCrown
                 second += width * (right * (.57f * coil - .41f * recoil) + up * (.42f * recoil));
                 tip += width * (right * (.74f * coil - recoil * .7f) - forward * (.87f * coil));
             }
+            // Scale the resting coil and windup together. The attack still unfurls
+            // to the server's world-space sweep, allowing for the smaller hook.
+            first *= HeadScale;
+            second *= HeadScale;
+            tip *= HeadScale;
             if (lead && age >= 0)
             {
                 float end = strike.Sweeps ? strike.SweepEnd : FullMutantAttack.PushOff;
@@ -127,7 +134,8 @@ internal sealed class OperatorCrown
                     Mathf.SmoothStep(1, 0, Mathf.InverseLerp(end, end + .46f, age));
                 var target = strike.Sweeps ? OperatorKit.Contact(actor, strike, age) - basePoint : forward * 1.05f - up * .25f;
                 var drag = strike.Spins ? Vector3.Cross(up, target) * .36f : Vector3.zero;
-                tip = Vector3.Lerp(tip, target * .84f + up * .24f, lash);
+                var hookOffset = (target * .16f - up * .24f) * HeadScale;
+                tip = Vector3.Lerp(tip, target - hookOffset, lash);
                 first = Vector3.Lerp(first, target * .28f + up * .58f + drag, lash);
                 second = Vector3.Lerp(second, target * .63f + up * .32f + drag, lash);
             }
@@ -142,7 +150,7 @@ internal sealed class OperatorCrown
                 axis = Vector3.ProjectOnPlane(axis, tangent).normalized;
                 if (axis.sqrMagnitude < .01f) axis = Vector3.Cross(right, tangent).normalized;
                 chain[j].SetPositionAndRotation(basePoint + growth * p, Quaternion.LookRotation(axis, tangent));
-                chain[j].localScale = Vector3.one * (width * growth);
+                chain[j].localScale = Vector3.one * (width * size);
             }
             if (!lead) continue;
             var edge = Vector3.ProjectOnPlane(-up - right * .61f + forward * .22f, tip - second);
@@ -150,7 +158,7 @@ internal sealed class OperatorCrown
             _bladeRotation = growth < .05f || _bladeRotation == default ? rotation :
                 Quaternion.Slerp(_bladeRotation, rotation, 1 - Mathf.Exp(-23 * Time.deltaTime));
             _sickle.SetPositionAndRotation(basePoint + growth * tip, _bladeRotation);
-            _sickle.localScale = Vector3.one * (.88f * growth);
+            _sickle.localScale = Vector3.one * (.88f * size);
         }
     }
 }

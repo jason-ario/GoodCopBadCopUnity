@@ -130,7 +130,7 @@ public sealed class OperatorEffects : MonoBehaviour
             if (!_body) Rupture();
             Grow(0, HumanBodyBones.LeftUpperArm, new Vector3(-.04f,.09f,0), .69f);
             Grow(1, HumanBodyBones.Chest, new Vector3(-.13f,.08f,.12f), .44f);
-            Grow(2, HumanBodyBones.Head, new Vector3(0,.03f,0), .67f);
+            Grow(2, HumanBodyBones.Head, new Vector3(0,.03f,0), .67f * OperatorCrown.HeadScale);
             Grow(3, HumanBodyBones.Chest, new Vector3(-.09f,.11f,-.12f), .55f);
             Grow(4, HumanBodyBones.LeftUpperArm, new Vector3(-.13f,0,.04f), .38f);
             foreach (var lump in _growths) lump.localScale *= .01f;

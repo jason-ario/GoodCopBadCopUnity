@@ -8,10 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Operator Tissue
-  m_Shader: {fileID: 4800000, guid: a636927741315a54fa490c4d86fc3565, type: 3}
+  m_Shader: {fileID: 4800000, guid: e249050cfbc5dcb48bec67c10f23582e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - TCP2_SKETCH
+  - TCP2_UV_NORMALS_FULL
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -24,15 +26,58 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 89fa8443a44311c4f8b5a8e5fdf209c4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EyeMaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LesionMaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SketchTexture:
+        m_Texture: {fileID: 2800000, guid: 5cb0c1b15b5d44cb58f1149b9f85b46a, type: 3}
+        m_Scale: {x: 5, y: 3}
+        m_Offset: {x: 0, y: 0}
+    - _StylizedThreshold:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VeinMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BlackEyesStrength: 0
     - _Cull: 2
-    - _Cutoff: 0
-    - _Gloss: 0.19
+    - _DitherFade: 1
+    - _DstBlend: 0
+    - _LesionStrength: 0
+    - _NormalsSource: 0
+    - _NormalsUVType: 0
+    - _OutlineWidth: 0.2
+    - _RampSmoothing: 0.65
+    - _RampThreshold: 0.441
+    - _ReceiveShadowsOff: 1
+    - _RenderingMode: 0
+    - _SketchTexture_OffsetSpeed: 120
+    - _SrcBlend: 1
+    - _UseBlackEyes: 0
+    - _UseBlueVeins: 0
+    - _UseLesion: 0
+    - _UseSketch: 1
+    - _VeinEdgeSoftness: 0.5
+    - _VeinFalloff: 1
+    - _ZWrite: 1
+    - __dummy__: 0
+    - _faceCulling: 2
     m_Colors:
-    - _BaseColor: {r: 0.53, g: 0.48, b: 0.42, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _HColor: {r: 0.84, g: 0.8, b: 0.76, a: 1}
+    - _OutlineColorVertex: {r: 0, g: 0, b: 0, a: 1}
+    - _SColor: {r: 0.395, g: 0.363, b: 0.352, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

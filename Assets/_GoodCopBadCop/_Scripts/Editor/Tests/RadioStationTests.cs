@@ -50,14 +50,35 @@ namespace GoodCopBadCop.Tests.Editor
         {
             var kit = Resources.Load<OperatorKit>("OperatorKit");
             Assert.IsTrue(kit.Growth && kit.Cable && kit.Snap && kit.Feedback && kit.Creak && kit.Viscera && kit.Tissue);
-            foreach (string part in new[] { "Mantle", "Lash", "Sickle", "Cilia" })
-            {
-                Mesh mesh = kit.Viscera.transform.Find(part).GetComponent<MeshFilter>().sharedMesh;
-                Assert.True(mesh.isReadable && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color));
-            }
             foreach (var attack in new[] { kit.Shoulder, kit.Sweep, kit.Grab })
                 Assert.True(attack["Dog Jump"].humanMotion);
             Assert.Greater(OperatorKit.Health(2), OperatorKit.Health(1));
+        }
+
+        [Test]
+        public void OperatorMutationUsesTexturedCharacterShadingInTheDarkStudio()
+        {
+            var attendant = Resources.Load<RadioStudio>("DistrictRadio").OperatorPrefab;
+            var uniform = attendant.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+            var kit = Resources.Load<OperatorKit>("OperatorKit");
+            Assert.AreEqual(uniform.shader, kit.Tissue.shader);
+            Assert.AreNotEqual(uniform.mainTexture, kit.Tissue.mainTexture);
+            foreach (var material in new[] { uniform, kit.Tissue })
+            {
+                Assert.IsNotNull(material.mainTexture, material.name);
+                Assert.AreEqual(FilterMode.Point, material.mainTexture.filterMode, material.name);
+                Assert.IsTrue(material.IsKeywordEnabled("TCP2_SKETCH"), material.name);
+                Assert.IsNotNull(material.GetTexture("_SketchTexture"), material.name);
+                // The hallway has almost no ambient light. A black shadow tint loses the silhouette.
+                Assert.Greater(material.GetColor("_SColor").grayscale, 0f, material.name);
+            }
+
+            foreach (string part in new[] { "Mantle", "Lash", "Sickle", "Cilia" })
+            {
+                var mesh = kit.Viscera.transform.Find(part).GetComponent<MeshFilter>().sharedMesh;
+                Assert.IsTrue(mesh.isReadable, part);
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length, part);
+            }
         }
 
         [Test]
